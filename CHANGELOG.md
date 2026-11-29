@@ -4,6 +4,10 @@ What changed in each release of SpecDriven, newest first. `bun run bump` writes
 each version's section from the pull requests merged since the version before
 it ([docs/releasing.md](docs/releasing.md)).
 
+## v0.1.307 — 2026-11-29
+
+- qTest leaves the app: the built-in goes, and an app that had it on installs the marketplace plugin ([#534](https://github.com/SpecDriven/specdriven-app/pull/534))
+
 ## v0.1.306 — 2026-11-29
 
 - qTest is a built-in plugin, on feature-menu actions, plugin dialogs and per-plugin site tokens ([#533](https://github.com/SpecDriven/specdriven-app/pull/533))
