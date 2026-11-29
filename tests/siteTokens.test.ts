@@ -109,7 +109,8 @@ test("a plugin's kind is kept by the desktop's factory, named after the kind", a
     await acme.save({ base: "https://acme.test", token: "t", user: "Ada" });
     expect(kept).toEqual([{ base: "https://acme.test", token: "t", user: "Ada" }]);
     expect(await acme.list()).toEqual([{ base: "https://acme.test", user: "Ada" }]);
-    expect(named).toEqual(["acme-plugin-tokens.enc"]);
+    // Other kinds already in use in this process (qTest's) move over too; this one was named once.
+    expect(named.filter((n) => n === "acme-plugin-tokens.enc")).toHaveLength(1);
   } finally {
     setSiteTokenBackendFactory(null);
   }
