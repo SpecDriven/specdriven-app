@@ -514,7 +514,7 @@ interface RecentEntry {
 }
 
 /** The url of a special folder's page, for a list written before pages
-    were plugins (src/plugins/builtin/page-folder/route.ts pageLink). */
+    were plugins (src/plugins/builtin/shared/page-folder/route.ts pageLink). */
 function legacyPageUrl(fileName: string): string {
   return `/${fileName.replace(/\.md$/, "").split("/").map(encodeURIComponent).join("/")}`;
 }

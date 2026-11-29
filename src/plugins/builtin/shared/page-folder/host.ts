@@ -14,8 +14,8 @@
 // documents (specs/app/engineering-notebook.feature.md "Entries are shared
 // through git").
 
-import type { Context } from "../../kernel";
-import { json, type Params } from "../../../server/http";
+import type { Context } from "../../../kernel";
+import { json, type Params } from "../../../../server/http";
 import {
   archivePage,
   createPage,
@@ -38,8 +38,8 @@ import {
   savePage,
   type PageFolder,
   type RenamePageOptions,
-} from "../../../server/pages";
-import { currentAuthor } from "../../../server/user";
+} from "../../../../server/pages";
+import { currentAuthor } from "../../../../server/user";
 
 /** A route handler against the data dir. */
 export type DirHandler = (dir: string, req: Request, params: Params) => Response | Promise<Response>;

@@ -11,7 +11,7 @@ import {
   scenarioPath,
   splitRepoPath,
 } from "../src/frontend/route";
-import { pageLink, parsePageRoute } from "../src/plugins/builtin/page-folder/route";
+import { pageLink, parsePageRoute } from "../src/plugins/builtin/shared/page-folder/route";
 
 describe("parseDesktopLink", () => {
   test("the url host is the first path segment", () => {

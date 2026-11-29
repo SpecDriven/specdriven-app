@@ -3,7 +3,7 @@
 // ordered, read, saved, renamed and deleted — what makes a task a task (its
 // estimate, for Google Calendar), and the folder kept in step with the repo
 // on every sync tick. The route groups are the special folders' shared ones
-// (src/plugins/builtin/page-folder/host.ts).
+// (src/plugins/builtin/shared/page-folder/host.ts).
 
 import type { Context, Plugin } from "../../kernel";
 import { json } from "../../../server/http";
@@ -23,7 +23,7 @@ import {
   keepFolderInStep,
   pageRoutes,
   type DirHandler,
-} from "../page-folder/host";
+} from "../shared/page-folder/host";
 
 /**
  * Add a task to Google Calendar (specs/app/tasks.feature.md): one short turn

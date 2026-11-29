@@ -1,12 +1,12 @@
 // The engineering notebook's browser half (specs/app/engineering-notebook
 // .feature.md): its tab, entry list and editor, from the special folders'
-// shared factory (src/plugins/builtin/page-folder/client.tsx), plus the
+// shared factory (src/plugins/builtin/shared/page-folder/client.tsx), plus the
 // palette's "New notebook entry".
 
 import { NotebookPen } from "lucide-react";
 import { newPageFlow } from "../../../frontend/pages/PagesPane";
 import { NOTEBOOK_TAB } from "../../../frontend/pages/pages";
-import { pageFolderClient } from "../page-folder/client";
+import { pageFolderClient } from "../shared/page-folder/client";
 
 export default pageFolderClient(NOTEBOOK_TAB, {
   // "New notebook entry" ("Search and the command palette"): a palette
