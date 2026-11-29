@@ -9,6 +9,8 @@ import notebook from "./notebook/client";
 import { manifest as notebookManifest } from "./notebook/manifest";
 import roadmap from "./roadmap/client";
 import { manifest as roadmapManifest } from "./roadmap/manifest";
+import qtest from "./qtest/client";
+import { manifest as qtestManifest } from "./qtest/manifest";
 import specs from "./specs/client";
 import { manifest as specsManifest } from "./specs/manifest";
 import selfFix from "./self-fix/client";
@@ -32,4 +34,5 @@ export const builtinClientPlugins: ClientPlugin[] = [
   { manifest: issuesManifest, plugin: issues },
   { manifest: testsManifest, plugin: tests },
   { manifest: selfFixManifest, plugin: selfFix },
+  { manifest: qtestManifest, plugin: qtest as Plugin<Context> },
 ];

@@ -6,8 +6,8 @@
 // chips.
 import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
-import { QtestPublishDialog, parentModuleProblem } from "../src/frontend/QtestPublishDialog";
-import { QtestTokens } from "../src/frontend/QtestToken";
+import { QtestPublishDialog, parentModuleProblem } from "../src/plugins/builtin/qtest/ui/QtestPublishDialog";
+import { QtestTokens } from "../src/plugins/builtin/qtest/ui/QtestToken";
 
 const html = (el: React.ReactElement) => renderToStaticMarkup(el);
 const noop = () => {};

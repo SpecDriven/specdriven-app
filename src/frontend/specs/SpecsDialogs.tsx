@@ -1,19 +1,19 @@
 // The Specs tab's own dialogs — a publish the server refused over a merge
-// conflict, publishing a feature or a folder to Confluence and qTest, and
+// conflict, publishing a feature or a folder to Confluence, a plugin's
+// dialogs for a feature (qTest's publishing, say), and
 // the imports into a spec folder — rendered whatever the pane shows: an
 // import opens from the tree or the palette while the pane is the folder's
 // README (src/plugins/client/tabs.ts Overlay). Which one is open is in
 // ./dialogs.ts and ./editorState.ts.
 
-import type { TabApp } from "../../plugins/client/tabs";
+import { featureDialogs } from "../../plugins/client/featureActions";
+import { useRegistry, type TabApp } from "../../plugins/client/tabs";
 import { AhaImportDialog } from "../AhaImportDialog";
 import { ConfluenceFolderPublishDialog } from "../ConfluenceFolderPublishDialog";
 import { ConfluencePublishDialog } from "../ConfluencePublishDialog";
 import { ImportFromJiraWikiDialog } from "../ImportFromJiraWikiDialog";
 import { OpenSpecImportDialog, importSummary } from "../OpenSpecImportDialog";
-import { QtestPublishDialog } from "../QtestPublishDialog";
 import { toast } from "../Toasts";
-import { WikiQtestPublishDialog } from "../WikiQtestPublishDialog";
 import { backdropDismiss } from "../backdropDismiss";
 import { useSpellCheck } from "../spellCheckPref";
 import { useFocusTrap } from "../useFocusTrap";
@@ -23,8 +23,6 @@ import {
   setConfluencePublishOpen,
   setImportOpen,
   setOpenSpecImportOpen,
-  setQtestPublishOpen,
-  setWikiQtestPublishOpen,
   useSpecsDialogs,
 } from "./dialogs";
 import { setConflictDraft, useEditorState } from "./editorState";
@@ -39,19 +37,16 @@ export function SpecsDialogs({ app, actions }: { app: TabApp; actions: SpecsActi
   const {
     confluencePublishOpen,
     confluenceFolder,
-    qtestPublishOpen,
-    wikiQtestPublishOpen,
     ahaImportOpen,
     openSpecImportOpen,
     importOpen,
   } = useSpecsDialogs();
   const { selected, feature } = useOpenFeature();
   const spellCheckOn = useSpellCheck();
+  const pluginDialogs = useRegistry(featureDialogs);
   const conflictTrapRef = useFocusTrap(conflict !== null);
   const confluenceTrapRef = useFocusTrap(confluencePublishOpen);
   const confluenceFolderTrapRef = useFocusTrap(confluenceFolder !== null);
-  const qtestTrapRef = useFocusTrap(qtestPublishOpen);
-  const wikiQtestTrapRef = useFocusTrap(wikiQtestPublishOpen);
   const ahaTrapRef = useFocusTrap(ahaImportOpen !== null);
   const openSpecTrapRef = useFocusTrap(openSpecImportOpen !== null);
   const importTrapRef = useFocusTrap(importOpen !== null);
@@ -62,13 +57,12 @@ export function SpecsDialogs({ app, actions }: { app: TabApp; actions: SpecsActi
     ahaSites,
     confluencePublished,
     confluenceWikis,
+    demo,
     dismissConflict,
+    hosted,
     jiraSites,
     markSaved,
     openObservability,
-    qtestParentUrl,
-    qtestPublished,
-    qtestSites,
     resolveWith,
   } = actions;
   return (
@@ -220,49 +214,27 @@ export function SpecsDialogs({ app, actions }: { app: TabApp; actions: SpecsActi
         }}
       />
     )}
-    {qtestPublishOpen && selected && feature && (
-      <QtestPublishDialog
+    {/* What plugins add (src/plugins/client/featureActions.ts): qTest's
+        publish dialogs, say — each rendered always, showing itself when
+        its own store says so. */}
+    {pluginDialogs.map(({ id, Component }) => (
+      <Component
+        key={id}
         file={selected}
-        featureName={feature.name}
-        linkedUrl={feature.qtest?.url}
-        initialParentUrl={feature.qtestModule?.parentUrl ?? qtestParentUrl}
-        sites={qtestSites}
-        trapRef={qtestTrapRef}
-        onClose={() => setQtestPublishOpen(false)}
-        onOpenLogs={() => {
-          setQtestPublishOpen(false);
-          openObservability("qtest");
+        feature={feature}
+        demo={demo}
+        hosted={hosted}
+        applyFeature={(file, data) => {
+          if (file !== selected) return;
+          setFeature(featureFromResponse(data, file));
+          setDirty(false);
+          markSaved();
         }}
-        onPublished={(data) => {
-          qtestPublished(data);
-          // A test case qTest refused keeps the dialog open on it, with its details.
-          if (!data.failure) setQtestPublishOpen(false);
-        }}
+        confluencePublished={confluencePublished}
+        openObservability={openObservability}
+        confirm={app.confirm}
       />
-    )}
-    {wikiQtestPublishOpen && selected && feature && (
-      <WikiQtestPublishDialog
-        file={selected}
-        featureName={feature.name}
-        linkedPageUrl={feature.confluence?.url}
-        linkedModuleUrl={feature.qtest?.url}
-        initialParentPageUrl={feature.confluencePage?.parentUrl ?? ""}
-        initialParentModuleUrl={feature.qtestModule?.parentUrl ?? qtestParentUrl}
-        wikis={confluenceWikis}
-        sites={qtestSites}
-        trapRef={wikiQtestTrapRef}
-        onClose={() => setWikiQtestPublishOpen(false)}
-        onOpenLogs={(service) => {
-          setWikiQtestPublishOpen(false);
-          openObservability(service);
-        }}
-        onPagePublished={confluencePublished}
-        onCasesPublished={(data) => {
-          qtestPublished(data);
-          if (!data.failure) setWikiQtestPublishOpen(false);
-        }}
-      />
-    )}
+    ))}
     {ahaImportOpen !== null && (
       <AhaImportDialog
         folder={ahaImportOpen.folder}

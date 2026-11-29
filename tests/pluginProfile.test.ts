@@ -90,6 +90,7 @@ test("a settings file with the old switches is rewritten as the profile on start
     ["tasks", false],
     ["notebook", false],
     ["issues", false],
+    ["qtest", false],
   ]);
   expect([s.testing, s.roadmap, s.notebook, s.tasks]).toEqual([true, true, false, false]);
 });
@@ -105,6 +106,7 @@ test("a fresh install shows Specs alone without a settings write", async () => {
     ["issues", false],
     ["tests", false],
     ["self-fix", false],
+    ["qtest", false],
   ]);
 });
 

@@ -9,13 +9,23 @@
 // the user names: each test case created the first time and updated after
 // that — found by the test case its scenario already links.
 
-import type { Feature, Scenario } from "./parser";
-import { scenarioNumbers } from "./parser";
+import {
+  bodyExcerpt,
+  failureAttributes,
+  getLogger,
+  isJiraIssueKey,
+  moduleWebUrl,
+  onQtestBase,
+  parseJiraIssueUrl,
+  requirementWebUrl,
+  scenarioNumbers,
+  testCaseIdFromUrl,
+  testCaseWebUrl,
+  type Feature,
+  type FailureDetails,
+  type Scenario,
+} from "../../../sdk/host";
 import { scenarioToTestCase, type TestCaseDraft } from "./qtestSteps";
-import { moduleWebUrl, onQtestBase, requirementWebUrl, testCaseIdFromUrl, testCaseWebUrl } from "./qtestUrl";
-import { isJiraIssueKey, parseJiraIssueUrl } from "./jiraUrl";
-import { bodyExcerpt, failureAttributes, type FailureDetails } from "./httpFailure";
-import { getLogger } from "./telemetry";
 
 const log = getLogger("qtest");
 

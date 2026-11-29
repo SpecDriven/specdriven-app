@@ -41,7 +41,6 @@ test("the browser bundle reaches neither Effect nor the storage core", () => {
     "jiraTokens.ts",
     "confluenceTokens.ts",
     "ahaTokens.ts",
-    "qtestTokens.ts",
     "run.ts",
     "git/index.ts",
     "reload.ts",

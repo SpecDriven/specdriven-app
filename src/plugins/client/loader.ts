@@ -13,6 +13,7 @@ import { DOCUMENTS_EVENT } from "../shared";
 import { builtinClientPlugins } from "../builtin/client";
 import { Registry, type PluginView, type TabPlugin } from "./tabs";
 import { settingsSections } from "./settings";
+import { featureActions, featureDialogs } from "./featureActions";
 import { filesPlugin } from "../../frontend/files/plugin";
 
 export const client = new Context();
@@ -21,6 +22,8 @@ const rank = new Map<string, number>();
 export const tabs = new Registry<TabPlugin>((tab) => rank.get(tab.id));
 client.provide("tabs", tabs);
 client.provide("settings", settingsSections);
+client.provide("featureActions", featureActions);
+client.provide("featureDialogs", featureDialogs);
 
 const mounted = new Map<string, { scope: Scope; rev?: string }>();
 let turn: Promise<void> = Promise.resolve();

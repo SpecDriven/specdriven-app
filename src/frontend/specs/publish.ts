@@ -1,19 +1,18 @@
 // Publishing from a feature's page (specs/ui/ui.feature.md "Main page",
 // specs/external-links/): publishing its proposed scenarios or one of them,
-// what a publish to Confluence or qTest answered written into the feature,
-// opening the qTest dialog, and deleting the feature. Moved out of App.tsx
+// what a publish to Confluence answered written into the feature, and
+// deleting the feature. qTest's publishing is a plugin's
+// (src/plugins/builtin/qtest). Moved out of App.tsx
 // as they were, into a hook App.tsx calls: each handler sees the same
 // render's values it saw there.
 
-import { type Dispatch, type RefObject, type SetStateAction } from "react";
+import { type RefObject } from "react";
 import { type FeatureListing } from "../../server/features";
 import { type Feature, type ScenarioTarget, serializeFeature } from "../../server/parser";
 import { type ConfluencePublishResult } from "../ConfluencePublishDialog";
 import { type ConfirmOptions } from "../ModalPrompts";
 import { type PromiseQueue } from "../promiseQueue";
-import { type QtestPublishResult } from "../QtestPublishDialog";
 import { toast } from "../Toasts";
-import { setQtestPublishOpen } from "./dialogs";
 import { setConflict, setConflictDraft, setPublishing } from "./editorState";
 import { type Listing } from "./listing";
 import {
@@ -38,7 +37,6 @@ export interface PublishDeps {
   openFeature: (file: string, opts?: OpenOptions) => Promise<void>;
   scenarioSaveQueue: RefObject<PromiseQueue>;
   selectedRef: RefObject<string | null>;
-  setQtestParentUrl: Dispatch<SetStateAction<string>>;
   unsealFeatureEditors: () => void;
 }
 
@@ -54,14 +52,13 @@ export function usePublish(deps: PublishDeps) {
     openFeature,
     scenarioSaveQueue,
     selectedRef,
-    setQtestParentUrl,
     unsealFeatureEditors,
   } = deps;
 
   // A feature's page is published (specs/external-links/confluence-wiki.feature.md
   // "Publish a feature to Confluence"): the feature now links it, shown as
   // saved, and the toast offers "Open page". Shared by the Confluence
-  // dialog and the Wiki & qTest one.
+  // dialog and plugins' feature dialogs (qTest's Wiki & qTest one).
   const confluencePublished = (data: ConfluencePublishResult) => {
     if (!selected) return;
     setFeature(featureFromResponse(data, selected));
@@ -70,53 +67,6 @@ export function usePublish(deps: PublishDeps) {
     const open = { label: "Open page", run: () => window.open(data.url, "_blank", "noreferrer") };
     toast.success(`${data.created ? "Published" : "Updated"} “${data.title}” in Confluence`, { action: open });
     if (data.warning) toast.error(data.warning);
-  };
-
-  // A feature's test cases are written (specs/external-links/qtest-test-cases.feature.md
-  // "Create qTest test cases from a feature"): the feature and its scenarios
-  // link them, the parent module is remembered for next time, and the toast
-  // says how many were created and offers "Open module". Shared by the qTest
-  // dialog and the Wiki & qTest one; each decides whether to stay open.
-  const qtestPublished = (data: QtestPublishResult) => {
-    if (!selected) return;
-    setFeature(featureFromResponse(data, selected));
-    setDirty(false);
-    markSaved();
-    setQtestParentUrl(data.parentUrl);
-    const open = { label: "Open module", run: () => window.open(data.module.url, "_blank", "noreferrer") };
-    const what = [
-      data.created > 0 ? `created ${data.created}` : "",
-      data.updated > 0 ? `updated ${data.updated}` : "",
-      // Test cases of scenarios no longer in the feature (or out of scope), removed from the module.
-      (data.deleted ?? 0) > 0 ? `deleted ${data.deleted}` : "",
-      // The requirements of the feature's Jira issues they cover, those found and linked.
-      (() => {
-        const pids = (data.requirements ?? []).filter((r) => r.linked + r.alreadyLinked > 0).map((r) => r.pid);
-        return pids.length > 0 ? `linked to ${pids.join(", ")}` : "";
-      })(),
-    ]
-      .filter(Boolean)
-      .join(", ");
-    // A run refused at its first test case wrote nothing to report.
-    if (what || !data.failure) toast.success(`qTest: ${what || "nothing to write"} for “${data.title}”`, { action: open });
-    if (data.warning) toast.error(data.warning);
-  };
-
-  // "Publish qTest Test Cases…" (specs/external-links/qtest-test-cases.feature.md
-  // "A feature with no Confluence page asks first"): each test case links its
-  // scenario on the feature's Confluence page, so without one it would only
-  // name the spec file — asked before the dialog opens.
-  const openQtestPublish = async (f: Feature) => {
-    if (!f.confluence) {
-      const ok = await confirm({
-        title: "No Confluence page",
-        body: `“${f.name}” has not been published to Confluence, so its test cases cannot link their scenarios there — they will name the spec file instead. Create the qTest test cases anyway?`,
-        confirmLabel: "Create anyway",
-        danger: false,
-      });
-      if (!ok) return;
-    }
-    setQtestPublishOpen(true);
   };
 
   // Delete (specs/ui/ui.feature.md "Feature entry menu"): removes the feature
@@ -209,9 +159,7 @@ export function usePublish(deps: PublishDeps) {
 
   return {
     confluencePublished,
-    openQtestPublish,
     publish,
-    qtestPublished,
     removeFeature,
   };
 }

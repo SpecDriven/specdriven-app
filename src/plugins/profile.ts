@@ -192,8 +192,42 @@ export function hasLegacyKeys(state: State, manifests: readonly PluginManifest[]
  * the settings changed.
  */
 export function migrateProfile(state: State, manifests: readonly PluginManifest[]): boolean {
+  // First: a late switch joins the lists the file keeps, before an older
+  // device-wide list moves onto the folders.
+  const adopted = adoptLateSwitches(state, manifests);
   const moved = moveOlderLists(state, manifests);
-  return nameSpecs(state) || moved;
+  return nameSpecs(state) || moved || adopted;
+}
+
+/**
+ * A legacy switch from a module that became a plugin after the file had
+ * lists of its own — qTest's `qtestLinks`, a device-wide setting until then:
+ * on, it puts the plugin at the end of every list the file keeps (the
+ * device-wide one and each folder's), which is where it showed; on or off,
+ * the switch then goes. A file with no list yet is an older one, whose
+ * switches all make its first list (moveOlderLists). Returns whether the
+ * settings changed.
+ */
+function adoptLateSwitches(state: State, manifests: readonly PluginManifest[]): boolean {
+  const current = section(state);
+  const device = idList(current.enabled);
+  if (device === null && current.repos === undefined) return false;
+  const late = manifests.filter((m) => m.legacyKey !== undefined && m.legacyKey in state);
+  if (late.length === 0) return false;
+  const on = late.filter((m) => state[m.legacyKey!] === true).map((m) => m.id);
+  for (const m of late) delete state[m.legacyKey!];
+  if (on.length === 0) return true;
+  const lists: Record<string, unknown> = {};
+  for (const [repo, entry] of Object.entries(repoLists(state))) {
+    const list = repoProfile(state, repo);
+    lists[repo] = list ? { ...(entry as object), enabled: dedupe([...list, ...on]) } : entry;
+  }
+  state[PROFILE_KEY] = {
+    ...current,
+    ...(device ? { enabled: dedupe([...device, ...on]) } : {}),
+    ...(current.repos !== undefined ? { repos: lists } : {}),
+  };
+  return true;
 }
 
 /**

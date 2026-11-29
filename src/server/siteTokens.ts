@@ -1,11 +1,13 @@
 // The Promise forms of the SiteTokens service
 // (src/server/persistence/Credentials.ts) for one kind of site. jiraTokens.ts,
-// confluenceTokens.ts, ahaTokens.ts and qtestTokens.ts each make one and
-// export its functions under the names the app and the tests use.
+// confluenceTokens.ts and ahaTokens.ts each make one and export its
+// functions under the names the app and the tests use; a plugin makes its
+// own (qTest's, src/plugins/builtin/qtest/server/tokens.ts).
 //
 // The default backend is a 0600 JSON file under the app's home; the desktop
 // app swaps in an OS-encrypted one (Electron safeStorage) through
-// `setBackend` before the server starts.
+// `setBackend` — or, for a kind it cannot name up front, the factory —
+// before the server starts.
 
 import type { Effect } from "effect";
 import { siteTokenFile, SiteTokens, type SiteTokenStore } from "./persistence/Credentials";
@@ -36,6 +38,16 @@ export interface SiteTokenFunctions {
   onChanged(fn: ((records: SiteTokenRecord[]) => void) | null): void;
   /** The records, tokens included, as a 0600 file at `path`; answers the path. */
   exportTo(path: string): Promise<string>;
+}
+
+/**
+ * How a kind without a backend of its own is kept — a plugin's kind
+ * (qTest's), which the desktop app cannot name before the plugin loads:
+ * Electron safeStorage hands one encrypted file per kind. Null restores the
+ * 0600 files.
+ */
+export function setSiteTokenBackendFactory(factory: ((kind: SiteTokenKind) => SiteTokenBackend) | null): void {
+  runSync(SiteTokens.use((sites) => sites.setBackendFactory(factory)));
 }
 
 export function siteTokens(kind: SiteTokenKind): SiteTokenFunctions {

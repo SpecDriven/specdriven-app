@@ -9,13 +9,14 @@ import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SiteTokens } from "../../src/server/persistence/Credentials";
+import { QTEST_TOKENS } from "../../src/plugins/builtin/qtest/server/tokens";
 import {
   AHA_TOKENS,
   CONFLUENCE_TOKENS,
   JIRA_TOKENS,
-  QTEST_TOKENS,
   parseSiteRecords,
   type SiteTokenBackend,
+  type SiteTokenKind,
   type SiteTokenRecord,
 } from "../../src/server/siteTokenModel";
 import { errorOf, exitOf, valueOf } from "../helpers/persistence";
@@ -227,4 +228,39 @@ describe("SiteTokens service", () => {
     expect(restored).toEqual([ACME]);
     expect(errorOf(exit)).toBe(null);
   });
+});
+
+test("a kind with no backend of its own is kept by the factory's, until one is handed to it", async () => {
+  // A plugin's kind (qTest's), which the desktop app cannot name up front.
+  const KIND: SiteTokenKind = { name: "acme", file: "acme-tokens.json", same: (a, b) => a === b };
+  const memory = (records: SiteTokenRecord[]): SiteTokenBackend => ({
+    load: async () => records,
+    save: async (next) => {
+      records.splice(0, records.length, ...next);
+    },
+    clear: async () => {
+      records.splice(0);
+    },
+  });
+  const made: string[] = [];
+  const exit = await run(
+    Effect.gen(function* () {
+      const sites = yield* Effect.service(SiteTokens);
+      // In use on its file before the factory comes, then moved over.
+      const before = yield* sites.store(KIND).all;
+      yield* sites.setBackendFactory((kind) => {
+        made.push(kind.name);
+        return memory([ACME]);
+      });
+      const fromFactory = yield* sites.store(KIND).all;
+      yield* sites.setBackend(KIND, memory([OTHER]));
+      const fromOwn = yield* sites.store(KIND).all;
+      // A factory changed later leaves a kind's own backend alone.
+      yield* sites.setBackendFactory(null);
+      const stillOwn = yield* sites.store(KIND).all;
+      return { before, fromFactory, fromOwn, stillOwn };
+    }),
+  );
+  expect(valueOf(exit)).toEqual({ before: [], fromFactory: [ACME], fromOwn: [OTHER], stillOwn: [OTHER] });
+  expect(made).toEqual(["acme"]);
 });

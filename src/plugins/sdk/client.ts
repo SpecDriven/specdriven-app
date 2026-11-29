@@ -27,3 +27,39 @@ export type { AgentDescriptor, AgentOffer } from "../../server/agentTypes";
 export type { FeatureListing } from "../../server/features";
 export type { ProjectMember } from "../../server/members";
 export type { SearchResultItem } from "../../server/search";
+// A dialog of a plugin's own (qTest's publishing): the backdrop, the focus
+// trap, the radio group, a failure's line with what the site answered, and
+// App's ESC and quiet shortcuts while it is open.
+export { backdropDismiss } from "../../frontend/backdropDismiss";
+export { useFocusTrap } from "../../frontend/useFocusTrap";
+export { PromptChoices } from "../../frontend/ModalPrompts";
+export { FailureLine } from "../../frontend/FailureDetails";
+export type { FailureDetails } from "../../frontend/FailureDetails";
+export { useAppDialog } from "../client/appDialogs";
+// The feature page's extension points: ⋯ menu items and dialogs.
+export type {
+  FeatureAction,
+  FeatureActionApp,
+  FeatureActionContext,
+  FeatureDialog,
+  FeatureDialogProps,
+} from "../client/featureActions";
+export type { ExternalLink, Feature, Scenario } from "../../server/parser";
+// Publishing a feature to Confluence from a plugin's dialog (qTest's "Publish
+// to Wiki & qTest…"), the same way the Confluence dialog does.
+export {
+  ConfluenceConflictNotice,
+  SCOPES as CONFLUENCE_PUBLISH_SCOPES,
+  parentUrlProblem as confluenceParentUrlProblem,
+  postConfluencePublish,
+} from "../../frontend/ConfluencePublishDialog";
+export type {
+  ConfluenceConflict,
+  ConfluencePublishResult,
+  PublishOutcome as ConfluencePublishOutcome,
+  PublishScope,
+} from "../../frontend/ConfluencePublishDialog";
+export { fetchConfluenceTokens } from "../../frontend/ConfluenceToken";
+export type { ConfluenceWiki } from "../../frontend/ConfluenceToken";
+// qTest's urls, kept in the core because feature and scenario links carry them.
+export { normalizeQtestBase, parseModuleUrl, sameQtestBase } from "../../server/qtestUrl";
