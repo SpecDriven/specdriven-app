@@ -1,19 +1,20 @@
 import { useState, type Ref } from "react";
-import { backdropDismiss } from "./backdropDismiss";
-import type { ConfluenceWiki } from "./ConfluenceToken";
-import type { QtestSite } from "./QtestToken";
-import { PromptChoices } from "./ModalPrompts";
-import { FailureLine, type FailureDetails } from "./FailureDetails";
 import {
+  CONFLUENCE_PUBLISH_SCOPES as SCOPES,
   ConfluenceConflictNotice,
-  parentUrlProblem,
+  FailureLine,
+  PromptChoices,
+  backdropDismiss,
+  confluenceParentUrlProblem as parentUrlProblem,
   postConfluencePublish,
-  SCOPES,
   type ConfluenceConflict,
+  type ConfluencePublishOutcome as PublishOutcome,
   type ConfluencePublishResult,
-  type PublishOutcome,
+  type ConfluenceWiki,
+  type FailureDetails,
   type PublishScope,
-} from "./ConfluencePublishDialog";
+} from "../../../sdk/client";
+import type { QtestSite } from "./QtestToken";
 import { parentModuleProblem, postQtestPublish, type QtestPublishOutcome, type QtestPublishResult } from "./QtestPublishDialog";
 
 // "Publish to Wiki & qTest…" from a feature's ⋯ menu

@@ -4,7 +4,7 @@
 
 import { describe, expect, test } from "bun:test";
 import type { Scenario } from "../src/server/parser";
-import { scenarioBlocks, scenarioToTestCase } from "../src/server/qtestSteps";
+import { scenarioBlocks, scenarioToTestCase } from "../src/plugins/builtin/qtest/server/qtestSteps";
 
 const scenario = (body: string, name = "Basic Quote"): Scenario => ({
   name,

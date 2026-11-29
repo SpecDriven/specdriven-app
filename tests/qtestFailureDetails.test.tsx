@@ -51,8 +51,8 @@ afterAll(async () => {
 
 import React, { act } from "react";
 import { createRoot } from "react-dom/client";
-import { QtestPublishDialog, type QtestPublishResult } from "../src/frontend/QtestPublishDialog";
-import { QtestTokens } from "../src/frontend/QtestToken";
+import { QtestPublishDialog, type QtestPublishResult } from "../src/plugins/builtin/qtest/ui/QtestPublishDialog";
+import { QtestTokens } from "../src/plugins/builtin/qtest/ui/QtestToken";
 
 const SITE = { base: "https://acme.qtestnet.com", user: "3 projects" };
 const PARENT = "https://acme.qtestnet.com/p/12/portal/project#tab=testdesign&object=0&id=901";

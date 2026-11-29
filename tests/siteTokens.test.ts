@@ -19,6 +19,8 @@ import {
   type JiraTokenBackend,
   type JiraTokenRecord,
 } from "../src/server/jiraTokens";
+import { setSiteTokenBackendFactory, siteTokens } from "../src/server/siteTokens";
+import type { SiteTokenBackend, SiteTokenRecord } from "../src/server/siteTokenModel";
 
 let home: string;
 
@@ -84,3 +86,32 @@ test("a backend that refuses rejects with its own error, and what was saved befo
   expect(await clearJiraToken(ACME.base).catch((e) => e)).toBe(refusal);
   expect(await listJiraTokens()).toEqual([{ base: ACME.base, user: "Ada" }]);
 });
+
+test("a plugin's kind is kept by the desktop's factory, named after the kind", async () => {
+  // What the desktop app hands every kind it cannot name up front (qTest's).
+  const kept: SiteTokenRecord[] = [];
+  const named: string[] = [];
+  const backend: SiteTokenBackend = {
+    load: async () => kept,
+    save: async (records) => {
+      kept.splice(0, kept.length, ...records);
+    },
+    clear: async () => {
+      kept.splice(0);
+    },
+  };
+  const acme = siteTokens({ name: "acme-plugin", file: "acme-plugin-tokens.json", same: (a, b) => a === b });
+  setSiteTokenBackendFactory((kind) => {
+    named.push(`${kind.name}-tokens.enc`);
+    return backend;
+  });
+  try {
+    await acme.save({ base: "https://acme.test", token: "t", user: "Ada" });
+    expect(kept).toEqual([{ base: "https://acme.test", token: "t", user: "Ada" }]);
+    expect(await acme.list()).toEqual([{ base: "https://acme.test", user: "Ada" }]);
+    expect(named).toEqual(["acme-plugin-tokens.enc"]);
+  } finally {
+    setSiteTokenBackendFactory(null);
+  }
+});
+

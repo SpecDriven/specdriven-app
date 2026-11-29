@@ -5,9 +5,9 @@
 // page stands. App.tsx owns the open state and the menu entry.
 import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
-import { publishPageThenCases, WikiQtestPublishDialog } from "../src/frontend/WikiQtestPublishDialog";
+import { publishPageThenCases, WikiQtestPublishDialog } from "../src/plugins/builtin/qtest/ui/WikiQtestPublishDialog";
 import type { ConfluencePublishResult, PublishOutcome } from "../src/frontend/ConfluencePublishDialog";
-import type { QtestPublishOutcome, QtestPublishResult } from "../src/frontend/QtestPublishDialog";
+import type { QtestPublishOutcome, QtestPublishResult } from "../src/plugins/builtin/qtest/ui/QtestPublishDialog";
 
 const html = (el: React.ReactElement) => renderToStaticMarkup(el);
 const noop = () => {};

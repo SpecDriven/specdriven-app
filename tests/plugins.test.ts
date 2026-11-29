@@ -61,6 +61,7 @@ test("the Tests switch mounts the plugin's routes and unmounts them again", asyn
     row("tasks", false),
     row("issues", false),
     row("tests", false),
+    row("qtest", false),
   ]);
   expect(pluginStates().map((p) => [p.displayName, p.description])).toEqual([
     ["Specs", "Features and their scenarios, in the folder tree"],
@@ -70,6 +71,10 @@ test("the Tests switch mounts the plugin's routes and unmounts them again", asyn
     ["Tasks", "Tasks to assign, tick off and put on the calendar"],
     ["GitHub issues", "The code repo's GitHub issues on their own tab"],
     ["Test management", "Test cases, plans and runs on their own tab"],
+    [
+      "qTest",
+      "Links from features and scenarios to the qTest test cases covering them, and a feature's scenarios published as test cases",
+    ],
   ]);
 
   await syncPlugins({ testing: true });
@@ -118,6 +123,7 @@ test("a settings file from before plugins is read as the matching profile", () =
     notebook: true,
     issues: false,
     testing: true,
+    qtestLinks: false,
   });
   // Writing the profile stores it for the open folder, drops the legacy
   // switches and keeps the section's other keys; the file then says its
@@ -165,6 +171,7 @@ test("the profile's order is the tab order, and an id nothing provides is report
     ["tasks", false, false, true],
     ["issues", false, false, true],
     ["self-fix", false, false, true],
+    ["qtest", false, false, true],
   ]);
   expect(pluginStates()[1]!.error).toMatch(/No installed plugin has this id/);
   expect(matchApi("GET", "/api/tests")).not.toBeNull();

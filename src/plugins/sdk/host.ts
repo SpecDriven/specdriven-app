@@ -104,4 +104,33 @@ export type {
   SyncHooks,
 } from "../host/services";
 export type { SearchSource } from "../../server/search";
+// Features as the editor saves them, the links they carry, and what an
+// integration that publishes a feature elsewhere reuses (qTest's plugin):
+// Confluence's anchors and escaping, a Jira issue's key, what a failed call
+// to a site answered, and the per-site token stores.
+export { readFeatureView, saveFeature, saveQtestModule } from "../../server/features";
+export type { FeatureView } from "../../server/features";
+export { QTEST_PROGRAM, scenarioNumbers, serializeFeature } from "../../server/parser";
+export type { ExternalLink, Feature, QtestModule, Scenario } from "../../server/parser";
+export { escapeXml, isPublishScope } from "../../server/confluenceStorage";
+export type { PublishScope } from "../../server/confluenceStorage";
+export { scenarioAnchorUrl } from "../../server/confluenceUrl";
+export { isJiraIssueKey, parseJiraIssueUrl } from "../../server/jiraUrl";
+export { BODY_EXCERPT_CHARS, bodyExcerpt, failureAttributes } from "../../server/httpFailure";
+export type { FailureDetails } from "../../server/httpFailure";
+export {
+  moduleIdFromUrl,
+  moduleWebUrl,
+  normalizeQtestBase,
+  onQtestBase,
+  parseModuleUrl,
+  requirementWebUrl,
+  sameQtestBase,
+  testCaseIdFromUrl,
+  testCaseWebUrl,
+} from "../../server/qtestUrl";
+export type { ModuleRef } from "../../server/qtestUrl";
+export { siteTokens } from "../../server/siteTokens";
+export type { SiteTokenFunctions } from "../../server/siteTokens";
+export type { SiteTokenBackend, SiteTokenKind, SiteTokenRecord } from "../../server/siteTokenModel";
 export type { SessionSection } from "../../server/agent";

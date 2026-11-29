@@ -15,8 +15,10 @@ import { handleApi, reloader } from "../src/server/api";
 import { createFeature, readFeature, readFeatureView, saveFeature } from "../src/server/features";
 import { readState, writeState } from "../src/server/state";
 import { setProjectionOptions, projectionOptions } from "../src/server/automerge/project";
-import { createQtestFileBackend, qtestToken, setQtestTokenBackend } from "../src/server/qtestTokens";
+import { createQtestFileBackend, qtestToken, setQtestTokenBackend } from "../src/plugins/builtin/qtest/server/tokens";
 import { queryLogs } from "../src/server/logs";
+import { syncPlugins } from "../src/plugins/host/loader";
+import { PARENT_URL_KEY } from "../src/plugins/builtin/qtest/host";
 
 const GOOD = "tok-good";
 const EMPTY = "tok-no-projects";
@@ -280,7 +282,11 @@ beforeEach(async () => {
   data = join(root, "data");
   await createFeature(data, "Quote Policy");
   await saveFeature(data, FILE, SAMPLE);
-  await writeState({ dataRepo: data }, root);
+  await writeState({ dataRepo: data, qtestLinks: true }, root);
+  // qTest's routes are its plugin's (src/plugins/builtin/qtest), mounted
+  // while its switch is on: the server mounts it from the settings at
+  // startup; a state written behind its back is followed by hand here.
+  await syncPlugins({ qtestLinks: true });
   modules = new Map();
   cases = new Map();
   requirements = new Map();
@@ -302,6 +308,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   reloader.stop();
+  await syncPlugins({ qtestLinks: false });
   server.stop(true);
   setProjectionOptions(defaults);
   setQtestTokenBackend(createQtestFileBackend());
@@ -446,8 +453,10 @@ describe("creating a feature's test cases", () => {
     const parsed = res.body.parsed as { qtest: unknown; qtestModule: unknown; scenarios: { qtest: unknown }[] };
     expect(parsed.qtest).toEqual({ program: "qTest", ticket: "MD-1000", url: moduleUrl(1000) });
     expect(parsed.scenarios[1]!.qtest).toEqual({ program: "qTest", ticket: "TC-1002", url: caseUrl(1002) });
-    expect((await readState(root)).qtestParentUrl).toBe(moduleUrl(1));
-    expect((await call("GET", "/api/state")).body.qtestParentUrl).toBe(moduleUrl(1));
+    // Remembered in the plugin's own settings, which the dialog reads.
+    expect((await readState(root)).pluginSettings?.qtest?.[PARENT_URL_KEY]).toBe(moduleUrl(1));
+    const state = (await call("GET", "/api/state")).body as { pluginSettings: Record<string, Record<string, unknown>> };
+    expect(state.pluginSettings.qtest![PARENT_URL_KEY]).toBe(moduleUrl(1));
     // The module and its parent, kept with the feature for the next dialog.
     expect(parsed.qtestModule).toEqual({ id: "1000", parentUrl: moduleUrl(1) });
   });

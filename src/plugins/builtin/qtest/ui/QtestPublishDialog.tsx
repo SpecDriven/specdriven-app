@@ -1,10 +1,14 @@
 import { useState, type Ref } from "react";
-import { backdropDismiss } from "./backdropDismiss";
-import type { Feature } from "../server/parser";
-import { parseModuleUrl, sameQtestBase } from "../server/qtestUrl";
+import {
+  FailureLine,
+  PromptChoices,
+  backdropDismiss,
+  parseModuleUrl,
+  sameQtestBase,
+  type FailureDetails,
+  type Feature,
+} from "../../../sdk/client";
 import type { QtestSite } from "./QtestToken";
-import { PromptChoices } from "./ModalPrompts";
-import { FailureLine, type FailureDetails } from "./FailureDetails";
 
 // "Publish qTest Test Cases…" from a feature's ⋯ menu
 // (specs/external-links/qtest-test-cases.feature.md "Create qTest test cases

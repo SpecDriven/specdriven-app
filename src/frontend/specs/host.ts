@@ -35,8 +35,6 @@ import type { Crumb } from "../Breadcrumbs";
 import type { ConfluencePublishResult } from "../ConfluencePublishDialog";
 import type { ConfluenceWiki } from "../ConfluenceToken";
 import type { JiraSite } from "../JiraToken";
-import type { QtestPublishResult } from "../QtestPublishDialog";
-import type { QtestSite } from "../QtestToken";
 import type { LinkDraft } from "../externallinks";
 import type { ScenarioRow, scenarioNeighbors } from "../tree";
 
@@ -133,7 +131,6 @@ export interface SpecsActions {
   toggleScenarioPolarityAt(index: number): Promise<void>;
   /** Publish the feature's proposed scenarios, or one of them. */
   publish(scenario?: ScenarioTarget, over?: Feature, file?: string | null): Promise<void>;
-  openQtestPublish(f: Feature): Promise<void>;
   assignableMembers(): ProjectMember[];
   saveAssigned(name: string): Promise<void>;
   saveFeatureTickets(links: TicketLink[]): Promise<void>;
@@ -161,15 +158,12 @@ export interface SpecsActions {
   dismissConflict(): void;
   /** The header's Saved indicator, after a save that landed. */
   markSaved(): void;
-  /** What a publish to Confluence or qTest answered, written into the open feature. */
+  /** What a publish to Confluence answered, written into the open feature. */
   confluencePublished(data: ConfluencePublishResult): void;
-  qtestPublished(data: QtestPublishResult): void;
   /** The Observability page, on a service's log. */
   openObservability(component?: string): void;
-  /** The sites this device holds a token for, and the last qTest parent module. */
+  /** The sites this device holds a token for. */
   confluenceWikis: ConfluenceWiki[];
-  qtestSites: QtestSite[];
-  qtestParentUrl: string;
   ahaSites: AhaSite[];
   jiraSites: JiraSite[];
   /** The coding agents and their models, for an import an agent drafts. */

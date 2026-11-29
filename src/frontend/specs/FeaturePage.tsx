@@ -26,7 +26,8 @@ import {
   UserRound,
 } from "lucide-react";
 import { type CSSProperties } from "react";
-import type { TabApp } from "../../plugins/client/tabs";
+import { featureActions, visibleFeatureActions } from "../../plugins/client/featureActions";
+import { useRegistry, type TabApp } from "../../plugins/client/tabs";
 import { definitionsFor } from "../../server/customAttributes";
 import { scenarioNumbers, titleFromFileName } from "../../server/parser";
 import { RESOURCE_LINK_KINDS, RESOURCE_LINK_TOOLS, resourceChipLabel } from "../../server/resourceLinks";
@@ -58,7 +59,7 @@ import { pushHint, useSyncProblem } from "../syncProblem";
 import { scenarioMovesInto } from "../tree";
 import { attributeFilterLabel, scenarioMatches } from "../treeFilter";
 import { folderCrumbs } from "./crumbs";
-import { setConfluencePublishOpen, setWikiQtestPublishOpen } from "./dialogs";
+import { setConfluencePublishOpen } from "./dialogs";
 import { DESC_HEIGHT_KEY, DESC_MIN, clampDescHeight, storeEditorHeight } from "./editorHeight";
 import { useEditorState } from "./editorState";
 import {
@@ -129,6 +130,7 @@ export function FeaturePage({ app, actions }: { app: TabApp; actions: SpecsActio
     showTestLinks,
   } = useSpecsSettings();
   const { features } = useSpecsListing();
+  const pluginActions = useRegistry(featureActions);
   const { filter, scenarioDrag, scenarioDropAt } = useTreeState();
   // A card's checkbox follows what is checked for a session.
   useSpecSelection();
@@ -157,7 +159,6 @@ export function FeaturePage({ app, actions }: { app: TabApp; actions: SpecsActio
     newScenario,
     newVersion,
     openDescriptionEditor,
-    openQtestPublish,
     pluginCrumbs,
     publish,
     removeFeature,
@@ -401,30 +402,14 @@ export function FeaturePage({ app, actions }: { app: TabApp; actions: SpecsActio
                       },
                     ]
                   : []),
-                ...(demo || hosted || !qtestLinks
-                  ? []
-                  : [
-                      {
-                        id: "qtest",
-                        label: "Publish qTest Test Cases…",
-                        icon: <ClipboardCheck size={13} />,
-                        onSelect: () => void openQtestPublish(feature),
-                      },
-                      // Both at once ("Publish the page and the test
-                      // cases from one dialog"): the page first, so the
-                      // test cases link their scenarios on it. The page
-                      // needs Confluence on, so this shows only then.
-                      ...(confluenceEnabled
-                        ? [
-                            {
-                              id: "wiki-qtest",
-                              label: "Publish to Wiki & qTest…",
-                              icon: <ClipboardCheck size={13} />,
-                              onSelect: () => setWikiQtestPublishOpen(true),
-                            },
-                          ]
-                        : []),
-                    ]),
+                // What plugins add (src/plugins/client/featureActions.ts):
+                // qTest's "Publish qTest Test Cases…", say.
+                ...visibleFeatureActions(pluginActions, { file: selected, feature, demo, hosted }).map((a) => ({
+                  id: `plugin:${a.id}`,
+                  label: a.label,
+                  icon: a.icon,
+                  onSelect: () => void a.run({ file: selected, feature, demo, hosted }, { confirm: app.confirm, prompt: app.prompt }),
+                })),
                 {
                   id: "delete",
                   label: "Delete feature",

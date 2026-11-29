@@ -358,8 +358,15 @@ export interface SiteTokenStore {
 export interface SiteTokensShape {
   /** The store for a kind; the same one every time, by the kind's name. */
   readonly store: (kind: SiteTokenKind) => SiteTokenStore;
-  /** Swap one kind's backend (Electron safeStorage, a test's fixed file); null restores its file. */
+  /** Swap one kind's backend (Electron safeStorage, a test's fixed file); null restores its default. */
   readonly setBackend: (kind: SiteTokenKind, backend: SiteTokenBackend | null) => Effect.Effect<void>;
+  /**
+   * How a kind is kept when no backend was handed to it — a plugin's kind
+   * the desktop app cannot name up front (Electron safeStorage, one file per
+   * kind); null restores the 0600 files. Kinds already in use without a
+   * backend of their own move over.
+   */
+  readonly setBackendFactory: (factory: ((kind: SiteTokenKind) => SiteTokenBackend) | null) => Effect.Effect<void>;
 }
 
 /**
@@ -389,15 +396,21 @@ export class SiteTokens extends Context.Service<SiteTokens, SiteTokensShape>()(
       };
 
       interface Entry {
+        readonly kind: SiteTokenKind;
         readonly records: Slot<SiteTokenRecord[]>;
         readonly store: SiteTokenStore;
+        /** A backend was handed to this kind itself, which the factory leaves alone. */
+        own: boolean;
       }
       const entries = new Map<string, Entry>();
+      let factory: ((kind: SiteTokenKind) => SiteTokenBackend) | null = null;
+      const byDefault = (kind: SiteTokenKind): Backend<SiteTokenRecord[]> =>
+        factory ? handed(factory(kind)) : inFile(kind);
 
       const entryFor = (kind: SiteTokenKind): Entry => {
         let entry = entries.get(kind.name);
         if (entry) return entry;
-        const records = slot(inFile(kind));
+        const records = slot(byDefault(kind));
         // One read or change at a time: a change is read, then write, and a
         // second one starting in between would write the list without the
         // first one's token; a read overtaken by a change would remember the
@@ -407,6 +420,8 @@ export class SiteTokens extends Context.Service<SiteTokens, SiteTokensShape>()(
         const all = Effect.map(records.load, (list) => list ?? []);
         const others = (base: string) => Effect.map(all, (list) => list.filter((r) => !kind.same(r.base, base)));
         entry = {
+          kind,
+          own: false,
           records,
           store: {
             all: alone(all),
@@ -434,7 +449,18 @@ export class SiteTokens extends Context.Service<SiteTokens, SiteTokensShape>()(
       return SiteTokens.of({
         store: (kind) => entryFor(kind).store,
         setBackend: (kind, backend) =>
-          Effect.sync(() => entryFor(kind).records.use(backend ? handed(backend) : inFile(kind))),
+          Effect.sync(() => {
+            const entry = entryFor(kind);
+            entry.own = backend !== null;
+            entry.records.use(backend ? handed(backend) : byDefault(kind));
+          }),
+        setBackendFactory: (next) =>
+          Effect.sync(() => {
+            factory = next;
+            for (const entry of entries.values()) {
+              if (!entry.own) entry.records.use(byDefault(entry.kind));
+            }
+          }),
       });
     }),
   );

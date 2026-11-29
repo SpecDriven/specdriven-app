@@ -33,7 +33,6 @@ import {
 } from "../src/server/features";
 import {
   normalizeProjectManagementTool,
-  normalizeQtestLinks,
   readState,
   writeState,
 } from "../src/server/state";
@@ -47,6 +46,9 @@ import {
   withQtestUrl,
 } from "../src/frontend/externallinks";
 import { scenarioSignature } from "../src/frontend/App";
+import { migrateProfile, readProfile } from "../src/plugins/profile";
+import { profileManifests } from "../src/plugins/builtin/manifests";
+import { manifest as qtestManifest } from "../src/plugins/builtin/qtest/manifest";
 
 const JIRA = { program: "Jira", ticket: "ABC-123", url: "https://acme.atlassian.net/browse/ABC-123" };
 const JIRA_LINE = "[Jira:ABC-123](https://acme.atlassian.net/browse/ABC-123)";
@@ -352,25 +354,47 @@ describe("the qTest setting", () => {
       }),
     ))!;
 
-  test("is off unless explicitly turned on", () => {
-    expect(normalizeQtestLinks(undefined)).toBe(false);
-    expect(normalizeQtestLinks("yes")).toBe(false);
-    expect(normalizeQtestLinks(false)).toBe(false);
-    expect(normalizeQtestLinks(true)).toBe(true);
+  test("is off unless explicitly turned on", async () => {
+    // The switch is the qTest plugin's (src/plugins/builtin/qtest), off by default.
+    expect(qtestManifest.defaultEnabled).toBe(false);
+    expect(qtestManifest.legacyKey).toBe("qtestLinks");
+    const data = join(root, "data");
+    await createFeature(data, "Quote Policy");
+    await writeState({ dataRepo: data, plugins: { format: 2, repos: { [data]: { enabled: ["specs"] } } } }, root);
+    const state = (await (await handleApi(new Request("http://localhost/api/state")))!.json()) as { qtestLinks: boolean };
+    expect(state.qtestLinks).toBe(false);
   });
 
-  test("round-trips through the settings file, off stored as an absent key", async () => {
+  test("turns the qTest plugin on and off in the folder's list, the switch itself stored nowhere", async () => {
     const data = join(root, "data");
     await createFeature(data, "Quote Policy");
     await writeState({ dataRepo: data }, root);
     const on = await settings({ qtestLinks: true });
     expect(on.status).toBe(200);
     expect(((await on.json()) as { qtestLinks: boolean }).qtestLinks).toBe(true);
-    expect((await readState(root)).qtestLinks).toBe(true);
+    expect(readProfile((await readState(root)) as Record<string, unknown>, profileManifests).enabled).toContain("qtest");
+    expect((await readState(root)).qtestLinks).toBeUndefined();
     const off = await settings({ qtestLinks: false });
     expect(((await off.json()) as { qtestLinks: boolean }).qtestLinks).toBe(false);
-    expect((await readState(root)).qtestLinks).toBeUndefined();
+    expect(readProfile((await readState(root)) as Record<string, unknown>, profileManifests).enabled).not.toContain("qtest");
     expect((await settings({ qtestLinks: "yes" })).status).toBe(400);
+  });
+
+  test("a settings file from when qTest was built in keeps it on, in every folder's list", () => {
+    const state: Record<string, unknown> = {
+      qtestLinks: true,
+      plugins: { format: 2, repos: { "/a": { enabled: ["specs"] }, "/b": { enabled: ["specs", "notebook"] } } },
+    };
+    expect(migrateProfile(state, profileManifests)).toBe(true);
+    expect(state.qtestLinks).toBeUndefined();
+    expect(state.plugins).toEqual({
+      format: 2,
+      repos: { "/a": { enabled: ["specs", "qtest"] }, "/b": { enabled: ["specs", "notebook", "qtest"] } },
+    });
+    // Off, the switch just goes.
+    const off: Record<string, unknown> = { qtestLinks: false, plugins: { format: 2, repos: { "/a": { enabled: ["specs"] } } } };
+    expect(migrateProfile(off, profileManifests)).toBe(true);
+    expect(off).toEqual({ plugins: { format: 2, repos: { "/a": { enabled: ["specs"] } } } });
   });
 
   test("qTest can't be the project management tool", async () => {

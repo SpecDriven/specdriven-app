@@ -1,19 +1,19 @@
 // Tokens kept per site — a Jira, a Confluence wiki, an Aha! site, a qTest
 // site — as data: what a record is, how a stored list is read back, where
-// its file lives, and the four kinds there are. No I/O beyond naming a path,
+// its file lives, and the core's three kinds (a plugin brings its own:
+// qTest's, src/plugins/builtin/qtest/server/tokens.ts). No I/O beyond naming a path,
 // and nothing here loads Effect, so the Confluence MCP server (src/mcp),
 // which only reads a token file, imports this and not the stores.
 //
 // The stores are the SiteTokens service (src/server/persistence/
-// Credentials.ts); jiraTokens.ts, confluenceTokens.ts, ahaTokens.ts and
-// qtestTokens.ts are its Promise forms, one per kind.
+// Credentials.ts); jiraTokens.ts, confluenceTokens.ts and ahaTokens.ts are
+// its Promise forms, one per kind.
 
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { sameAhaBase } from "./ahaUrl";
 import { sameBase } from "./confluenceUrl";
 import { sameJiraBase } from "./jiraUrl";
-import { sameQtestBase } from "./qtestUrl";
 import { STATE_DIR } from "./settingsModel";
 
 /** A site, the token for it, and who the token signs in as. */
@@ -49,8 +49,6 @@ export const CONFLUENCE_TOKENS: SiteTokenKind = {
 };
 
 export const AHA_TOKENS: SiteTokenKind = { name: "aha", file: "aha-tokens.json", same: sameAhaBase };
-
-export const QTEST_TOKENS: SiteTokenKind = { name: "qtest", file: "qtest-tokens.json", same: sameQtestBase };
 
 /** A kind's default file as the process sees it now: under $SPECDRIVEN_HOME, else ~/.specdriven. */
 export function siteTokenPath(kind: SiteTokenKind): string {

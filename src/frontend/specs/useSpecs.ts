@@ -61,7 +61,6 @@ export interface SpecsShell {
   selectSidebarTab: (tab: string) => void;
   setAppPage: Dispatch<SetStateAction<AppPage | null>>;
   setPluginView: Dispatch<SetStateAction<PluginView | null>>;
-  setQtestParentUrl: Dispatch<SetStateAction<string>>;
 }
 
 export function useSpecs(deps: SpecsShell) {
@@ -88,7 +87,6 @@ export function useSpecs(deps: SpecsShell) {
     selectSidebarTab,
     setAppPage,
     setPluginView,
-    setQtestParentUrl,
   } = deps;
   const {
     attributeDefs,
@@ -199,9 +197,7 @@ export function useSpecs(deps: SpecsShell) {
   });
   const {
     confluencePublished,
-    openQtestPublish,
     publish,
-    qtestPublished,
     removeFeature,
   } = usePublish({
     confirm,
@@ -214,7 +210,6 @@ export function useSpecs(deps: SpecsShell) {
     openFeature,
     scenarioSaveQueue,
     selectedRef,
-    setQtestParentUrl,
     // Declared further down: called through, not passed.
     unsealFeatureEditors: () => unsealFeatureEditors(),
   });
@@ -522,14 +517,12 @@ export function useSpecs(deps: SpecsShell) {
     openConfluenceFolder,
     openDescriptionEditor,
     openFeature,
-    openQtestPublish,
     openScenarioRow,
     pickTreeScenario,
     pickedTreeScenarios,
     proposeScenario,
     publish,
     publishScenario,
-    qtestPublished,
     refreshOpenFeature,
     removeFeature,
     removeFolder,

@@ -132,6 +132,7 @@ import {
   type TabApp,
   type TabPlugin,
 } from "../plugins/client/tabs";
+import { closeTopAppDialog, useAppDialogsOpen } from "../plugins/client/appDialogs";
 import {
   sectionsAfter,
   sectionsBeforeAll,
@@ -202,7 +203,6 @@ import { SignedCommits } from "./SignedCommits";
 import { ConfluenceTokens, fetchConfluenceTokens, type ConfluenceWiki } from "./ConfluenceToken";
 import { JiraTokens, fetchJiraTokens, type JiraSite } from "./JiraToken";
 import { AgentModelList, agentModelsOf, agentsWithoutSection, type AgentModels } from "./AgentModels";
-import { QtestTokens, fetchQtestTokens, type QtestSite } from "./QtestToken";
 import { AhaTokens, fetchAhaTokens, type AhaSite } from "./AhaToken";
 import { ExtractSpecsDialog, type ExtractCreated } from "./ExtractSpecsDialog";
 import { ExtractionProgress, PublishSpecsDialog, useExtraction } from "./ExtractionProgress";
@@ -267,8 +267,6 @@ import {
   setLinkTestsOpen,
   setOpenSpecImportOpen,
   setPublishOpen,
-  setQtestPublishOpen,
-  setWikiQtestPublishOpen,
   useSpecsDialogs,
 } from "./specs/dialogs";
 import { useSpecs } from "./specs/useSpecs";
@@ -1228,8 +1226,6 @@ export function App() {
   const {
     confluencePublishOpen,
     confluenceFolder,
-    qtestPublishOpen,
-    wikiQtestPublishOpen,
     ahaImportOpen,
     openSpecImportOpen,
     extractOpen,
@@ -1240,11 +1236,6 @@ export function App() {
   /** Confluence (specs/external-links/confluence-wiki.feature.md): the wikis
       this device holds a token for. */
   const [confluenceWikis, setConfluenceWikis] = useState<ConfluenceWiki[]>([]);
-  /** qTest (specs/external-links/qtest-test-cases.feature.md "Create qTest
-      test cases from a feature"): the sites this device holds a token for,
-      and the last parent module created under. */
-  const [qtestSites, setQtestSites] = useState<QtestSite[]>([]);
-  const [qtestParentUrl, setQtestParentUrl] = useState("");
   /** Aha! (specs/external-links/aha-import.feature.md): the sites this
       device holds an API key for. */
   const [ahaSites, setAhaSites] = useState<AhaSite[]>([]);
@@ -1571,7 +1562,6 @@ export function App() {
         setJiraEnabledOn(state.jiraEnabled === true);
         setConfluenceEnabledOn(state.confluenceEnabled === true);
         setQtestLinks(state.qtestLinks === true);
-        setQtestParentUrl(typeof state.qtestParentUrl === "string" ? state.qtestParentUrl : "");
         if (typeof state.codeGen === "boolean") {
           setCodeGen(state.codeGen);
         }
@@ -1774,6 +1764,8 @@ export function App() {
   // "Tests are linked later, on their own") is offered on a specification
   // folder that is open, where specs can be extracted at all.
   const linkTestsTrapRef = useFocusTrap(linkTestsOpen);
+  // A plugin's own dialog is open (src/plugins/client/appDialogs.ts).
+  const pluginDialogOpen = useAppDialogsOpen();
   const canLinkTests = extractSpecs && !needsRepo && codeRepoDir === null;
   // The desktop app's File → Extract Specs from Code Project… (src/electron/
   // main.ts) asks the window in front: with a folder open the dialog opens
@@ -3394,7 +3386,7 @@ export function App() {
   useEffect(() => {
     if (
       hosted ||
-      (!settingsShown && !confluencePublishOpen && !confluenceFolderOpen && !wikiQtestPublishOpen && importOpen === null)
+      (!settingsShown && !confluencePublishOpen && !confluenceFolderOpen && importOpen === null)
     )
       return;
     let live = true;
@@ -3404,7 +3396,7 @@ export function App() {
     return () => {
       live = false;
     };
-  }, [hosted, settingsShown, confluencePublishOpen, confluenceFolderOpen, wikiQtestPublishOpen, importOpen]);
+  }, [hosted, settingsShown, confluencePublishOpen, confluenceFolderOpen, importOpen]);
   // The Jira sites this device holds a token for, read the same way.
   useEffect(() => {
     if (hosted || (!settingsShown && importOpen === null)) return;
@@ -3416,17 +3408,6 @@ export function App() {
       live = false;
     };
   }, [hosted, settingsShown, importOpen]);
-  // The qTest sites this device holds a token for, read the same way.
-  useEffect(() => {
-    if (hosted || (!settingsShown && !qtestPublishOpen && !wikiQtestPublishOpen)) return;
-    let live = true;
-    void fetchQtestTokens().then((sites) => {
-      if (live) setQtestSites(sites);
-    });
-    return () => {
-      live = false;
-    };
-  }, [hosted, settingsShown, qtestPublishOpen, wikiQtestPublishOpen]);
   // The Aha! sites this device holds an API key for, read the same way.
   useEffect(() => {
     if (hosted || (!settingsShown && ahaImportOpen === null)) return;
@@ -3650,7 +3631,6 @@ export function App() {
     setJiraEnabledOn(data.jiraEnabled === true);
     setConfluenceEnabledOn(data.confluenceEnabled === true);
     setQtestLinks(data.qtestLinks === true);
-    setQtestParentUrl(typeof data.qtestParentUrl === "string" ? data.qtestParentUrl : "");
     // Switched off, a selection left over from before must not linger as a
     // session waiting to be started.
     if (data.codeGen === false) setSpecSelection(new Map());
@@ -4008,6 +3988,7 @@ export function App() {
     conflict !== null ||
     featureLinkOpen ||
     featureQtestOpen ||
+    pluginDialogOpen ||
     featurePrsOpen ||
     featureFlagsOpen ||
     featureAttributesOpen ||
@@ -4081,8 +4062,8 @@ export function App() {
     if (tokenSignInOpen) return setTokenSignInOpen(false);
     if (confluencePublishOpen) return setConfluencePublishOpen(false);
     if (confluenceFolder) return setConfluenceFolder(null);
-    if (qtestPublishOpen) return setQtestPublishOpen(false);
-    if (wikiQtestPublishOpen) return setWikiQtestPublishOpen(false);
+    // A plugin's own dialog (src/plugins/client/appDialogs.ts): qTest's publishing, say.
+    if (closeTopAppDialog()) return;
     if (ahaImportOpen !== null) return setAhaImportOpen(null);
     if (openSpecImportOpen !== null) return setOpenSpecImportOpen(null);
     if (extractOpen !== null) return setExtractOpen(null);
@@ -4176,14 +4157,12 @@ export function App() {
     openConfluenceFolder,
     openDescriptionEditor,
     openFeature,
-    openQtestPublish,
     openScenarioRow,
     pickTreeScenario,
     pickedTreeScenarios,
     proposeScenario,
     publish,
     publishScenario,
-    qtestPublished,
     refreshOpenFeature,
     removeFeature,
     removeFolder,
@@ -4243,7 +4222,6 @@ export function App() {
     selectSidebarTab,
     setAppPage,
     setPluginView,
-    setQtestParentUrl,
   });
   // What the Specs tab's `c` and its own commands read (src/plugins/
   // builtin/specs/client.tsx), published before they are read below.
@@ -5980,23 +5958,9 @@ export function App() {
             <span className="switch-track" aria-hidden="true" />
           </span>
         </label>
-        {/* specs/external-links/qtest-test-cases.feature.md "One qTest token is
-            kept on this device": the token that lets a feature's
-            scenarios be created as test cases, from its ⋯ menu. Not in the
-            hosted app, which keeps no device secrets. */}
-        {!demo && !hosted && settingsQtestLinksDraft && (
-          <div className="settings-row">
-            <span className="settings-row-label">
-              Create test cases from a feature
-              <span className="settings-row-hint">
-                With a token for the site, a feature's ⋯ menu offers "Publish qTest Test Cases…": one module
-                named after the feature under a parent module you pick, one test case per scenario. "Publish to
-                Wiki &amp; qTest…" publishes the Confluence page first and then the test cases, which link it.
-              </span>
-              <QtestTokens sites={qtestSites} onChange={setQtestSites} />
-            </span>
-          </div>
-        )}
+        {/* The token and the publishing it allows are the qTest plugin's
+            (src/plugins/builtin/qtest), which this switch turns on: its
+            section follows. */}
       </PageSection>
       {renderPluginSettings("qtest")}
       {/* Jira (specs/external-links/jira-wiki-import.feature.md "Jira and
@@ -6562,7 +6526,6 @@ export function App() {
     moveScenarioToFeature,
     newScenario,
     openDescriptionEditor,
-    openQtestPublish,
     pluginCrumbs,
     publish,
     removeFeature,
@@ -6591,9 +6554,6 @@ export function App() {
     jiraSites,
     markSaved,
     openObservability,
-    qtestParentUrl,
-    qtestPublished,
-    qtestSites,
     resolveWith,
   };
   provideSpecsHost({

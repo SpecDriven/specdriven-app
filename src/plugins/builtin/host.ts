@@ -12,6 +12,8 @@ import notebook from "./notebook/host";
 import { manifest as notebookManifest } from "./notebook/manifest";
 import roadmap from "./roadmap/host";
 import { manifest as roadmapManifest } from "./roadmap/manifest";
+import qtest from "./qtest/host";
+import { manifest as qtestManifest } from "./qtest/manifest";
 import selfFix from "./self-fix/host";
 import { manifest as selfFixManifest } from "./self-fix/manifest";
 import specs, { hasSpecs } from "./specs/host";
@@ -57,6 +59,8 @@ export const builtinHostPlugins: HostPlugin[] = [
   { manifest: issuesManifest, plugin: issues },
   { manifest: testsManifest, plugin: tests, hasData: hasTests },
   { manifest: selfFixManifest, plugin: selfFix },
+  // qTest's publishing; the links it writes are the core's.
+  { manifest: qtestManifest, plugin: qtest },
   // The coding agents are marketplace plugins (specs/agents/agent-plugins
   // .feature.md): the app installs them where it finds their commands
   // (src/plugins/host/autoInstall.ts).

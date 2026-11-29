@@ -4,9 +4,7 @@
 // that follow a When are that step's expected result. Pure — the REST calls
 // are in ./qtest.ts.
 
-import { escapeXml } from "./confluenceStorage";
-import { scenarioAnchorUrl } from "./confluenceUrl";
-import type { Scenario } from "./parser";
+import { escapeXml, scenarioAnchorUrl, type Scenario } from "../../../sdk/host";
 
 /** A test step as qTest's API takes it. */
 export interface TestStepDraft {

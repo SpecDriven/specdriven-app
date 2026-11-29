@@ -18,7 +18,6 @@ import {
   normalizeFeatureFlags,
   normalizeGithubAccount,
   normalizeScenarioPolarity,
-  normalizeQtestLinks,
   normalizeAhaImport,
   normalizeJiraEnabled,
   normalizeConfluenceEnabled,
@@ -43,7 +42,6 @@ import {
   recentDataRepos,
   rememberDataRepo,
   MIN_AUTOSAVE_SECONDS,
-  normalizeQtestParentUrl,
   settingsDirectory,
   readSettingsFileView,
 } from "./state";
@@ -156,7 +154,6 @@ import {
   renameFeatureFile,
   reprojectFeatures,
   saveConfluencePage,
-  saveQtestModule,
   saveFeature,
   saveFeatureTickets,
   savePullRequests,
@@ -272,9 +269,6 @@ import {
   listConfluenceTokens,
   saveConfluenceToken,
 } from "./confluenceTokens";
-import { publishFeatureTestCases, QtestError, validateToken as validateQtestToken } from "./qtest";
-import { moduleIdFromUrl, normalizeQtestBase, onQtestBase, parseModuleUrl } from "./qtestUrl";
-import { bareQtestToken, clearQtestToken, listQtestTokens, qtestToken, saveQtestToken } from "./qtestTokens";
 import { AhaError, getAhaFeature, validateAhaKey } from "./aha";
 import { normalizeAhaBase, parseAhaRecordUrl, parseAhaRef } from "./ahaUrl";
 import { ahaToken, clearAhaToken, listAhaTokens, saveAhaToken } from "./ahaTokens";
@@ -1095,17 +1089,11 @@ async function stateFields(state: SpecDrivenState) {
     // Import from Aha! (specs/external-links/aha-import.feature.md): offered
     // only once switched on.
     ahaImport: normalizeAhaImport(state.ahaImport),
-    // qTest test case links (specs/external-links/qtest-test-cases.feature.md):
-    // offered only once switched on.
-    qtestLinks: normalizeQtestLinks(state.qtestLinks),
     // Jira import and Confluence (specs/external-links/jira-wiki-import
     // .feature.md, confluence-wiki.feature.md): each offered only once switched
     // on.
     jiraEnabled: normalizeJiraEnabled(state.jiraEnabled),
     confluenceEnabled: normalizeConfluenceEnabled(state.confluenceEnabled),
-    // The qTest dialog's last parent module
-    // (specs/external-links/qtest-test-cases.feature.md).
-    qtestParentUrl: normalizeQtestParentUrl(state.qtestParentUrl),
     codeGen: normalizeCodeGen(state.codeGen),
     // Where "Start session" runs (specs/agents/claude.feature.md): the
     // remembered choice, or null for "desktop when it is there, else cli".
@@ -1809,12 +1797,12 @@ const putState: Handler = async (req) => {
   // Aha! and Figma links (specs/external-links/aha-and-figma-links
   // .feature.md): opt-in — the default OFF is an absent key. Off only takes
   // the chips and fields away; links already recorded stay in the documents.
-  // qTest test case links (specs/external-links/qtest-test-cases.feature.md)
-  // and Import from Aha! (specs/external-links/aha-import.feature.md) switch
-  // the same way.
+  // Import from Aha! (specs/external-links/aha-import.feature.md) switches
+  // the same way. qTest test case links (`qtestLinks`) are the qTest
+  // plugin's switch, an alias of its profile entry (below).
   // Jira import and Confluence (specs/external-links/jira-wiki-import.feature.md,
   // confluence-wiki.feature.md) switch the same opt-in way: off is an absent key.
-  for (const key of ["ahaLinks", "ahaImport", "figmaLinks", "qtestLinks", "jiraEnabled", "confluenceEnabled"] as const) {
+  for (const key of ["ahaLinks", "ahaImport", "figmaLinks", "jiraEnabled", "confluenceEnabled"] as const) {
     const value = body[key];
     if (value === undefined) continue;
     if (typeof value !== "boolean") return json({ error: `${key} must be a boolean` }, 400);
@@ -2225,44 +2213,6 @@ const deleteConfluenceToken: Handler = async (req) => {
   if (typeof body.base !== "string" || !body.base.trim()) return json({ error: "base is required" }, 400);
   await clearConfluenceToken(body.base);
   return json({ tokens: await listConfluenceTokens() });
-};
-
-// qTest (specs/external-links/qtest-test-cases.feature.md "One qTest token
-// is kept on this device"): a single bearer token and the site it is for,
-// kept on this device (src/server/qtestTokens.ts), checked against the site
-// before it is kept; saving one replaces the last, whatever its site. The
-// list never carries a token.
-const getQtestTokens: Handler = async () => json({ tokens: await listQtestTokens() });
-
-const postQtestToken: Handler = async (req) => {
-  const body = (await req.json().catch(() => ({}))) as { base?: unknown; token?: unknown };
-  const token = typeof body.token === "string" ? bareQtestToken(body.token) : "";
-  if (!token || token.length > 1024) {
-    return json({ error: "Paste a qTest Bearer token" }, 400);
-  }
-  const base = typeof body.base === "string" ? normalizeQtestBase(body.base) : null;
-  if (!base) {
-    return json({ error: "Enter the qTest site's url, like https://acme.qtestnet.com" }, 400);
-  }
-  try {
-    const { user } = await validateQtestToken(base, token);
-    await saveQtestToken({ base, token, user });
-    for (const other of await listQtestTokens()) {
-      if (other.base.toLowerCase() !== base.toLowerCase()) await clearQtestToken(other.base);
-    }
-    return json({ base, user });
-  } catch (e) {
-    // What qTest answered goes along, for the error's detail box.
-    const details = e instanceof QtestError ? e.details : undefined;
-    return json({ error: (e as Error).message, ...(details ? { details } : {}) }, 400);
-  }
-};
-
-const deleteQtestToken: Handler = async (req) => {
-  const body = (await req.json().catch(() => ({}))) as { base?: unknown };
-  if (typeof body.base !== "string" || !body.base.trim()) return json({ error: "base is required" }, 400);
-  await clearQtestToken(body.base);
-  return json({ tokens: await listQtestTokens() });
 };
 
 // Aha! (specs/external-links/aha-import.feature.md "An Aha! API key is kept
@@ -2799,116 +2749,6 @@ const getFolderConfluence = withDataDir(async (dir, _req, params) => {
     }),
   );
   return json({ features });
-});
-
-// Create a feature's scenarios as qTest test cases
-// (specs/external-links/qtest-test-cases.feature.md "Create qTest test cases
-// from a feature"): one module named after the feature under the parent
-// module the user names by its url, one test case per scenario — created
-// the first time, updated after that. Each scenario then links its test
-// case, and the feature its module, as `[qTest:…](url)` lines, saved the way
-// the editor saves those links; the parent is remembered for next time.
-const postPublishQtest = withDataDir(async (dir, req, params) => {
-  const body = (await req.json().catch(() => ({}))) as { parentUrl?: unknown; scope?: unknown };
-  const scope = body.scope ?? "all";
-  if (!isPublishScope(scope)) return json({ error: "scope must be all or published" }, 400);
-  const parentUrl = typeof body.parentUrl === "string" ? body.parentUrl.trim() : "";
-  const ref = parseModuleUrl(parentUrl);
-  if (!ref) {
-    return json(
-      {
-        error:
-          "Paste the parent module's url from qTest, like https://acme.qtestnet.com/p/12/portal/project#tab=testdesign&object=0&id=901",
-      },
-      400,
-    );
-  }
-  const record = await qtestToken(ref.base);
-  if (!record) {
-    return json({ error: `No qTest token for ${ref.base} — add one in Settings → qTest` }, 401);
-  }
-  const view = await readFeatureView(dir, params.file!);
-  if (!view) return json({ error: "Feature not found" }, 404);
-  const feature = view.parsed;
-  const title = (feature.name.trim() || titleFromFileName(params.file!)).slice(0, 255);
-  const linked = feature.qtest;
-  const existingModuleId =
-    linked && onQtestBase(linked.url, ref.base) ? (moduleIdFromUrl(linked.url) ?? undefined) : undefined;
-  let result: Awaited<ReturnType<typeof publishFeatureTestCases>>;
-  try {
-    result = await publishFeatureTestCases({
-      base: ref.base,
-      token: record.token,
-      projectId: ref.projectId,
-      parentModuleId: ref.moduleId,
-      feature,
-      file: params.file!,
-      title,
-      scope,
-      existingModuleId,
-    });
-  } catch (e) {
-    if (e instanceof QtestError) return json({ error: e.message, ...(e.details ? { details: e.details } : {}) }, e.status);
-    return json({ error: (e as Error).message }, 502);
-  }
-  const state = await readState(getAppRoot());
-  if (state.qtestParentUrl !== parentUrl) {
-    state.qtestParentUrl = parentUrl;
-    await writeState(state, getAppRoot());
-  }
-  // What kept the test cases from being tied to the Jira issue's requirement
-  // is a warning: the test cases are written and linked back either way.
-  const warnings: string[] = [...result.notices];
-  const summary = {
-    module: { id: result.module.id, pid: result.module.pid, url: result.module.url, created: result.module.created },
-    cases: result.cases.map(({ scenarioName, id, pid, url, created }) => ({ scenarioName, id, pid, url, created })),
-    created: result.cases.filter((c) => c.created).length,
-    updated: result.cases.filter((c) => !c.created).length,
-    // The test cases left in the module for no scenario — deleted, so the module is the feature's scenarios.
-    deleted: result.deleted.length,
-    deletedCases: result.deleted.map(({ id, pid, name }) => ({ id, pid, name })),
-    // The requirements of the feature's Jira issues the test cases cover, those that were found.
-    ...(result.requirements.length > 0 ? { requirements: result.requirements } : {}),
-    title,
-    parentUrl,
-    // The test case qTest refused: the dialog stays open on it, with its details.
-    ...(result.failed
-      ? {
-          failure: {
-            scenarioName: result.failed.scenarioName,
-            message: `${result.cases.length} of the test cases were written; “${result.failed.scenarioName}” was not: ${result.failed.error}`,
-            ...(result.failed.details ? { details: result.failed.details } : {}),
-          },
-        }
-      : {}),
-  };
-  const warned = () => (warnings.length > 0 ? { warning: warnings.join(" ") } : {});
-  // The links back: the module on the feature, each test case on its scenario.
-  const moduleLink = { program: QTEST_PROGRAM, ticket: result.module.pid, url: result.module.url };
-  // A scenario left out of scope whose test case was deleted from the module loses its link.
-  const scenarios = feature.scenarios.map((s, index) => {
-    const written = result.cases.find((c) => c.index === index);
-    if (written) return { ...s, qtest: { program: QTEST_PROGRAM, ticket: written.pid, url: written.url } };
-    if (!result.unlinked.includes(index)) return s;
-    const { qtest: _gone, ...rest } = s;
-    return rest;
-  });
-  const next: Feature = { ...feature, qtest: moduleLink, scenarios };
-  // The module and the parent it went under, kept in the document so the
-  // dialog offers this feature that parent next time; the link lines are
-  // saved first, as before, when they changed.
-  const recorded = () => saveQtestModule(dir, params.file!, { id: result.module.id, parentUrl });
-  if (serializeFeature(next) === serializeFeature(feature)) {
-    return json({ ...(await recorded()), ...summary, ...warned(), message: "test case links unchanged" });
-  }
-  try {
-    await saveFeature(dir, params.file!, serializeFeature(next));
-    return json({ ...(await recorded()), ...summary, ...warned() });
-  } catch (e) {
-    // The test cases are in qTest; only the links back could not be written.
-    warnings.push(`The test case links were not saved: ${(e as Error).message}`);
-    return json({ ...view, ...summary, ...warned() });
-  }
 });
 
 // Signing out (specs/user-info-settings.feature.md "sign out from the user
@@ -5084,9 +4924,6 @@ const coreRoutes: [method: string, pattern: string, handler: Handler][] = [
   ["GET", "/api/confluence/tokens", unlessHosted(getConfluenceTokens)],
   ["POST", "/api/confluence/tokens", unlessHosted(postConfluenceToken)],
   ["DELETE", "/api/confluence/tokens", unlessHosted(deleteConfluenceToken)],
-  ["GET", "/api/qtest/tokens", unlessHosted(getQtestTokens)],
-  ["POST", "/api/qtest/tokens", unlessHosted(postQtestToken)],
-  ["DELETE", "/api/qtest/tokens", unlessHosted(deleteQtestToken)],
   ["GET", "/api/aha/tokens", unlessHosted(getAhaTokens)],
   ["POST", "/api/aha/tokens", unlessHosted(postAhaToken)],
   ["DELETE", "/api/aha/tokens", unlessHosted(deleteAhaToken)],
@@ -5162,7 +4999,6 @@ const coreRoutes: [method: string, pattern: string, handler: Handler][] = [
   ["PUT", "/api/features/:file", putFeature],
   ["POST", "/api/features/:file/confluence", unlessHosted(postPublishConfluence)],
   ["GET", "/api/folders/:path/confluence", unlessHosted(getFolderConfluence)],
-  ["POST", "/api/features/:file/qtest", unlessHosted(postPublishQtest)],
   ["DELETE", "/api/features/:file", deleteFeatureRoute],
   ["POST", "/api/folders", postFolders],
   ["DELETE", "/api/folders/:path", deleteFolderRoute],

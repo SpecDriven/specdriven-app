@@ -1,28 +1,23 @@
 // Where qTest bearer tokens live (specs/external-links/qtest-test-cases
-// .feature.md "One qTest token is kept on this device"): stored per
-// site, though the Settings route keeps one only, on this device only. Like
-// the Confluence tokens (./confluenceTokens.ts) they are never part of
-// settings.yaml or the data repo. The default backend is a 0600 JSON file next to the home settings
-// file; the desktop app swaps in an OS-encrypted backend (Electron
-// safeStorage) via setQtestTokenBackend.
-//
-// The store is the SiteTokens service (src/server/persistence/
-// Credentials.ts), shared with the other per-site tokens; the functions
-// here are its Promise forms for qTest (./siteTokens.ts).
+// .feature.md "One qTest token is kept on this device"): stored per site,
+// though the Settings route keeps one only, on this device only — never in
+// settings.yaml or the data repo. The app's per-site token store keeps
+// them: a 0600 JSON file, `qtest-tokens.json`, under the app's home, or on
+// the desktop an OS-encrypted `qtest-tokens.enc` (Electron safeStorage,
+// handed to every plugin's kind by name) — the files qTest kept when it was
+// built in, so a token saved then still counts.
 
-import { QTEST_TOKENS, type SiteTokenBackend, type SiteTokenRecord } from "./siteTokenModel";
-import { siteTokens } from "./siteTokens";
+import { sameQtestBase, siteTokens, type SiteTokenKind, type SiteTokenRecord } from "../../../sdk/host";
 
-export { parseSiteRecords as parseQtestRecords } from "./siteTokenModel";
+/** qTest's kind of site: its store's name, its file, and when two urls are one site. */
+export const QTEST_TOKENS: SiteTokenKind = { name: "qtest", file: "qtest-tokens.json", same: sameQtestBase };
 
 /**
- * A qTest site (src/server/qtestUrl.ts normalizeQtestBase), the token for
- * it, and — as `user` — what the token reached when it was saved
- * ("3 projects"), for Settings to show.
+ * A qTest site (normalizeQtestBase), the token for it, and — as `user` —
+ * what the token reached when it was saved ("3 projects"), for Settings to
+ * show.
  */
 export type QtestTokenRecord = SiteTokenRecord;
-
-export type QtestTokenBackend = SiteTokenBackend;
 
 export const QTEST_TOKEN_FILE = QTEST_TOKENS.file;
 
@@ -42,7 +37,7 @@ export const qtestTokenPath = qtest.path;
 /** File backend, used by the web server and as the desktop fallback. */
 export const createQtestFileBackend = qtest.fileBackend;
 
-/** Swap the storage backend (Electron safeStorage, tests); resets the cache. */
+/** Swap the storage backend (tests); resets the cache. */
 export const setQtestTokenBackend = qtest.setBackend;
 
 /** The sites with a token, and what each reaches — never the token. */

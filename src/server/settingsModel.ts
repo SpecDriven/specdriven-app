@@ -146,11 +146,10 @@ export interface SpecDrivenState {
   /** Offer Figma links on features and scenarios, the same way as `ahaLinks`. */
   figmaLinks?: boolean;
   /**
-   * Offer qTest test case links on features and scenarios
-   * (specs/external-links/qtest-test-cases.feature.md); absent means OFF.
-   * Off hides the qTest chip and field; the links already recorded stay in
-   * the documents — and, like the ticket links, in the `.feature.md` while
-   * "Publish external links" is on.
+   * qTest test case links (specs/external-links/qtest-test-cases.feature.md)
+   * as a file from before the qTest plugin kept them: true puts `qtest` in
+   * the plugin lists, and the key goes (src/plugins/profile.ts). Still the
+   * name `PUT /api/state` and `GET /api/state` use for the plugin's switch.
    */
   qtestLinks?: boolean;
   /**
@@ -171,8 +170,8 @@ export interface SpecDrivenState {
   confluenceEnabled?: boolean;
   /**
    * The last parent module a feature's test cases were created under in
-   * qTest (specs/external-links/qtest-test-cases.feature.md), offered again
-   * by the dialog. Per device, like the qTest tokens it goes with.
+   * qTest, from before the qTest plugin kept it in its own settings
+   * (`pluginSettings.qtest.qtestParentUrl`, copied from here once).
    */
   qtestParentUrl?: string;
   /** Offer code gen sessions (specs/agents/claude.feature.md); absent means ON.
@@ -468,20 +467,6 @@ export function normalizeResourceLinks(value: unknown): boolean {
     (specs/external-links/aha-import.feature.md): OFF unless explicitly
     turned on, like the Aha! links. */
 export function normalizeAhaImport(value: unknown): boolean {
-  return value === true;
-}
-
-/** The remembered qTest parent module url, or null when there is none usable. */
-export function normalizeQtestParentUrl(value: unknown): string | null {
-  if (typeof value !== "string") return null;
-  const url = value.trim();
-  return url.length <= 2048 && /^https?:\/\/\S+$/i.test(url) ? url : null;
-}
-
-/** Effective qTest test case link setting
-    (specs/external-links/qtest-test-cases.feature.md): OFF unless explicitly
-    turned on, like the Aha! and Figma ones. */
-export function normalizeQtestLinks(value: unknown): boolean {
   return value === true;
 }
 
