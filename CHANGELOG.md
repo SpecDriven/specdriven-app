@@ -4,6 +4,20 @@ What changed in each release of SpecDriven, newest first. `bun run bump` writes
 each version's section from the pull requests merged since the version before
 it ([docs/releasing.md](docs/releasing.md)).
 
+## v0.1.306 — 2026-11-29
+
+- qTest is a built-in plugin, on feature-menu actions, plugin dialogs and per-plugin site tokens ([#533](https://github.com/SpecDriven/specdriven-app/pull/533))
+- The special folders' shared code lives in builtin/shared/page-folder ([#532](https://github.com/SpecDriven/specdriven-app/pull/532))
+- The roadmap, the tasks and the notebook are three plugins, sharing builtin/page-folder ([#531](https://github.com/SpecDriven/specdriven-app/pull/531))
+- Extract specs from code shows the drafting prompt in a step of its own, to edit before anything is made ([#530](https://github.com/SpecDriven/specdriven-app/pull/530))
+- Specs, while it is on, is always the first tab ([#529](https://github.com/SpecDriven/specdriven-app/pull/529))
+- The Specs tab lands, refreshes and lets go of its own views: data/leaving, an awaitable reload/tick, TabPlugin.leave ([#526](https://github.com/SpecDriven/specdriven-app/pull/526))
+- App.tsx calls the Specs tab's hooks through one hook, useSpecs ([#525](https://github.com/SpecDriven/specdriven-app/pull/525))
+- The rest of the Specs code leaves App.tsx for hooks of the Specs tab ([#524](https://github.com/SpecDriven/specdriven-app/pull/524))
+- The feature page's and the editor's handlers are hooks of the Specs tab ([#523](https://github.com/SpecDriven/specdriven-app/pull/523))
+- The feature page, the scenario page and the editor are the Specs tab's components ([#522](https://github.com/SpecDriven/specdriven-app/pull/522))
+- The feature page's and the editor's state move into stores the Specs tab reads ([#521](https://github.com/SpecDriven/specdriven-app/pull/521))
+
 ## v0.1.305 — 2026-11-25
 
 - Start AI session is on only with a feature or scenarios selected ([#520](https://github.com/SpecDriven/specdriven-app/pull/520))
