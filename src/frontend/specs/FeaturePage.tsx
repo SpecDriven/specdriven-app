@@ -1142,8 +1142,8 @@ export function FeaturePage({ app, actions }: { app: TabApp; actions: SpecsActio
                 </span>
               ) : (
               <span className="card-actions">
-                {/* Edit up front, the rest behind ⋯ — Publish or New
-                    version, Copy link (crud-feature.md
+                {/* Edit up front, the rest behind ⋯ — New scenario
+                    below, New version below, Publish, Copy link (crud-feature.md
                     "publish each scenario individually"). Shown while
                     the card is hovered, focused or selected; a
                     right-click opens the same menu. A published card's
@@ -1195,20 +1195,27 @@ export function FeaturePage({ app, actions }: { app: TabApp; actions: SpecsActio
                       disabled: editing !== null,
                       onSelect: () => void newScenario(i + 1),
                     },
-                    s.status !== "published"
-                      ? {
-                          id: "publish",
-                          label: publishing === scenarioKey(s) ? "Publishing…" : "Publish",
-                          icon: <StatusIcon status="published" size={13} />,
-                          disabled: publishing !== null,
-                          onSelect: () => void publish(scenarioTarget(s)),
-                        }
-                      : {
-                          id: "new-version",
-                          label: "New version",
-                          icon: <History size={13} />,
-                          onSelect: () => newVersion(i),
-                        },
+                    // A copy of this scenario as its next version (v1 →
+                    // v2), right after it (specs/ui/ui.feature.md "New
+                    // version below").
+                    {
+                      id: "new-version",
+                      label: "New version below",
+                      icon: <History size={13} />,
+                      disabled: editing !== null,
+                      onSelect: () => newVersion(i),
+                    },
+                    ...(s.status !== "published"
+                      ? [
+                          {
+                            id: "publish",
+                            label: publishing === scenarioKey(s) ? "Publishing…" : "Publish",
+                            icon: <StatusIcon status="published" size={13} />,
+                            disabled: publishing !== null,
+                            onSelect: () => void publish(scenarioTarget(s)),
+                          },
+                        ]
+                      : []),
                     {
                       id: "clone",
                       label: "Clone",

@@ -185,3 +185,90 @@ describe("adding a scenario with the + button", () => {
     expect(scenarios[1]).toMatchObject({ status: "draft", body: "" });
   });
 });
+
+// specs/ui/ui.feature.md "New version below": a card's ⋯ copies the scenario
+// as its next version — v1 to v2 — right after it, saved the moment it opens.
+describe("New version below on a card", () => {
+  test("adds a copy of the scenario as its next version, right after it", async () => {
+    await Bun.write(
+      join(root, "data/specs/quotes.feature.md"),
+      "# Quotes\n\n## S1: Renewal @v1 [proposed]\n\nGiven a quote for {amount}\n\n## S2: Cancel @v1 [proposed]\n\nGiven a quote\n",
+    );
+    await openLink("/features/quotes");
+    await until(() => host!.querySelector('[aria-label="Menu for Renewal"]') !== null, "the feature page");
+    await act(async () => (host!.querySelector('[aria-label="Menu for Renewal"]') as HTMLButtonElement).click());
+    const item = [...document.querySelectorAll('[role="menuitem"]')].find((b) =>
+      b.textContent?.includes("New version below"),
+    ) as HTMLElement | undefined;
+    expect(item).toBeDefined();
+    await act(async () => item!.click());
+
+    const saved = async () => {
+      const res = await handleApi(new Request("http://localhost/api/features/" + encodeURIComponent("specs/quotes.feature.md")));
+      return (await res!.json()) as { parsed: { scenarios: { name: string; version: number; status: string; body: string }[] } };
+    };
+    let scenarios = (await saved()).parsed.scenarios;
+    for (let i = 0; i < 50 && scenarios.length < 3; i++) {
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 20));
+      });
+      scenarios = (await saved()).parsed.scenarios;
+    }
+    expect(scenarios.map((s) => `${s.name} v${s.version}`)).toEqual(["Renewal v1", "Renewal v2", "Cancel v1"]);
+    expect(scenarios[1]).toMatchObject({ status: "draft" });
+    expect(scenarios[1]!.body).toContain("Given a quote for {amount}");
+  });
+});
+
+// specs/ui/ui.feature.md "New version below": the pane shows the copy's
+// version — v2 — while its first save is still away, not one past it.
+describe("New version below while its save is away", () => {
+  test("the pane shows v2, not v3, until the save comes back", async () => {
+    await Bun.write(
+      join(root, "data/specs/quotes.feature.md"),
+      "# Quotes\n\n## S1: Renewal @v1 [proposed]\n\nGiven a quote for {amount}\n",
+    );
+    // Hold every save until released, so the pane can be read mid-save.
+    let release!: () => void;
+    const held = new Promise<void>((r) => (release = r));
+    let putsSeen = 0;
+    const api = globalThis.fetch;
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === "PUT") {
+        putsSeen++;
+        await held;
+      }
+      return api(input, init);
+    }) as typeof fetch;
+
+    await openLink("/features/quotes");
+    await until(() => host!.querySelector('[aria-label="Menu for Renewal"]') !== null, "the feature page");
+    await act(async () => (host!.querySelector('[aria-label="Menu for Renewal"]') as HTMLButtonElement).click());
+    const item = [...document.querySelectorAll('[role="menuitem"]')].find((b) =>
+      b.textContent?.includes("New version below"),
+    ) as HTMLElement;
+    await act(async () => item.click());
+    await until(() => putsSeen > 0, "the first save");
+    // The pane's "Version vN", not a card's version.
+    const paneVersion = () =>
+      [...host!.querySelectorAll(".version")].find((v) => v.parentElement?.textContent?.startsWith("Version"))
+        ?.textContent;
+    expect(paneVersion()).toBe("v2");
+
+    await act(async () => release());
+    const savedNames = async () => {
+      const res = await handleApi(new Request("http://localhost/api/features/" + encodeURIComponent("specs/quotes.feature.md")));
+      const d = (await res!.json()) as { parsed: { scenarios: { name: string; version: number }[] } };
+      return d.parsed.scenarios.map((x) => `${x.name} v${x.version}`);
+    };
+    let names = await savedNames();
+    for (let i = 0; i < 50 && names.length < 2; i++) {
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 20));
+      });
+      names = await savedNames();
+    }
+    expect(names).toEqual(["Renewal v1", "Renewal v2"]);
+    expect(paneVersion()).toBe("v2");
+  });
+});

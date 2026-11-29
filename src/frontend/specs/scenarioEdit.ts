@@ -179,6 +179,28 @@ export function nextVersionIn(
 }
 
 /**
+ * The version the editor pane shows and saves its scenario under. An entry
+ * already in the feature keeps its version. A new scenario derives it from
+ * the other entries carrying its name, its own entry left out — or it would
+ * bump past itself. While its first save is away, the pane has no index yet,
+ * but the save has already placed `placing` in the feature ahead of the
+ * server's answer: that entry is the pane's own too, so a new v2 doesn't
+ * show as v3 until the answer comes back.
+ */
+export function editorVersion(
+  feature: Feature | null,
+  editing: Pick<EditState, "index" | "isNew" | "scenario"> | null,
+  placing: Scenario | null,
+): number {
+  if (!editing) return 1;
+  if (!editing.isNew && editing.index !== null) return editing.scenario.version;
+  const own =
+    editing.index ??
+    (placing && feature ? feature.scenarios.indexOf(placing) : -1);
+  return nextVersionIn(feature, editing.scenario.name, own === -1 ? undefined : own);
+}
+
+/**
  * Where the editor's scenario sits on the server: the feature a save was
  * answered with, the scenario's index in it and its document id. A save
  * queued behind another places itself here rather than where the render
@@ -277,6 +299,35 @@ export function newScenarioDraft(name: string, insertAt?: number): EditState {
     isNew: true,
     ...(insertAt === undefined ? {} : { insertAt }),
     scenario: { name: cleanLine(name), version: 1, status: "draft", body: "", tests: [] },
+  };
+}
+
+/**
+ * The editor state for "New version below" (specs/ui/ui.feature.md "New
+ * version below"): a copy of the scenario at `i` as its next version — one
+ * past the highest version carrying its name, so v1 becomes v2 — going in
+ * right after it, where the reader looks for it. A draft like any other new
+ * scenario, so autosave can't propose or publish it on the user's behalf,
+ * and without the source's document id: this is a new scenario, not that one
+ * renamed. Its files stay the source's (specs/editor/store-associated-files
+ * .feature.md): the new version starts with none. Null when there is no
+ * scenario at `i`.
+ */
+export function newVersionDraft(feature: Feature, i: number): EditState | null {
+  const src = feature.scenarios[i];
+  if (!src) return null;
+  return {
+    index: null,
+    // isNew marks it as new, so the version is derived again on save.
+    isNew: true,
+    insertAt: i + 1,
+    scenario: {
+      ...src,
+      id: undefined,
+      files: undefined,
+      version: nextVersionIn(feature, src.name),
+      status: "draft",
+    },
   };
 }
 
