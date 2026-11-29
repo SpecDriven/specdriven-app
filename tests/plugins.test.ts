@@ -446,9 +446,9 @@ test("a plugin's search scope, session part and migration hooks come and go with
   expect(sessionParts.entries().map(([id]) => id)).not.toContain("fixture");
 });
 
-// The special folders (src/plugins/builtin/pages): three plugins from one
-// factory, each with its own switch — the notebook's on unless turned off —
-// and its own routes.
+// The special folders (src/plugins/builtin/roadmap, tasks, notebook): three
+// plugins sharing src/plugins/builtin/page-folder, each with its own switch
+// — the notebook's on unless turned off — and its own routes.
 test("each special folder's switch mounts its own routes", async () => {
   await syncPlugins({ roadmap: false, tasks: false, notebook: false });
   for (const folder of ["roadmap", "tasks", "notebook"]) {

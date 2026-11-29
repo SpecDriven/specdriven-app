@@ -1,6 +1,7 @@
 // The special folders' urls (specs/app/roadmap.feature.md, specs/app/tasks
-// .feature.md, specs/app/engineering-notebook.feature.md), owned by the pages
-// plugin rather than by src/frontend/route.ts:
+// .feature.md, specs/app/engineering-notebook.feature.md), shared by the
+// roadmap, tasks and notebook plugins rather than owned by
+// src/frontend/route.ts:
 //
 //   /roadmap, /tasks, /notebook                     that tab, on its first page
 //   /roadmap/<page>                                 roadmap page

@@ -11,7 +11,7 @@ import { loadPageDoc, pageDocDirRel } from "../src/server/automerge/store";
 import { setGitEngine } from "../src/server/git";
 import { parsePage, serializePage } from "../src/server/parser";
 import { syncDataDir } from "../src/server/reload";
-// The folder's drift pass is the roadmap plugin's (src/plugins/builtin/pages
+// The folder's drift pass is the roadmap plugin's (src/plugins/builtin/roadmap
 // /host.ts): it runs while the switch has the plugin mounted.
 import "../src/server/api";
 import { syncPlugins } from "../src/plugins/host/loader";
