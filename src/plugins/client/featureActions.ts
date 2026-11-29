@@ -2,8 +2,8 @@
 // plugin adds an action to a feature's ⋯ menu"): a plugin's browser half
 // registers items for the open feature's ⋯ menu, and dialogs the Specs tab
 // renders beside its own — whatever the pane shows, like the Confluence
-// publish dialog. qTest's publishing (src/plugins/builtin/qtest) is the
-// first to use them: its two menu items open its own dialogs, which write
+// publish dialog. qTest's publishing (the `qtest` marketplace plugin,
+// SpecDriven/plugins plugins/qtest) is the first to use them: its two menu items open its own dialogs, which write
 // what the server answered back into the open feature through the host.
 
 import type { ComponentType, ReactNode } from "react";

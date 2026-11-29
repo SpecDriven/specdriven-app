@@ -5959,8 +5959,9 @@ export function App() {
           </span>
         </label>
         {/* The token and the publishing it allows are the qTest plugin's
-            (src/plugins/builtin/qtest), which this switch turns on: its
-            section follows. */}
+            (`qtest` in the SpecDriven marketplace), which this switch turns
+            on — installing it first when it is not (src/plugins/host/
+            autoInstall.ts ensureRetiredPlugins): its section follows. */}
       </PageSection>
       {renderPluginSettings("qtest")}
       {/* Jira (specs/external-links/jira-wiki-import.feature.md "Jira and

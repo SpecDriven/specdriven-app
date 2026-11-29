@@ -352,15 +352,18 @@ export function syncPlugins(
       // A plugin found for the first time goes on in the open data folder's
       // list, at the end of the tab order, unless its manifest says it
       // starts off; one switched off later stays off — `seen`, kept for the
-      // device, remembers the adoption, so other folders list it off.
+      // device, remembers the adoption, so other folders list it off. One the
+      // list names already — a retired built-in the app installed because it
+      // was on (src/plugins/host/autoInstall.ts) — is seen too, or removing
+      // it would adopt it afresh while its folder is still there.
       let adoptedNew = false;
       for (const entry of adopted) {
         if (!entry.manifest || entry.error || !entry.trusted) continue;
         // Another open folder's own plugin is not this folder's to adopt.
         if (!visibleIn(entry, here)) continue;
-        if (enabled.includes(entry.id) || seen.includes(entry.id)) continue;
+        if (seen.includes(entry.id)) continue;
         seen.push(entry.id);
-        if (entry.manifest.defaultEnabled) enabled = [...enabled, entry.id];
+        if (entry.manifest.defaultEnabled && !enabled.includes(entry.id)) enabled = [...enabled, entry.id];
         adoptedNew = true;
       }
       if (adoptedNew) {
