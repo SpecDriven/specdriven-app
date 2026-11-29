@@ -9,24 +9,24 @@
 // of this; it renders the registered tabs.
 
 import { useSyncExternalStore, type ComponentProps } from "react";
-import type { Context, Plugin } from "../../kernel";
-import type { ClientConfig } from "../../client/loader";
-import type { TabPlugin } from "../../client/tabs";
-import { markText } from "../../../frontend/highlight";
+import type { Context, Plugin } from "../../../kernel";
+import type { ClientConfig } from "../../../client/loader";
+import type { TabPlugin } from "../../../client/tabs";
+import { markText } from "../../../../frontend/highlight";
 import {
   PagePane,
   PagesSidebar,
   newPageFlow,
   type OpenPageHandle,
-} from "../../../frontend/pages/PagesPane";
+} from "../../../../frontend/pages/PagesPane";
 import {
   createPagesStore,
   pageSettings,
   type PagesStore,
   type PageTab,
-} from "../../../frontend/pages/pages";
-import { titleFromFileName } from "../../../server/parser";
-import type { SearchResultItem } from "../../../server/search";
+} from "../../../../frontend/pages/pages";
+import { titleFromFileName } from "../../../../server/parser";
+import type { SearchResultItem } from "../../../../server/search";
 import { pageLink, pagesPath, parsePageRoute, type PageRoute } from "./route";
 
 type PaletteCommands = NonNullable<NonNullable<TabPlugin<PageRoute>["palette"]>["commands"]>;

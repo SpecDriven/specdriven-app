@@ -4,7 +4,7 @@
 // today's date and an author, and given a kind and a supersession from the
 // entry's header — then read, saved, renamed and deleted like any page,
 // through the special folders' shared routes
-// (src/plugins/builtin/page-folder/host.ts).
+// (src/plugins/builtin/shared/page-folder/host.ts).
 //
 // No drift pass here: the notebook's runs in the core (src/server/reload.ts)
 // whether the switch is on or off — the switch hides the tab, it must not
@@ -23,7 +23,7 @@ import {
   setSupersedes,
   supersededBy,
 } from "../../../server/notebook";
-import { addPageRoutes, apiBase, body, pageRoutes } from "../page-folder/host";
+import { addPageRoutes, apiBase, body, pageRoutes } from "../shared/page-folder/host";
 
 const notebook: Plugin<Context> = {
   name: NOTEBOOK.folder,

@@ -5,7 +5,7 @@
 // and calendar chip, a notebook entry's kind, supersession, author and date —
 // and the folder's page list with its New button and per-row menu. Rendered
 // by the roadmap, tasks and notebook plugins through their shared factory
-// (src/plugins/builtin/page-folder/client.tsx); App.tsx knows
+// (src/plugins/builtin/shared/page-folder/client.tsx); App.tsx knows
 // none of it.
 
 import { useEffect, useRef, useState, type MouseEvent } from "react";
@@ -43,7 +43,7 @@ import {
   parseEstimate,
 } from "../../server/calendar";
 import type { Navigate, PromptWithChoice, TabApp } from "../../plugins/client/tabs";
-import { pageLink, type PageRoute } from "../../plugins/builtin/page-folder/route";
+import { pageLink, type PageRoute } from "../../plugins/builtin/shared/page-folder/route";
 import { AddToCalendarForm, type EstimateProposal } from "../AddToCalendarForm";
 import { Breadcrumbs } from "../Breadcrumbs";
 import { MarkdownEditor } from "../MarkdownEditor";

@@ -447,7 +447,7 @@ test("a plugin's search scope, session part and migration hooks come and go with
 });
 
 // The special folders (src/plugins/builtin/roadmap, tasks, notebook): three
-// plugins sharing src/plugins/builtin/page-folder, each with its own switch
+// plugins sharing src/plugins/builtin/shared/page-folder, each with its own switch
 // — the notebook's on unless turned off — and its own routes.
 test("each special folder's switch mounts its own routes", async () => {
   await syncPlugins({ roadmap: false, tasks: false, notebook: false });

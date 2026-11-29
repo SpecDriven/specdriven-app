@@ -2,7 +2,7 @@
 // in the data repo's `roadmap` folder — listed, created, ordered, archived,
 // read, saved, renamed and deleted — and the folder kept in step with the
 // repo on every sync tick. The route groups are the special folders' shared
-// ones (src/plugins/builtin/page-folder/host.ts).
+// ones (src/plugins/builtin/shared/page-folder/host.ts).
 
 import type { Context, Plugin } from "../../kernel";
 import { ROADMAP } from "../../../server/pages";
@@ -13,7 +13,7 @@ import {
   addPageRoutes,
   keepFolderInStep,
   pageRoutes,
-} from "../page-folder/host";
+} from "../shared/page-folder/host";
 
 const roadmap: Plugin<Context> = {
   name: ROADMAP.folder,

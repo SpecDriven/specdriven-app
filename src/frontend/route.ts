@@ -207,7 +207,7 @@ export function latestScenarioPath(fileName: string, scenario: Pick<Scenario, "n
  * the scenario's own url while its page is open, otherwise the feature's, and
  * `/` with no feature open. A plugin's view — a roadmap page or a task, say —
  * takes the same pane a feature does and owns its own url, which the plugin
- * mints (src/plugins/builtin/page-folder/route.ts).
+ * mints (src/plugins/builtin/shared/page-folder/route.ts).
  */
 export function pagePath(
   fileName: string | null,
