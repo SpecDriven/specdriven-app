@@ -1,0 +1,227 @@
+// Retired built-ins the app installs by itself (src/plugins/host/
+// autoInstall.ts ensureRetiredPlugins, specs/external-links/qtest-test-cases
+// .feature.md "An app that had qTest on installs it from the marketplace"):
+// qTest left the app for the marketplace, so an app that finds it on in a
+// profile — a folder's list, or `qtestLinks: true` from before plugins —
+// and not installed installs it at start, once, remembered only when it
+// worked; turning its Settings switch on installs it too. The Event Models,
+// retired without the flag, are left to "Find in marketplace". Driven with
+// fakes for the marketplace and the installer, and at the start and the
+// switch through the API with a dist-only stand-in for the plugin.
+
+import { afterEach, beforeEach, expect, test } from "bun:test";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { autoInstalled, ensureRetiredPlugins, setAutoInstallDeps, type AutoInstallDeps } from "../src/plugins/host/autoInstall";
+import { pluginStates, stopWatching, syncPlugins } from "../src/plugins/host/loader";
+import { pluginsHome } from "../src/plugins/host/sources";
+import type { MarketplacePlugin, MarketplaceRef } from "../src/plugins/marketplace";
+import {
+  applyStartupState,
+  autoInstalledOnStart,
+  handleApi,
+  reloader,
+  retiredInstalled,
+  syncedOnStart,
+} from "../src/server/api";
+import { readState, writeState } from "../src/server/state";
+
+const realHome = process.env.SPECDRIVEN_HOME;
+let home: string;
+
+beforeEach(async () => {
+  home = await mkdtemp(join(tmpdir(), "specdriven-retired-install-"));
+  process.env.SPECDRIVEN_HOME = home;
+});
+
+afterEach(async () => {
+  await rm(home, { recursive: true, force: true });
+  if (realHome === undefined) delete process.env.SPECDRIVEN_HOME;
+  else process.env.SPECDRIVEN_HOME = realHome;
+});
+
+const market: MarketplaceRef = { name: "specdriven", source: "https://example.test/plugins" };
+const rows: MarketplacePlugin[] = [
+  { name: "event-model", source: "./plugins/event-model", description: "Event models" },
+  { name: "qtest", source: "./plugins/qtest", description: "qTest" },
+];
+
+function fakes(over: { installed?: string[]; fail?: boolean; indexes?: AutoInstallDeps["indexes"] } = {}) {
+  const installed: string[] = [];
+  const persisted: Record<string, unknown>[] = [];
+  return {
+    installed,
+    persisted,
+    persist: async (s: Record<string, unknown>) => void persisted.push(structuredClone(s)),
+    deps: {
+      marketplaces: [market],
+      installed: async () => over.installed ?? [],
+      install: async (_e: MarketplaceRef, name: string) => {
+        if (over.fail) throw new Error("clone failed");
+        installed.push(name);
+      },
+      indexes: over.indexes ?? (async () => [{ entry: market, plugins: rows }]),
+      log: () => {},
+    },
+  };
+}
+
+test("a folder's list with qTest on installs it, once, and remembers it", async () => {
+  const state: Record<string, unknown> = {
+    dataRepo: "/a",
+    plugins: { format: 2, repos: { "/a": { enabled: ["specs"] }, "/b": { enabled: ["specs", "qtest", "event-model"] } } },
+  };
+  const f = fakes();
+  const first = await ensureRetiredPlugins(state, f.persist, f.deps);
+  // qTest, from another folder's list; the Event Models wait for the marketplace page.
+  expect(first.installed).toEqual(["qtest"]);
+  expect(f.installed).toEqual(["qtest"]);
+  expect(autoInstalled(f.persisted[0]!)).toEqual(["qtest"]);
+
+  // Installed once: a later start leaves it alone even if its folder was removed since.
+  const again = fakes();
+  const second = await ensureRetiredPlugins(state, again.persist, again.deps);
+  expect(second.installed).toEqual([]);
+  expect(second.skipped).toEqual([{ name: "qtest", why: "removed by the user" }]);
+  expect(again.persisted).toEqual([]);
+});
+
+test("a settings file from when qTest was built in, with its switch on, installs it", async () => {
+  const f = fakes();
+  const result = await ensureRetiredPlugins({ qtestLinks: true, plugins: { format: 2, repos: {} } }, f.persist, f.deps);
+  expect(result.installed).toEqual(["qtest"]);
+  // Off, or never on: nothing.
+  const off = fakes();
+  expect((await ensureRetiredPlugins({ qtestLinks: false }, off.persist, off.deps)).installed).toEqual([]);
+  expect((await ensureRetiredPlugins({ plugins: { enabled: ["specs"] } }, off.persist, off.deps)).installed).toEqual([]);
+  expect(off.installed).toEqual([]);
+});
+
+test("an installed qTest is left as it is", async () => {
+  const f = fakes({ installed: ["qtest"] });
+  const result = await ensureRetiredPlugins({ plugins: { enabled: ["qtest"] } }, f.persist, f.deps);
+  expect(result).toEqual({ installed: [], skipped: [{ name: "qtest", why: "installed" }], errors: [] });
+});
+
+test("a marketplace that cannot be reached, or a failed install, means another try next start", async () => {
+  const state: Record<string, unknown> = { plugins: { enabled: ["specs", "qtest"] } };
+  const offline = fakes({ indexes: async () => [{ entry: market, plugins: [], error: "offline" }] });
+  const unreached = await ensureRetiredPlugins(state, offline.persist, offline.deps);
+  expect(unreached.installed).toEqual([]);
+  expect(unreached.errors).toEqual(["specdriven: offline"]);
+  expect(unreached.skipped).toEqual([{ name: "qtest", why: "in no marketplace" }]);
+  expect(offline.persisted).toEqual([]);
+
+  const failing = fakes({ fail: true });
+  const failed = await ensureRetiredPlugins(state, failing.persist, failing.deps);
+  expect(failed.errors).toEqual(["qtest: clone failed"]);
+  expect(autoInstalled(state)).toEqual([]);
+
+  const next = fakes();
+  expect((await ensureRetiredPlugins(state, next.persist, next.deps)).installed).toEqual(["qtest"]);
+});
+
+test("a switch turned on installs it again, whatever was installed before", async () => {
+  const state: Record<string, unknown> = { plugins: { enabled: ["specs", "qtest"], autoInstalled: ["qtest"] } };
+  const f = fakes();
+  const result = await ensureRetiredPlugins(state, f.persist, f.deps, { ids: ["qtest"], again: true });
+  expect(result.installed).toEqual(["qtest"]);
+});
+
+// The start and the switch (src/server/api.ts): a dist-only stand-in for
+// the qTest plugin, as a marketplace install leaves it, whose host half
+// adds the token route.
+async function standIn(_entry: MarketplaceRef, name: string): Promise<void> {
+  const dir = join(pluginsHome(), name);
+  await mkdir(join(dir, "dist"), { recursive: true });
+  await writeFile(
+    join(dir, "package.json"),
+    JSON.stringify({
+      name,
+      version: "1.0.0",
+      specdriven: { id: name, api: "1", displayName: "qTest", description: "qTest", host: "./dist/host.js", defaultEnabled: true },
+    }),
+  );
+  await writeFile(
+    join(dir, "dist", "host.js"),
+    `export default { name: ${JSON.stringify(name)}, inject: ["routes"], apply(ctx) {
+      ctx.effect(() => ctx.need("routes").add("GET", "/api/qtest/tokens", () => Response.json({ tokens: [] })));
+    } };`,
+  );
+}
+
+async function withApp(run: (root: string, data: string) => Promise<void>): Promise<void> {
+  const root = await mkdtemp(join(tmpdir(), "specdriven-retired-install-root-"));
+  const realRoot = process.env.SPECDRIVEN_ROOT;
+  const noInstall = process.env.SPECDRIVEN_NO_AUTO_INSTALL;
+  process.env.SPECDRIVEN_ROOT = root;
+  delete process.env.SPECDRIVEN_NO_AUTO_INSTALL;
+  const data = join(root, "data");
+  await mkdir(data, { recursive: true });
+  setAutoInstallDeps({
+    marketplaces: [market],
+    commandFound: () => false,
+    install: standIn,
+    indexes: async () => [{ entry: market, plugins: rows }],
+    log: () => {},
+  });
+  try {
+    await run(root, data);
+  } finally {
+    setAutoInstallDeps(null);
+    await syncedOnStart();
+    reloader.stop();
+    stopWatching();
+    await syncPlugins({ plugins: { enabled: [] } }, { sources: true, dataDir: null });
+    await syncPlugins({});
+    await rm(root, { recursive: true, force: true });
+    if (realRoot === undefined) delete process.env.SPECDRIVEN_ROOT;
+    else process.env.SPECDRIVEN_ROOT = realRoot;
+    if (noInstall === undefined) delete process.env.SPECDRIVEN_NO_AUTO_INSTALL;
+    else process.env.SPECDRIVEN_NO_AUTO_INSTALL = noInstall;
+  }
+}
+
+const tokens = () => handleApi(new Request("http://localhost/api/qtest/tokens"));
+
+test("a start with qTest on from when it was built in installs it, mounts it and records it", async () => {
+  await withApp(async (root, data) => {
+    await writeState({ dataRepo: data, reloadFrequencySeconds: 0, qtestLinks: true } as never, root);
+    await applyStartupState();
+    await autoInstalledOnStart();
+    const state = (await readState(root)) as { plugins: { autoInstalled: string[] }; qtestLinks?: boolean };
+    expect(state.plugins.autoInstalled).toEqual(["qtest"]);
+    expect(state.qtestLinks).toBeUndefined();
+    expect(pluginStates().find((p) => p.id === "qtest")).toMatchObject({ installed: true, enabled: true, active: true });
+    expect((await tokens())?.status).toBe(200);
+
+    // Removed in Settings → Plugins, it stays off: the list drops it and the
+    // folder's rescan does not adopt it again on its way out.
+    const removed = await handleApi(new Request("http://localhost/api/plugins/qtest", { method: "DELETE" }));
+    expect(removed!.status).toBe(200);
+    expect(await tokens()).toBeNull();
+    const after = (await readState(root)) as { plugins: { repos: Record<string, { enabled: string[] }> } };
+    expect(after.plugins.repos[data]!.enabled).not.toContain("qtest");
+  });
+});
+
+test("turning Settings → qTest on installs the plugin and mounts it", async () => {
+  await withApp(async (root, data) => {
+    await writeState({ dataRepo: data, reloadFrequencySeconds: 0, plugins: { format: 2, repos: { [data]: { enabled: ["specs"] } } } } as never, root);
+    await applyStartupState();
+    await autoInstalledOnStart();
+    expect(await tokens()).toBeNull();
+    const res = await handleApi(
+      new Request("http://localhost/api/state", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ qtestLinks: true }),
+      }),
+    );
+    expect(res!.status).toBe(200);
+    await retiredInstalled();
+    expect(pluginStates().find((p) => p.id === "qtest")).toMatchObject({ installed: true, enabled: true, active: true });
+    expect((await tokens())?.status).toBe(200);
+  });
+});

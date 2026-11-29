@@ -392,6 +392,21 @@ export function autoEnablePlugins(
 }
 
 /**
+ * Whether a settings file has a plugin on anywhere: the open folder's list
+ * as it reads (an older file's switches included), the device-wide list, any
+ * folder's list, or a legacy switch still in the file — what makes a
+ * retired built-in worth installing (src/plugins/host/autoInstall.ts
+ * ensureRetiredPlugins).
+ */
+export function onInAnyProfile(state: State, id: string, manifests: readonly PluginManifest[]): boolean {
+  const manifest = manifests.find((m) => m.id === id);
+  if (manifest?.legacyKey && state[manifest.legacyKey] === true) return true;
+  if (readProfile(state, manifests).enabled.includes(id)) return true;
+  if (idList(section(state).enabled)?.includes(id)) return true;
+  return Object.keys(repoLists(state)).some((repo) => repoProfile(state, repo)?.includes(id) ?? false);
+}
+
+/**
  * Take a plugin off every folder's list (and the device-wide one) — an
  * uninstalled plugin is gone wherever it was on.
  */

@@ -12,10 +12,18 @@
 // (refreshMarketplacesOnStart). The offers
 // (what the pane shows as installable) read the cached indexes only, so a
 // start never waits on git for them.
+//
+// Retired built-ins flagged `autoInstall` (qTest, specs/external-links/
+// qtest-test-cases.feature.md "An app that had qTest on installs it from the
+// marketplace") are installed the same way where a profile has them on:
+// at start — once, remembered on success, so a start that could not reach
+// the marketplace tries again next time — and when their switch goes on.
 
 import { which } from "../../server/run";
 import type { AgentOffer } from "../../server/agentTypes";
-import { PROFILE_KEY } from "../profile";
+import { PROFILE_KEY, onInAnyProfile } from "../profile";
+import type { PluginManifest } from "../manifest";
+import { profileManifests, retiredManifests } from "../builtin/manifests";
 import {
   DEFAULT_MARKETPLACES,
   isDefaultMarketplace,
@@ -227,6 +235,83 @@ export async function ensureCommandPlugins(
         result.errors.push(`${row.name}: ${(e as Error).message}`);
         log(`could not install ${row.name} from ${entry.name}: ${(e as Error).message}`);
       }
+    }
+  }
+  if (changed) await persist(state);
+  return result;
+}
+
+/**
+ * Install the retired built-ins flagged `autoInstall` that a profile has on
+ * and no plugin folder holds, from the first marketplace whose index lists
+ * them by id. At start (the default) an id already installed this way once
+ * is left alone — the user may have removed it since; `again` installs the
+ * named ids regardless, for a switch the user just turned on. An id is
+ * remembered only once it is installed, so a marketplace that cannot be
+ * reached, or does not list it yet, means another try next start. The
+ * caller rescans the plugins afterwards.
+ */
+export async function ensureRetiredPlugins(
+  state: State,
+  persist: (state: State) => Promise<void>,
+  deps: AutoInstallDeps & { retired?: readonly PluginManifest[] } = {},
+  opts: { ids?: readonly string[]; again?: boolean } = {},
+): Promise<AutoInstallResult> {
+  const log = deps.log ?? ((line) => console.log(`[plugins] ${line}`));
+  const result: AutoInstallResult = { installed: [], skipped: [], errors: [] };
+  const before = autoInstalled(state);
+  const wanted = (deps.retired ?? retiredManifests).filter(
+    (m) =>
+      m.autoInstall &&
+      (!opts.ids || opts.ids.includes(m.id)) &&
+      onInAnyProfile(state, m.id, deps.retired ? [...profileManifests, ...deps.retired] : profileManifests),
+  );
+  if (wanted.length === 0) return result;
+  const present = await (
+    deps.installed ??
+    (async () => (await discoverPlugins({ dataDir: null, paths: [], appVersion })).filter((p) => !p.error).map((p) => p.id))
+  )();
+  const due: PluginManifest[] = [];
+  for (const m of wanted) {
+    if (present.includes(m.id)) result.skipped.push({ name: m.id, why: "installed" });
+    else if (!opts.again && before.includes(m.id)) result.skipped.push({ name: m.id, why: "removed by the user" });
+    else due.push(m);
+  }
+  if (due.length === 0) return result;
+  const marketplaces = deps.marketplaces ?? marketplaceEntries(profileSection(state));
+  const install = deps.install ?? confirmInstall;
+  const indexes =
+    deps.indexes ??
+    (async (entries: readonly MarketplaceRef[]) =>
+      (await loadMarketplaces(entries, { refresh: false })).map((m) => ({
+        entry: { name: m.name, source: m.source },
+        plugins: m.index?.plugins ?? [],
+        ...(m.error ? { error: m.error } : {}),
+      })));
+  const read = await indexes(marketplaces);
+  let changed = false;
+  for (const m of due) {
+    const from = read.find((r) => !r.error && r.plugins.some((row) => row.name === m.id));
+    if (!from) {
+      const unreachable = read.filter((r) => r.error).map((r) => `${r.entry.name}: ${r.error}`);
+      result.errors.push(...unreachable.filter((e) => !result.errors.includes(e)));
+      result.skipped.push({ name: m.id, why: "in no marketplace" });
+      log(
+        `${m.displayName} was on but is no longer built in, and no marketplace lists \`${m.id}\`` +
+          (unreachable.length > 0 ? ` (not reachable: ${unreachable.join("; ")})` : "") +
+          "; trying again next start",
+      );
+      continue;
+    }
+    try {
+      await install(from.entry, m.id);
+      rememberAutoInstalled(state, m.id);
+      changed = true;
+      result.installed.push(m.id);
+      log(`installed ${m.id} from ${from.entry.name}: ${m.displayName} was on, and is no longer built in`);
+    } catch (e) {
+      result.errors.push(`${m.id}: ${(e as Error).message}`);
+      log(`could not install ${m.id} from ${from.entry.name}: ${(e as Error).message}; trying again next start`);
     }
   }
   if (changed) await persist(state);

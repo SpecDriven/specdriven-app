@@ -1,8 +1,8 @@
 // Publishing from a feature's page (specs/ui/ui.feature.md "Main page",
 // specs/external-links/): publishing its proposed scenarios or one of them,
 // what a publish to Confluence answered written into the feature, and
-// deleting the feature. qTest's publishing is a plugin's
-// (src/plugins/builtin/qtest). Moved out of App.tsx
+// deleting the feature. qTest's publishing is a marketplace plugin's
+// (`qtest`, SpecDriven/plugins). Moved out of App.tsx
 // as they were, into a hook App.tsx calls: each handler sees the same
 // render's values it saw there.
 

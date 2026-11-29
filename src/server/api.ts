@@ -352,7 +352,7 @@ import {
   stopWatching,
   syncPlugins,
 } from "../plugins/host/loader";
-import { profileManifests } from "../plugins/builtin/manifests";
+import { profileManifests, retiredManifests } from "../plugins/builtin/manifests";
 import { applyPluginPatch, pluginPatchRefusal, pluginSettingsOf } from "../plugins/host/pluginSettings";
 import {
   AUTO_INSTALLED_KEY,
@@ -360,6 +360,7 @@ import {
   autoInstallDeps,
   autoInstalled,
   ensureCommandPlugins,
+  ensureRetiredPlugins,
   refreshMarketplacesOnStart,
   startupUpdates,
 } from "../plugins/host/autoInstall";
@@ -811,21 +812,51 @@ async function refreshStartupMarketplaces(state: SpecDrivenState): Promise<void>
 async function installAgentPlugins(state: SpecDrivenState): Promise<void> {
   if (!startupReachesMarketplaces()) return;
   try {
-    const result = await ensureCommandPlugins(state as Record<string, unknown>, async (s) => {
-      // Only the record of what was installed goes to disk, onto the file as
-      // it is now — the sync above and a Settings change write beside this.
-      const fresh = (await readState(getAppRoot())) as Record<string, unknown>;
-      const section = fresh[PROFILE_KEY] && typeof fresh[PROFILE_KEY] === "object" ? (fresh[PROFILE_KEY] as Record<string, unknown>) : {};
-      await writeState(
-        { ...fresh, [PROFILE_KEY]: { ...section, [AUTO_INSTALLED_KEY]: autoInstalled(s) } } as SpecDrivenState,
-        getAppRoot(),
-      );
-    }, autoInstallDeps());
+    const result = await ensureCommandPlugins(state as Record<string, unknown>, persistAutoInstalled, autoInstallDeps());
     if (result.installed.length > 0) await rescanPlugins();
   } catch (e) {
     console.error(`[plugins] installing agent plugins: ${(e as Error).message}`);
   }
+  await installRetiredPlugins(state);
 }
+
+/** Only the record of what was installed goes to disk, onto the file as it is now — a sync and a Settings change write beside it. */
+async function persistAutoInstalled(s: Record<string, unknown>): Promise<void> {
+  const fresh = (await readState(getAppRoot())) as Record<string, unknown>;
+  const section = fresh[PROFILE_KEY] && typeof fresh[PROFILE_KEY] === "object" ? (fresh[PROFILE_KEY] as Record<string, unknown>) : {};
+  await writeState(
+    { ...fresh, [PROFILE_KEY]: { ...section, [AUTO_INSTALLED_KEY]: autoInstalled(s) } } as SpecDrivenState,
+    getAppRoot(),
+  );
+}
+
+/**
+ * Install the retired built-ins a profile has on — qTest
+ * (specs/external-links/qtest-test-cases.feature.md "An app that had qTest
+ * on installs it from the marketplace") — then mount what arrived: at
+ * start, or, with `ids`, for a switch just turned on, whatever was
+ * installed before. Same gates as the agent plugins.
+ */
+async function installRetiredPlugins(state: SpecDrivenState, ids?: readonly string[]): Promise<void> {
+  if (!startupReachesMarketplaces()) return;
+  try {
+    const result = await ensureRetiredPlugins(
+      state as Record<string, unknown>,
+      persistAutoInstalled,
+      autoInstallDeps(),
+      ids ? { ids, again: true } : {},
+    );
+    if (result.installed.length > 0) await rescanPlugins();
+  } catch (e) {
+    console.error(`[plugins] installing retired built-ins: ${(e as Error).message}`);
+  }
+}
+
+/** Settled once the last switch-on install of a retired built-in is over — for the tests. */
+export function retiredInstalled(): Promise<void> {
+  return switchInstall;
+}
+let switchInstall: Promise<void> = Promise.resolve();
 
 
 /**
@@ -2001,6 +2032,11 @@ const putState: Handler = async (req) => {
   // off answers 404 from here on, one turned on has its routes. A folder
   // just picked has its plugins picked from its data, the first time.
   await syncHostPlugins(state, { seed: true });
+  // A retired built-in switched on while it is not installed — qTest from
+  // Settings → qTest — is installed from the marketplace, not awaited: the
+  // switch stands either way, and the plugin mounts once it is in.
+  const retiredOn = retiredManifests.filter((m) => m.autoInstall && nowOn(m.id)).map((m) => m.id);
+  if (retiredOn.length > 0) switchInstall = installRetiredPlugins(state, retiredOn);
   setProjectionOptions({
     publishExternalLinks: normalizePublishExternalLinks(state.publishExternalLinks),
   });

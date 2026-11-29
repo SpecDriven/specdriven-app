@@ -48,7 +48,7 @@ import {
 import { scenarioSignature } from "../src/frontend/App";
 import { migrateProfile, readProfile } from "../src/plugins/profile";
 import { profileManifests } from "../src/plugins/builtin/manifests";
-import { manifest as qtestManifest } from "../src/plugins/builtin/qtest/manifest";
+import { retiredManifest } from "../src/plugins/builtin/manifests";
 
 const JIRA = { program: "Jira", ticket: "ABC-123", url: "https://acme.atlassian.net/browse/ABC-123" };
 const JIRA_LINE = "[Jira:ABC-123](https://acme.atlassian.net/browse/ABC-123)";
@@ -355,9 +355,12 @@ describe("the qTest setting", () => {
     ))!;
 
   test("is off unless explicitly turned on", async () => {
-    // The switch is the qTest plugin's (src/plugins/builtin/qtest), off by default.
+    // The switch is the qTest plugin's — a marketplace plugin since it left
+    // the app, which installs it where it is on — off by default.
+    const qtestManifest = retiredManifest("qtest")!;
     expect(qtestManifest.defaultEnabled).toBe(false);
     expect(qtestManifest.legacyKey).toBe("qtestLinks");
+    expect(qtestManifest.autoInstall).toBe(true);
     const data = join(root, "data");
     await createFeature(data, "Quote Policy");
     await writeState({ dataRepo: data, plugins: { format: 2, repos: { [data]: { enabled: ["specs"] } } } }, root);

@@ -35,6 +35,16 @@ export interface PluginManifest {
    */
   legacyKey?: string;
   /**
+   * A retired built-in's only (src/plugins/builtin/manifests.ts
+   * retiredManifests): an app that finds it on in a profile and not
+   * installed installs it from the marketplace by itself — at start, and
+   * when its switch goes on (src/plugins/host/autoInstall.ts
+   * ensureRetiredPlugins). qTest, whose links stayed in the core and whose
+   * switch stayed in Settings; the Event Models wait for "Find in
+   * marketplace" instead.
+   */
+  autoInstall?: boolean;
+  /**
    * Url prefixes the plugin's views live under (`/tests`). The server serves
    * the app shell for them whether or not the plugin is on, so a deep link
    * to a switched-off module still lands in the app and goes home there.

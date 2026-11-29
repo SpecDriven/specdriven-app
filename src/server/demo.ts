@@ -66,6 +66,9 @@ function demoSource(): string {
  */
 export const DEMO_MARKETPLACE_PLUGINS: readonly PreinstalledPlugin[] = [
   { marketplace: "specdriven", name: "event-model", id: "event-model" },
+  // qTest: a visitor who switches it on sees the link chips and fields; its
+  // publishing offers nothing in the demo.
+  { marketplace: "specdriven", name: "qtest", id: "qtest" },
 ];
 
 const DEMO_SETTINGS: Partial<SpecDrivenState> = {
