@@ -179,7 +179,8 @@ async function tick(dir: string, asked: number): Promise<string> {
       // The plugins' own drift passes (src/plugins/host/services.ts), in
       // mount order, after the core's — the roadmap and tasks folders, made
       // here when their switch is on and the repo has none
-      // (src/plugins/builtin/pages/host.ts), and an installed plugin's, the
+      // (src/plugins/builtin/page-folder/host.ts keepFolderInStep), and an
+      // installed plugin's, the
       // Event Models' among them.
       // The hooks of the plugins this folder has on — not of one mounted
       // for another open folder (specs/app/multiple-windows.feature.md).

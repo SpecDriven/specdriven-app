@@ -1,13 +1,14 @@
-// The special folders' browser half (specs/app/roadmap.feature.md, specs/app
-// /tasks.feature.md, specs/app/engineering-notebook.feature.md): one plugin
-// per folder, built from the factory below over the folder's tab descriptor
-// (src/frontend/pages/pages.ts) — its tab, its page list and editor, its `g`
-// chord, the palette's search of its pages and, for the notebook, "New
-// notebook entry", and its store's lifecycle. App.tsx knows none of this; it
-// renders the registered tabs.
+// The special folders' shared browser code (specs/app/roadmap.feature.md,
+// specs/app/tasks.feature.md, specs/app/engineering-notebook.feature.md) —
+// not a plugin itself. The roadmap, tasks and notebook plugins
+// (src/plugins/builtin/<folder>/client.tsx) are each built from the factory
+// below over the folder's tab descriptor (src/frontend/pages/pages.ts): its
+// tab, its page list and editor, its `g` chord, the palette's search of its
+// pages, and its store's lifecycle. A plugin adds what only it has — the
+// notebook's "New notebook entry" — through the options. App.tsx knows none
+// of this; it renders the registered tabs.
 
 import { useSyncExternalStore, type ComponentProps } from "react";
-import { NotebookPen } from "lucide-react";
 import type { Context, Plugin } from "../../kernel";
 import type { ClientConfig } from "../../client/loader";
 import type { TabPlugin } from "../../client/tabs";
@@ -21,13 +22,25 @@ import {
 import {
   createPagesStore,
   pageSettings,
+  type PagesStore,
   type PageTab,
 } from "../../../frontend/pages/pages";
 import { titleFromFileName } from "../../../server/parser";
 import type { SearchResultItem } from "../../../server/search";
 import { pageLink, pagesPath, parsePageRoute, type PageRoute } from "./route";
 
-export function pagesClient(folder: PageTab): Plugin<Context, ClientConfig | undefined> {
+type PaletteCommands = NonNullable<NonNullable<TabPlugin<PageRoute>["palette"]>["commands"]>;
+
+/** What a folder plugin adds to the shared tab. */
+export interface PageFolderClientOptions {
+  /** The palette commands the tab offers while mounted, over its store. */
+  commands?: (store: PagesStore) => PaletteCommands;
+}
+
+export function pageFolderClient(
+  folder: PageTab,
+  options: PageFolderClientOptions = {},
+): Plugin<Context, ClientConfig | undefined> {
   const store = createPagesStore(folder.folder, { archive: folder.archivable });
 
   /**
@@ -138,21 +151,7 @@ export function pagesClient(folder: PageTab): Plugin<Context, ClientConfig | und
           view: { fileName: r.fileName, terms: r.terms },
         }));
       },
-      // "New notebook entry" (specs/app/engineering-notebook.feature.md "Search
-      // and the command palette"): a palette command, since the tab's own
-      // button is a tab away.
-      commands: folder.dated
-        ? ({ promptWithChoice, navigate }) => [
-            {
-              id: "action:new-notebook-entry",
-              group: "Actions",
-              label: "New notebook entry",
-              text: "New notebook entry",
-              icon: <NotebookPen size={14} />,
-              run: () => void newPageFlow(folder, store, promptWithChoice, navigate),
-            },
-          ]
-        : undefined,
+      commands: options.commands?.(store),
     },
     // Remembered once the listing holds it — a stale link to a page that is
     // not there opens nothing, so there is nothing to go back to.

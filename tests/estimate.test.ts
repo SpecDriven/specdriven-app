@@ -60,7 +60,7 @@ beforeEach(async () => {
   });
   dispose = agents.register(provider);
   await writeState({ dataRepo: data, tasks: true, googleCalendar: true }, root);
-  // The route is the tasks plugin's (src/plugins/builtin/pages/host.ts): it
+  // The route is the tasks plugin's (src/plugins/builtin/tasks/host.ts): it
   // exists while the Tasks switch has the plugin mounted.
   await syncPlugins({ tasks: true });
   await mkdir(join(data, "tasks"), { recursive: true });

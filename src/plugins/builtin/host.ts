@@ -8,12 +8,16 @@ import type { PluginManifest } from "../manifest";
 import type { HostConfig } from "../host/loader";
 import issues from "./issues/host";
 import { manifest as issuesManifest } from "./issues/manifest";
-import { pagesHost } from "./pages/host";
-import { notebookManifest, roadmapManifest, tasksManifest } from "./pages/manifest";
+import notebook from "./notebook/host";
+import { manifest as notebookManifest } from "./notebook/manifest";
+import roadmap from "./roadmap/host";
+import { manifest as roadmapManifest } from "./roadmap/manifest";
 import selfFix from "./self-fix/host";
 import { manifest as selfFixManifest } from "./self-fix/manifest";
 import specs, { hasSpecs } from "./specs/host";
 import { manifest as specsManifest } from "./specs/manifest";
+import tasks from "./tasks/host";
+import { manifest as tasksManifest } from "./tasks/manifest";
 import tests from "./tests/host";
 import { manifest as testsManifest } from "./tests/manifest";
 import { NOTEBOOK, ROADMAP, TASKS, pageFiles, type PageFolder } from "../../server/pages";
@@ -46,10 +50,10 @@ async function hasTests(dataDir: string): Promise<boolean> {
 export const builtinHostPlugins: HostPlugin[] = [
   // Specs: the tab's switch; its routes are the core's.
   { manifest: specsManifest, plugin: specs, hasData: hasSpecs },
-  // The special folders: one plugin each, from the pages factory.
-  { manifest: roadmapManifest, plugin: pagesHost(ROADMAP), hasData: hasPages(ROADMAP) },
-  { manifest: tasksManifest, plugin: pagesHost(TASKS), hasData: hasPages(TASKS) },
-  { manifest: notebookManifest, plugin: pagesHost(NOTEBOOK), hasData: hasPages(NOTEBOOK) },
+  // The special folders, each from the shared page-folder route groups.
+  { manifest: roadmapManifest, plugin: roadmap, hasData: hasPages(ROADMAP) },
+  { manifest: tasksManifest, plugin: tasks, hasData: hasPages(TASKS) },
+  { manifest: notebookManifest, plugin: notebook, hasData: hasPages(NOTEBOOK) },
   { manifest: issuesManifest, plugin: issues },
   { manifest: testsManifest, plugin: tests, hasData: hasTests },
   { manifest: selfFixManifest, plugin: selfFix },

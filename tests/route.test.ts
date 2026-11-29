@@ -9,7 +9,7 @@ import {
   resolveScenario,
   scenarioPath,
 } from "../src/frontend/route";
-import { pageLink, pagesPath, parsePageRoute } from "../src/plugins/builtin/pages/route";
+import { pageLink, pagesPath, parsePageRoute } from "../src/plugins/builtin/page-folder/route";
 import { issuesPath, parseIssuesRoute } from "../src/plugins/builtin/issues/route";
 import { parseTestsRoute, testsPath } from "../src/plugins/builtin/tests/route";
 import type { Scenario } from "../src/server/parser";
@@ -29,8 +29,8 @@ describe("parseRoute", () => {
     expect(parseRoute("/settings")).toEqual({});
   });
 
-  // Roadmap pages, tasks and notebook entries are the pages plugin's urls
-  // (src/plugins/builtin/pages/route.ts); to the core they are home.
+  // Roadmap pages, tasks and notebook entries are their plugins' urls
+  // (src/plugins/builtin/page-folder/route.ts); to the core they are home.
   test("the special folders' urls are not the core's", () => {
     expect(parseRoute("/roadmap/pricing")).toEqual({});
     expect(parseRoute("/tasks")).toEqual({});

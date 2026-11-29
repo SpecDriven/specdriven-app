@@ -5,16 +5,18 @@
 
 import type { PluginManifest } from "../manifest";
 import { manifest as issues } from "./issues/manifest";
-import { notebookManifest, roadmapManifest, tasksManifest } from "./pages/manifest";
+import { manifest as notebook } from "./notebook/manifest";
+import { manifest as roadmap } from "./roadmap/manifest";
 import { manifest as selfFix } from "./self-fix/manifest";
 import { manifest as specs } from "./specs/manifest";
+import { manifest as tasks } from "./tasks/manifest";
 import { manifest as tests } from "./tests/manifest";
 
 export const builtinManifests: readonly PluginManifest[] = [
   specs,
-  roadmapManifest,
-  tasksManifest,
-  notebookManifest,
+  roadmap,
+  tasks,
+  notebook,
   issues,
   tests,
   selfFix,

@@ -5,15 +5,18 @@ import type { Context, Plugin } from "../kernel";
 import type { PluginManifest } from "../manifest";
 import issues from "./issues/client";
 import { manifest as issuesManifest } from "./issues/manifest";
-import { pagesClient } from "./pages/client";
-import { notebookManifest, roadmapManifest, tasksManifest } from "./pages/manifest";
+import notebook from "./notebook/client";
+import { manifest as notebookManifest } from "./notebook/manifest";
+import roadmap from "./roadmap/client";
+import { manifest as roadmapManifest } from "./roadmap/manifest";
 import specs from "./specs/client";
 import { manifest as specsManifest } from "./specs/manifest";
 import selfFix from "./self-fix/client";
 import { manifest as selfFixManifest } from "./self-fix/manifest";
+import tasks from "./tasks/client";
+import { manifest as tasksManifest } from "./tasks/manifest";
 import tests from "./tests/client";
 import { manifest as testsManifest } from "./tests/manifest";
-import { NOTEBOOK_TAB, ROADMAP_TAB, TASKS_TAB } from "../../frontend/pages/pages";
 
 export interface ClientPlugin {
   manifest: PluginManifest;
@@ -22,10 +25,10 @@ export interface ClientPlugin {
 
 export const builtinClientPlugins: ClientPlugin[] = [
   { manifest: specsManifest, plugin: specs },
-  // The special folders: one plugin each, from the pages factory.
-  { manifest: roadmapManifest, plugin: pagesClient(ROADMAP_TAB) as Plugin<Context> },
-  { manifest: tasksManifest, plugin: pagesClient(TASKS_TAB) as Plugin<Context> },
-  { manifest: notebookManifest, plugin: pagesClient(NOTEBOOK_TAB) as Plugin<Context> },
+  // The special folders, each from the shared page-folder factory.
+  { manifest: roadmapManifest, plugin: roadmap as Plugin<Context> },
+  { manifest: tasksManifest, plugin: tasks as Plugin<Context> },
+  { manifest: notebookManifest, plugin: notebook as Plugin<Context> },
   { manifest: issuesManifest, plugin: issues },
   { manifest: testsManifest, plugin: tests },
   { manifest: selfFixManifest, plugin: selfFix },

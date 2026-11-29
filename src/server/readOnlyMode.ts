@@ -167,7 +167,7 @@ export function readReadOnlyConfig(env: Env = process.env): ReadOnlyConfig {
 /**
  * The routes the site answers, as `METHOD pattern` the way they are
  * registered (src/server/api.ts coreRoutes, the roadmap plugin's in
- * src/plugins/builtin/pages/host.ts, the loader's in src/plugins/host/
+ * src/plugins/builtin/roadmap/host.ts, the loader's in src/plugins/host/
  * loader.ts, the Event Models' in the event-model plugin's src/host.ts). Reads only, and only of what the site shows; everything else
  * — every write, the logs, the data viewer, settings, sign-in, agents — is
  * refused before its handler runs.
