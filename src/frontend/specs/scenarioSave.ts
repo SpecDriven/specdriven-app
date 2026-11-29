@@ -34,10 +34,10 @@ import { setDirty, setEditing, setFeature, setSelectedScenario, useOpenFeature }
 import {
   type Placement,
   cardOfScenario,
+  editorVersion,
   featureFromResponse,
   landedScenario,
   namingInProgress,
-  nextVersionIn,
   placeScenario,
   savedScenarioName,
   scenarioSignature,
@@ -86,24 +86,13 @@ export function useScenarioSave(deps: ScenarioSaveDeps) {
     setSavedAt(Date.now());
   };
 
-  /**
-   * The version a scenario gets is derived, never typed
-   * (specs/ui/ui.feature.md): one past the highest version already carrying
-   * that name, or 1 when the name is new. Editing an existing entry keeps the
-   * version it was given.
-   */
-  const nextVersionFor = (name: string, ignoreIndex?: number) =>
-    nextVersionIn(feature, name, ignoreIndex);
+  /** The entry a save put in the feature ahead of the server's answer —
+      for a new scenario, before the pane has an index into the feature. */
+  const placing = useRef<Scenario | null>(null);
 
-  /** The version the open dialog will save under; shown read-only in the dialog.
-      A new scenario autosave has already placed in the feature keeps deriving
-      its version, with its own entry left out — or it would bump past itself
-      on every tick. */
-  const draftVersion = !editing
-    ? 1
-    : editing.isNew || editing.index === null
-      ? nextVersionFor(editing.scenario.name, editing.index ?? undefined)
-      : editing.scenario.version;
+  /** The version the open pane will save under, shown read-only in it: derived
+      for a new scenario, never typed (specs/ui/ui.feature.md); editorVersion. */
+  const draftVersion = editorVersion(feature, editing, placing.current);
 
   /**
    * Write the editor's scenario into the feature and save the feature locally
@@ -134,7 +123,11 @@ export function useScenarioSave(deps: ScenarioSaveDeps) {
     const ahead = autosaveInFlight.current;
     const known: Placement = { feature, index: editing.index, id: draft.id, insertAt: editing.insertAt };
     const place = (at: Placement) => placeScenario(draft, at, derived);
-    if (!ahead) setFeature(place(known).next);
+    if (!ahead) {
+      const placed = place(known);
+      placing.current = placed.s;
+      setFeature(placed.next);
+    }
     if (close) setEditing(null);
     const session = editorSession.current;
     const file = selected;
@@ -404,7 +397,6 @@ export function useScenarioSave(deps: ScenarioSaveDeps) {
   return {
     draftVersion,
     markSaved,
-    nextVersionFor,
     proposeScenario,
     publishScenario,
     saveScenario,

@@ -77,6 +77,7 @@ export interface SpecsActions {
   newScenarioAfterCurrent(): Promise<void>;
   cloneTreeScenario(file: string, s: ScenarioRow): Promise<void>;
   newVersion(index: number): void;
+  newVersionAfterCurrent(): Promise<void>;
   deleteScenario(): Promise<void>;
   proposeScenario(): Promise<void>;
   publishScenario(): Promise<void>;

@@ -111,7 +111,7 @@ export function ScenarioEditor({ app, actions }: { app: TabApp; actions: SpecsAc
     knownAttributes,
     nameFieldRef,
     newScenarioAfterCurrent,
-    newVersion,
+    newVersionAfterCurrent,
     proposeScenario,
     publishScenario,
     removeTest,
@@ -267,6 +267,13 @@ export function ScenarioEditor({ app, actions }: { app: TabApp; actions: SpecsAc
                   onSelect: () => void newScenarioAfterCurrent(),
                 },
                 {
+                  id: "new-version",
+                  label: "New version below",
+                  icon: <History size={13} />,
+                  disabled: !canAddAfter || publishing !== null,
+                  onSelect: () => void newVersionAfterCurrent(),
+                },
+                {
                   id: "clone",
                   label: "Clone",
                   icon: <CopyPlus size={13} />,
@@ -275,16 +282,6 @@ export function ScenarioEditor({ app, actions }: { app: TabApp; actions: SpecsAc
                     if (savedEntry) void cloneTreeScenario(selected, savedEntry);
                   },
                 },
-                ...(editingPublished && editing.index !== null
-                  ? [
-                      {
-                        id: "new-version",
-                        label: "New version",
-                        icon: <History size={13} />,
-                        onSelect: () => newVersion(editing.index!),
-                      },
-                    ]
-                  : []),
                 {
                   id: "copy",
                   label:

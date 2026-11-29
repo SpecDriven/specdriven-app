@@ -23,7 +23,9 @@ import {
   cardOfScenario,
   featureFromResponse,
   insertAfterScenario,
+  landedScenario,
   newScenarioDraft,
+  newVersionDraft,
   scenarioSignature,
   withScenario,
   withScenarioMoved,
@@ -43,7 +45,6 @@ export interface ScenarioOpsDeps {
   featureEditorsRetiring: RefObject<boolean>;
   featureEditorsSealed: RefObject<boolean>;
   markSaved: () => void;
-  nextVersionFor: (name: string, ignoreIndex?: number) => number;
   prompt: (opts: PromptOptions) => Promise<string | null>;
   saveOnOpen: RefObject<boolean>;
   saveScenario: (tests: string[], close: boolean, status?: Scenario["status"]) => Promise<{ ok: boolean; placed: Placement; }> | null;
@@ -67,7 +68,6 @@ export function useScenarioOps(deps: ScenarioOpsDeps) {
     featureEditorsRetiring,
     featureEditorsSealed,
     markSaved,
-    nextVersionFor,
     prompt,
     saveOnOpen,
     saveScenario,
@@ -464,29 +464,43 @@ export function useScenarioOps(deps: ScenarioOpsDeps) {
     });
   };
 
-  /** Draft the next version of a published scenario as a new, editable scenario. */
+  /**
+   * "New version below" on a card (specs/ui/ui.feature.md "New version
+   * below"): the scenario's next version, a copy of it, opens in the editor
+   * pane as a draft right after it — saved the moment it opens.
+   */
   const newVersion = (i: number) => {
     if (!feature) return;
-    const src = feature.scenarios[i]!;
-    setEditing({
-      index: null,
-      // isNew marks it as new, so the version is derived on save.
-      isNew: true,
-      // Right after the version it continues, where the reader looks for it.
-      insertAt: i + 1,
-      // Draft like any other new scenario, so autosave can't propose the next
-      // version of a published scenario on the user's behalf — and without
-      // the source's document id: this is a new scenario, not that one renamed.
-      // Its files stay the source's (specs/editor/store-associated-files
-      // .feature.md): the new version starts with none.
-      scenario: {
-        ...src,
-        id: undefined,
-        files: undefined,
-        version: nextVersionFor(src.name),
-        status: "draft",
-      },
-    });
+    const draft = newVersionDraft(feature, i);
+    if (!draft) return;
+    // A copy is in the feature from the moment it opens, as a new scenario is.
+    saveOnOpen.current = true;
+    setEditing(draft);
+  };
+
+  /**
+   * "New version below" from the editor pane's ⋯: the pane saves on the way
+   * out, as its `+` does, and the next version opens as a copy of the
+   * scenario as that save landed it — the edits just made included — right
+   * after it.
+   */
+  const newVersionAfterCurrent = async () => {
+    if (!editing || !feature || !selected || !canAddAfter || publishing !== null) return;
+    const file = selected;
+    const current = { name: editing.scenario.name, version: draftVersion };
+    const id = editing.scenario.id;
+    const ahead = autosaveInFlight.current;
+    const saving = editorRef.current.close();
+    const placed = saving === null ? null : ((await saving)?.placed ?? null);
+    await ahead;
+    await scenarioSaveQueue.current.idle();
+    if (selectedRef.current !== file || featureEditorsSealed.current) return;
+    const landed = placed?.feature ?? feature;
+    const at = landedScenario(landed.scenarios, current, id);
+    const draft = at === null ? null : newVersionDraft(landed, at);
+    if (!draft) return;
+    saveOnOpen.current = true;
+    setEditing(draft);
   };
 
   return {
@@ -498,6 +512,7 @@ export function useScenarioOps(deps: ScenarioOpsDeps) {
     moveScenarioTo,
     newScenarioAfterCurrent,
     newVersion,
+    newVersionAfterCurrent,
     reorderScenario,
     toggleScenarioPolarityAt,
     unpublishScenario,
