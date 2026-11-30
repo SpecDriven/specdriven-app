@@ -38,10 +38,11 @@ import type {
   McpServerDraft,
   McpServersAnswer,
   McpServerUsage,
+  PastSession,
   PermissionMode,
   SlashCommandInfo,
 } from "../server/agentTypes";
-import { byRank, fallbackDescriptor, MAX_OPEN_SESSIONS } from "../server/agentTypes";
+import { byRank, canContinueSession, fallbackDescriptor, MAX_OPEN_SESSIONS } from "../server/agentTypes";
 import { toast } from "./Toasts";
 
 export type {
@@ -65,6 +66,7 @@ export type {
   McpServerDraft,
   McpServersAnswer,
   McpServerUsage,
+  PastSession,
   PermissionMode,
   SlashCommandInfo,
 };
@@ -965,6 +967,44 @@ export function isBusy(status: ChatStatus): boolean {
   return status === "running" || status === "awaiting_input";
 }
 
+/**
+ * Whether an ended session takes a message that carries it on
+ * (specs/agents/agent-pane.feature.md "An ended session continues with the
+ * next message"): its agent resumes conversations and said which one this
+ * is. The server has the last word — the folder may be gone.
+ */
+export function canContinue(
+  meta: Pick<ChatSessionMeta, "status" | "agentSessionId" | "agent">,
+  agents: readonly AgentDescriptor[] = state.agents,
+): boolean {
+  return canContinueSession(meta, describeAgent(meta.agent, agents).capabilities);
+}
+
+/**
+ * When an earlier session was last active, as its row says it: how long
+ * ago within the day, the date and time before that.
+ */
+export function lastActiveText(iso: string, now: Date = new Date()): string {
+  const then = new Date(iso);
+  if (Number.isNaN(then.getTime())) return "";
+  const minutes = Math.floor((now.getTime() - then.getTime()) / 60_000);
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return `${minutes}m ago`;
+  if (minutes < 24 * 60) return `${Math.floor(minutes / 60)}h ago`;
+  return then.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+}
+
+/** The earlier sessions a filter leaves: every word of it is in the name,
+    the first message, the folder or the branch. */
+export function filterPastSessions(sessions: readonly PastSession[], filter: string): PastSession[] {
+  const words = filter.toLowerCase().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return [...sessions];
+  return sessions.filter((s) => {
+    const text = [s.name, s.firstPrompt, s.folder, s.branch].filter(Boolean).join("\n").toLowerCase();
+    return words.every((w) => text.includes(w));
+  });
+}
+
 /** Whether the message box takes a message now: a session that is ready
     sends it, one at work keeps it waiting for the turn to end. */
 export function takesMessages(status: ChatStatus): boolean {
@@ -1356,6 +1396,8 @@ function receive(id: string, ev: ChatEvent): void {
     if (ev.permissionMode) meta.permissionMode = ev.permissionMode;
     if (ev.commands) commands = ev.commands;
     if (isFinalStatus(ev.status)) meta.endedAt = ev.at;
+    // An ended session a message carried on is at work again.
+    else delete meta.endedAt;
   } else if (ev.kind === "mode") {
     meta.permissionMode = ev.permissionMode;
   } else if (ev.kind === "model") {
@@ -1439,6 +1481,15 @@ async function stream(id: string): Promise<void> {
     await sleep(backoff);
     backoff = Math.min(backoff * 2, 5000);
   }
+}
+
+/** Catch up with a session whose stream closed, and follow it again. */
+async function follow(id: string): Promise<void> {
+  const s = state.sessions[id];
+  if (!s) return;
+  const data = await call<{ commands: SlashCommandInfo[]; events: ChatEvent[] }>(`/api/agent/chat/${id}`);
+  for (const ev of data.events) receive(id, ev);
+  void stream(id);
 }
 
 function forget(id: string): void {
@@ -1622,10 +1673,26 @@ export const agentChat = {
     }
   },
   async send(id: string, text: string, images: ImageUpload[] = [], refs: string[] = []): Promise<void> {
+    // A message to an ended session carries it on: its stream closed when
+    // it ended, so what the message set off is fetched, and followed again.
+    const ended = isFinalStatus(state.sessions[id]?.meta.status ?? "idle");
     await call(`/api/agent/chat/${id}/message`, {
       method: "POST",
       body: JSON.stringify({ text, ...(images.length ? { images } : {}), ...(refs.length ? { refs } : {}) }),
     });
+    if (ended) await follow(id).catch(() => undefined);
+  },
+  /** The open folder's earlier sessions, last active first
+      (specs/agents/agent-pane.feature.md "Earlier sessions are listed and
+      open in a tab"). */
+  async loadHistory(): Promise<PastSession[]> {
+    return (await call<{ sessions: PastSession[] }>("/api/agent/history")).sessions;
+  },
+  /** Open an earlier session as a tab, and show it. */
+  async reopen(id: string): Promise<void> {
+    await call<ChatSessionMeta>(`/api/agent/history/${id}/open`, { method: "POST" });
+    await agentChat.openSession(id);
+    agentChat.openPane();
   },
   async answer(
     id: string,

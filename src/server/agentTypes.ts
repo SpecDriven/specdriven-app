@@ -182,6 +182,48 @@ export interface ChatSessionMeta {
   lastSeq: number;
 }
 
+/**
+ * Whether an ended session takes a message that carries it on: its agent
+ * resumes conversations, and said which conversation this one is. The
+ * server checks the folder too, when the message comes
+ * (src/server/agentChat.ts continueSession).
+ */
+export function canContinueSession(
+  meta: Pick<ChatSessionMeta, "status" | "agentSessionId">,
+  capabilities: Pick<AgentCapabilities, "resume"> | undefined,
+): boolean {
+  return isFinalStatus(meta.status) && capabilities?.resume === true && Boolean(meta.agentSessionId);
+}
+
+/**
+ * An earlier session as the pane's list shows it
+ * (specs/agents/agent-pane.feature.md "Earlier sessions are listed and open
+ * in a tab"): what its record says (src/server/agentHistory.ts). Only a
+ * session whose conversation was kept is one.
+ */
+export interface PastSession {
+  id: string;
+  name: string;
+  agent: ChatAgent;
+  /** ISO 8601. */
+  startedAt: string;
+  endedAt?: string;
+  /** When its last event came; the list's order, newest first. */
+  lastActiveAt: string;
+  /** The first message, cut short — what the session was about. */
+  firstPrompt?: string;
+  /** How many messages the user sent. */
+  turns: number;
+  model?: string;
+  /** The folder it worked in: the one the pane picked, not its worktree. */
+  folder: string;
+  /** Its worktree's branch, when it had one. */
+  branch?: string;
+  /** Whether a message would carry it on (canContinueSession); else it
+      opens read-only. */
+  canContinue: boolean;
+}
+
 // --- Pasted images ------------------------------------------------------------
 
 /** The image types every agent reads (the Claude API's list). */
@@ -404,6 +446,12 @@ export interface AgentCapabilities {
       with no session running (AgentProvider.mcp), and where it can add
       one; absent is no, and the pane offers no "MCP servers…". */
   mcpManage?: McpManageCapability;
+  /** Whether the agent carries an earlier conversation on in a new run
+      (AgentStartOptions.resume, given its own id of that conversation);
+      absent is no, and an ended session of its stays read-only
+      (specs/agents/agent-pane.feature.md "An ended session continues with
+      the next message"). */
+  resume?: boolean;
 }
 
 // --- Model and effort --------------------------------------------------------

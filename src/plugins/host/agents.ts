@@ -136,6 +136,13 @@ export interface AgentStartOptions {
       Confluence server while a wiki token is saved. A provider whose agent
       takes no MCP servers may ignore them. */
   mcpServers?: AgentMcpServer[];
+  /** Carry an earlier conversation on instead of starting a new one: the
+      agent's own id of it (AgentReadyInfo.agentSessionId, as an earlier run
+      in the same `cwd` said it). Only for a provider whose
+      capabilities.resume is true; `prompt` is then that conversation's
+      next turn. The session's log goes on, so a message id the run gives
+      (`assistant` events' messageId) must be none an earlier run gave. */
+  resume?: string;
   /** Fires on end and on shutdown. */
   signal: AbortSignal;
   host: AgentHost;

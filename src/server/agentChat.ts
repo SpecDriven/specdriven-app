@@ -14,12 +14,21 @@
 // Node APIs only (src/server/run.ts): this module also runs inside Electron.
 
 import { randomUUID } from "node:crypto";
-import { mkdir, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { appendFile, mkdir, rm, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { resolveRefs, sessionWorkDir, withRefs } from "./agent";
 import { agentMcpServers } from "./agentMcp";
+import { EVENTS_FILE, firstPromptOf, keptEvent, listPastSessions, loadPastSession, RECORD_FILE } from "./agentHistory";
 import { countMcpUse, folderMcpCounts, usageByServer } from "./mcpUsage";
-import { cleanUpWorktree, createWorktree, discardWorktree, sessionGitContext, WorktreeError } from "./agentWorktree";
+import {
+  cleanUpWorktree,
+  createWorktree,
+  discardWorktree,
+  restoreWorktree,
+  sessionGitContext,
+  WorktreeError,
+} from "./agentWorktree";
 import type { WorktreeCleanup } from "./agentWorktree";
 import type { SessionPlace } from "./agent";
 import type {
@@ -56,6 +65,7 @@ import type {
   McpServerAction,
   McpServersAnswer,
   McpToolCounts,
+  PastSession,
   PermissionAnswer,
   PermissionMode,
   EffortLevel,
@@ -63,6 +73,7 @@ import type {
   SlashCommandInfo,
 } from "./agentTypes";
 import {
+  canContinueSession,
   checkMcpDraft,
   isFinalStatus,
   MAX_IMAGE_BYTES,
@@ -73,7 +84,7 @@ import {
   normalizePermissionMode,
   PERMISSION_MODES,
 } from "./agentTypes";
-import { writeTextFile } from "./fsx";
+import { replaceTextFile } from "./fsx";
 
 /** An HTTP-shaped failure: the route turns `status` into the response code. */
 export class ChatError extends Error {
@@ -129,6 +140,23 @@ interface ChatSession {
   turn: number;
   commands: SlashCommandInfo[];
   recordPath: string;
+  /** The conversation, kept as it goes: one event a line
+      (src/server/agentHistory.ts). An earlier session is shown from it. */
+  eventsPath: string;
+  /** The first message, cut short: what the list of earlier sessions says
+      the session was about. */
+  firstPrompt?: string;
+  /** Which run of the agent this is: 1, and one more each time an ended
+      session is carried on. A host of an earlier run says nothing. */
+  run: number;
+  /** A message is carrying the ended session on; a second one waits its turn. */
+  continuing: boolean;
+  /** An agent ran in it since it was opened: false for an earlier session
+      opened to be read, until a message carries it on. */
+  live: boolean;
+  /** The conversation is kept on disk; false for a session nobody comes
+      back to (CreateChatOptions.ephemeral). */
+  keep: boolean;
   /** Images pasted into the session, by id: where the bytes are kept. */
   images: Map<string, { path: string; mediaType: ImageMediaType }>;
   /** Record writes queue up here — two in flight would tear the file. */
@@ -185,6 +213,7 @@ function emit(session: ChatSession, body: ChatEventBody, now: Date = new Date())
   // replay needs, and with every MCP tool listed it is not small.
   if (body.kind === "context") session.log = session.log.filter((e) => e.kind !== "context");
   session.log.push(event);
+  if (keptEvent(body)) keepEvent(session, event);
   if (countMcpUse(session.mcpCounts, session.mcpPending, body, event.at)) session.mcpDirty = true;
   for (const listener of session.listeners) {
     try {
@@ -194,6 +223,18 @@ function emit(session: ChatSession, body: ChatEventBody, now: Date = new Date())
     }
   }
   return event;
+}
+
+/** Add an event to the kept conversation. Queued behind the record's writes,
+    so the lines land in order and a shutdown waits for them. */
+function keepEvent(session: ChatSession, event: ChatEvent): void {
+  if (!session.keep) return;
+  const line = JSON.stringify(event) + "\n";
+  session.saving = session.saving
+    .then(() => appendFile(session.eventsPath, line))
+    .catch(() => {
+      // A conversation that cannot be kept must not stop the chat.
+    });
 }
 
 function setStatus(
@@ -217,8 +258,14 @@ function recordOf(session: ChatSession) {
     agent: m.agent,
     dataRepo: m.dataRepo,
     ...(m.codeRepo ? { codeRepo: m.codeRepo } : {}),
+    // The folder open in the app: whose list of earlier sessions this is in.
+    project: m.project,
     cwd: m.cwd,
     ...(m.worktree ? { worktree: m.worktree } : {}),
+    // What the list of earlier sessions shows (src/server/agentHistory.ts).
+    ...(session.firstPrompt && session.keep ? { firstPrompt: session.firstPrompt } : {}),
+    turns: session.turn,
+    lastActiveAt: session.log.at(-1)?.at ?? m.startedAt,
     ...(m.agentSessionId ? { agentSessionId: m.agentSessionId } : {}),
     ...(m.model ? { model: m.model } : {}),
     ...(m.effort ? { effort: m.effort } : {}),
@@ -246,7 +293,9 @@ function recordOf(session: ChatSession) {
 function saveRecord(session: ChatSession): Promise<void> {
   session.mcpDirty = false;
   session.saving = session.saving
-    .then(() => writeTextFile(session.recordPath, JSON.stringify(recordOf(session), null, 2) + "\n"))
+    // In one step: a record cut short by a crash would drop the session
+    // from the list of earlier ones.
+    .then(() => replaceTextFile(session.recordPath, JSON.stringify(recordOf(session), null, 2) + "\n"))
     .catch(() => {
       // A record that cannot be written must not stop the chat.
     });
@@ -292,7 +341,10 @@ function showContext(session: ChatSession, usage: Omit<ChatContextUsage, "at"> &
 }
 
 function hostFor(session: ChatSession): AgentHost {
-  const final = () => isFinalStatus(session.meta.status);
+  // A session carried on has a new run of its agent; the one before is over,
+  // and whatever it still says belongs to no turn.
+  const run = session.run;
+  const final = () => session.run !== run || isFinalStatus(session.meta.status);
   const announce = (info: Partial<AgentReadyInfo>, quiet = false) => {
     if (final()) return;
     const extra = applyInfo(session, info);
@@ -332,8 +384,9 @@ function hostFor(session: ChatSession): AgentHost {
       // A card still open belongs to a turn that is over.
       denyAllPending(session, "interrupt", "The turn ended");
       session.busy = false;
-      // What the turn called of its MCP servers goes into the record.
-      if (session.mcpDirty) void saveRecord(session);
+      // The record follows the turn: how many there were, when the last
+      // one ended, and what it called of its MCP servers.
+      void saveRecord(session);
       // A message that waited for this turn goes now, and the session
       // works on.
       if (sendNextWaiting(session)) return;
@@ -541,6 +594,9 @@ export interface CreateChatOptions {
   /** The folder open in the app (ChatSessionMeta.project); absent is the
       place's data repo, which is that folder whenever specs are open. */
   project?: string;
+  /** Keep no conversation of it: the session is not listed among the
+      earlier ones once it is closed (the demo's). */
+  ephemeral?: boolean;
   name: string;
   /** Which provider; absent is the lowest-ranked one whose CLI is there. */
   agent?: ChatAgent;
@@ -580,6 +636,38 @@ export function resolveProvider(agent?: ChatAgent): AgentProvider {
   }
   if (!provider.available()) throw new ChatError(502, provider.missingMessage);
   return provider;
+}
+
+/**
+ * Start the session's agent on what its meta says — the folder, the mode,
+ * the model — with the first turn when there is one. `resume` carries an
+ * earlier conversation on (the agent's own id of it) instead of starting a
+ * new one.
+ */
+async function startAgent(
+  session: ChatSession,
+  turn: { text: string; given: AgentImage[]; refs: readonly string[] } | null,
+  resume?: string,
+): Promise<AgentSession> {
+  const m = session.meta;
+  // The MCP servers the session should have (src/server/agentMcp.ts).
+  const mcpServers = await agentMcpServers();
+  return session.provider.start({
+    sessionId: m.id,
+    name: m.name,
+    cwd: m.cwd,
+    dataRepo: m.dataRepo,
+    ...(m.codeRepo ? { codeRepo: m.codeRepo } : {}),
+    permissionMode: m.permissionMode,
+    ...(m.model ? { model: m.model } : {}),
+    ...(m.effort ? { effort: m.effort } : {}),
+    ...(turn ? { prompt: toldText(session, turn.text, turn.refs) } : {}),
+    ...(turn?.given.length ? { images: turn.given } : {}),
+    ...(mcpServers.length ? { mcpServers } : {}),
+    ...(resume ? { resume } : {}),
+    signal: session.abort.signal,
+    host: hostFor(session),
+  });
 }
 
 /**
@@ -666,9 +754,18 @@ export async function createChatSession(opts: CreateChatOptions): Promise<ChatSe
     sendNow: false,
     turn: 0,
     commands: [],
-    recordPath: join(sessionDir, "session.json"),
+    recordPath: join(sessionDir, RECORD_FILE),
+    eventsPath: join(sessionDir, EVENTS_FILE),
+    run: 1,
+    continuing: false,
+    live: true,
+    keep: opts.ephemeral !== true,
     images: new Map(pasted.kept),
-    saving: Promise.resolve(),
+    // The session's folder first: the conversation is appended into it.
+    saving: mkdir(sessionDir, { recursive: true }).then(
+      () => undefined,
+      () => undefined,
+    ),
     mcpCounts: {},
     mcpPending: new Map(),
     mcpDirty: false,
@@ -679,6 +776,7 @@ export async function createChatSession(opts: CreateChatOptions): Promise<ChatSe
   if (firstTurn) {
     session.turn = 1;
     session.busy = true;
+    noteFirstPrompt(session, opts.prompt ?? "");
     emit(
       session,
       {
@@ -691,31 +789,18 @@ export async function createChatSession(opts: CreateChatOptions): Promise<ChatSe
       now,
     );
   }
-  // The MCP servers the session should have (src/server/agentMcp.ts), and
-  // what the agent is told of the repo it works in — its default branch.
-  const [mcpServers, gitContext] = await Promise.all([
-    agentMcpServers(),
-    sessionGitContext(cwd, worktree).catch(() => null),
-  ]);
+  // What the agent is told of the repo it works in — its default branch.
+  const gitContext = await sessionGitContext(cwd, worktree).catch(() => null);
   if (gitContext) session.gitContext = gitContext;
   try {
-    session.session = await provider.start({
-      sessionId: id,
-      name: opts.name,
-      cwd,
-      dataRepo: opts.place.dataRepo,
-      ...(codeRepo ? { codeRepo } : {}),
-      permissionMode,
-      ...(opts.model ? { model: opts.model } : {}),
-      ...(effort ? { effort } : {}),
-      ...(firstTurn ? { prompt: toldText(session, opts.prompt ?? "", firstRefs) } : {}),
-      ...(pasted.given.length ? { images: pasted.given } : {}),
-      ...(mcpServers.length ? { mcpServers } : {}),
-      signal: session.abort.signal,
-      host: hostFor(session),
-    });
+    session.session = await startAgent(
+      session,
+      firstTurn ? { text: opts.prompt ?? "", given: pasted.given, refs: firstRefs } : null,
+    );
   } catch (e) {
     registry().delete(id);
+    // Nothing came of it: no record is written, and no conversation is kept.
+    void session.saving.then(() => rm(session.eventsPath, { force: true })).catch(() => undefined);
     if (worktree) await discardWorktree(worktree);
     if (e instanceof AgentError) throw new ChatError(e.status, e.message);
     throw new ChatError(502, `Could not start ${provider.label}: ${(e as Error).message}`);
@@ -784,6 +869,12 @@ function shownOf(message: TurnMessage): { id: string; text: string; images?: Cha
   };
 }
 
+/** The first message that is no `/command` says what the session is about. */
+function noteFirstPrompt(session: ChatSession, text: string): void {
+  if (session.firstPrompt || !text.trim() || text.trimStart().startsWith("/")) return;
+  session.firstPrompt = firstPromptOf(text);
+}
+
 /**
  * Begin a turn with a message: it is counted and shown as the `user` event,
  * and handed to the agent. `later` hands it over once the caller is done —
@@ -794,6 +885,7 @@ function beginTurn(session: ChatSession, message: TurnMessage, later = false): C
   session.busy = true;
   session.hold = false;
   session.sendNow = false;
+  noteFirstPrompt(session, message.text);
   const event = emit(session, { kind: "user", ...shownOf(message) });
   if (session.meta.status === "idle") setStatus(session, "running");
   // The files that go with it are told to the agent in a line after the
@@ -851,6 +943,10 @@ export async function sendChatMessage(id: string, text: string, images?: unknown
   const trimmed = text.trim();
   const uploads = checkImages(images);
   if (!trimmed && uploads.length === 0) throw new ChatError(400, "text is required");
+  // An ended session whose agent can carry it on starts again with this message.
+  if (isFinalStatus(session.meta.status) && canContinueSession(session.meta, session.provider.capabilities)) {
+    return continueSession(session, trimmed, uploads, refs);
+  }
   checkSendable(session);
   refuseImages(session.provider, uploads.length);
   let pasted: Awaited<ReturnType<typeof saveImages>>;
@@ -876,6 +972,87 @@ export async function sendChatMessage(id: string, text: string, images?: unknown
     return emit(session, { kind: "queued", ...shownOf(message) });
   }
   return beginTurn(session, message);
+}
+
+/** The folder a session ran in, there again: its worktree is brought back
+    when closing removed it. Refused when the folder cannot be had. */
+async function ensureWorkFolder(meta: ChatSessionMeta): Promise<void> {
+  const wt = meta.worktree;
+  if (wt && !existsSync(wt.path)) {
+    try {
+      await restoreWorktree(wt);
+    } catch (e) {
+      throw new ChatError(e instanceof WorktreeError ? e.status : 500, (e as Error).message);
+    }
+  }
+  if (!existsSync(meta.cwd)) {
+    throw new ChatError(409, `The folder ${meta.cwd} is gone — this session cannot be carried on`);
+  }
+}
+
+/**
+ * A message to an ended session (specs/agents/agent-pane.feature.md "An
+ * ended session continues with the next message"): its agent starts again
+ * in the folder it ran in, on the conversation it had (AgentStartOptions
+ * .resume), and the message is the next turn. The session is the same one —
+ * its id, its tab, its log — at work again. A start that fails ends it once
+ * more, with why; the message stays in the transcript.
+ */
+async function continueSession(
+  session: ChatSession,
+  text: string,
+  uploads: ReturnType<typeof checkImages>,
+  refs?: MessageRefs,
+): Promise<ChatEvent> {
+  const { provider, meta } = session;
+  if (session.continuing) throw new ChatError(409, `${provider.label} is still starting`);
+  if (!provider.available()) throw new ChatError(502, provider.missingMessage);
+  refuseImages(provider, uploads.length);
+  session.continuing = true;
+  try {
+    await ensureWorkFolder(meta);
+    let pasted: Awaited<ReturnType<typeof saveImages>>;
+    try {
+      pasted = await saveImages(meta.id, dirname(session.recordPath), uploads);
+    } catch (e) {
+      throw new ChatError(500, `Could not keep the pasted images: ${(e as Error).message}`);
+    }
+    // The tab may have been closed while the folder was made ready.
+    if (registry().get(meta.id) !== session) throw new ChatError(404, "coding agent session not found");
+    for (const [imageId, kept] of pasted.kept) session.images.set(imageId, kept);
+    const message: TurnMessage = {
+      id: randomUUID(),
+      text,
+      shown: pasted.shown,
+      given: pasted.given,
+      refs: refsFor(meta, text, refs),
+    };
+    // At work again: a new run of the agent, nothing left over of the old.
+    session.run += 1;
+    session.live = true;
+    session.abort = new AbortController();
+    session.session = null;
+    session.waiting = [];
+    session.hold = false;
+    session.sendNow = false;
+    delete meta.endedAt;
+    meta.status = "starting";
+    emit(session, { kind: "status", status: "starting", permissionMode: meta.permissionMode });
+    session.turn += 1;
+    session.busy = true;
+    noteFirstPrompt(session, text);
+    const event = emit(session, { kind: "user", ...shownOf(message) });
+    try {
+      session.session = await startAgent(session, { text, given: message.given, refs: message.refs }, meta.agentSessionId);
+    } catch (e) {
+      await finish(session, "error", `Could not carry the session on: ${(e as Error).message}`, "spawn_failed");
+      return event;
+    }
+    await saveRecord(session);
+    return event;
+  } finally {
+    session.continuing = false;
+  }
 }
 
 /**
@@ -1362,6 +1539,103 @@ export async function setAgentDefaults(agent: ChatAgent, patch: AgentDefaultsPat
   }
 }
 
+// --- Earlier sessions ---------------------------------------------------------
+//
+// specs/agents/agent-pane.feature.md "Earlier sessions are listed and open
+// in a tab": a session that is closed stays on disk — its record and its
+// conversation (src/server/agentHistory.ts) — and comes back as a tab, ended,
+// to be read. A message carries it on where its agent can (continueSession).
+
+/** Where the earlier sessions are, and whose they are. */
+export interface PastPlace {
+  /** <settings dir>/sessions — see sessionsDirectory in agent.ts. */
+  sessionsDir: string;
+  /** The folder open in the app (ChatSessionMeta.project). */
+  project: string;
+}
+
+/** The folder's earlier sessions that are not open now, last active first. */
+export function listEarlierSessions(place: PastPlace): Promise<PastSession[]> {
+  return listPastSessions(
+    place.sessionsDir,
+    place.project,
+    new Set(registry().keys()),
+    (agent) => agents.get(agent)?.capabilities,
+  );
+}
+
+/**
+ * Open an earlier session as a tab: its conversation is read back and the
+ * session is among the open ones again, ended, with no agent running. One
+ * that is open already is answered as it is.
+ */
+export async function reopenChatSession(id: string, place: PastPlace): Promise<ChatSessionMeta> {
+  const room = (): ChatSessionMeta | null => {
+    const open = registry().get(id);
+    if (open) return { ...open.meta };
+    if (registry().size >= MAX_OPEN_SESSIONS) {
+      throw new ChatError(409, `At most ${MAX_OPEN_SESSIONS} coding agent sessions can be open at once — close one first`);
+    }
+    return null;
+  };
+  const already = room();
+  if (already) return already;
+  const past = await loadPastSession(place.sessionsDir, id);
+  if (!past || past.meta.project !== resolve(place.project)) {
+    throw new ChatError(404, "No earlier session by that id in this folder");
+  }
+  const provider = agents.get(past.meta.agent);
+  if (!provider) {
+    throw new ChatError(404, `No agent plugin provides "${past.meta.agent}" — install it from Settings → Plugins`);
+  }
+  // The file took a moment: another request may have opened it meanwhile.
+  const meanwhile = room();
+  if (meanwhile) return meanwhile;
+  const sessionDir = join(place.sessionsDir, id);
+  const session: ChatSession = {
+    meta: past.meta,
+    log: past.events,
+    listeners: new Set(),
+    provider,
+    session: null,
+    abort: new AbortController(),
+    pending: new Map(),
+    busy: false,
+    waiting: [],
+    hold: false,
+    sendNow: false,
+    turn: past.turns,
+    commands: [],
+    recordPath: join(sessionDir, RECORD_FILE),
+    eventsPath: join(sessionDir, EVENTS_FILE),
+    ...(past.firstPrompt ? { firstPrompt: past.firstPrompt } : {}),
+    run: 1,
+    continuing: false,
+    live: false,
+    keep: true,
+    images: new Map(past.images),
+    // A last line cut short is closed off, so what is kept next is a line
+    // of its own.
+    saving: past.torn ? appendFile(join(sessionDir, EVENTS_FILE), "\n").catch(() => undefined) : Promise.resolve(),
+    mcpCounts: past.mcpCounts,
+    mcpPending: new Map(),
+    mcpDirty: false,
+  };
+  registry().set(id, session);
+  installShutdownHook();
+  if (!isFinalStatus(session.meta.status)) {
+    // The app went down under it: nothing ended the session, so its last
+    // word is a turn under way. A card nobody answered is answered now.
+    const answered = new Set(past.events.flatMap((e) => (e.kind === "permission_resolved" ? [e.requestId] : [])));
+    for (const e of past.events) {
+      if (e.kind !== "permission_request" || answered.has(e.requestId)) continue;
+      emit(session, { kind: "permission_resolved", requestId: e.requestId, behavior: "deny", via: "ended" });
+    }
+    await finish(session, "ended", "SpecDriven was closed while this session was open.");
+  }
+  return { ...session.meta };
+}
+
 /**
  * End the chat and forget it: the subprocess is aborted, the record kept.
  * A worktree of its own is removed when nothing in it is uncommitted (its
@@ -1376,7 +1650,8 @@ export async function endChatSession(id: string, why = "Session ended."): Promis
   }
   registry().delete(id);
   const wt = session.meta.worktree;
-  if (!wt) return {};
+  // An earlier session that was only read left its worktree as it was.
+  if (!wt || !session.live) return {};
   return { worktree: await cleanUpWorktree(wt).catch((): WorktreeCleanup => "kept") };
 }
 

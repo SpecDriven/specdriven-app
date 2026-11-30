@@ -7832,6 +7832,153 @@ button.page-archive-head:hover {
   min-width: 11rem;
 }
 
+/* Earlier sessions (SessionHistoryDialog.tsx): a filter over one list, a row
+   a session. The height is fixed so filtering does not resize the dialog. */
+.dialog.history-dialog {
+  display: flex;
+  flex-direction: column;
+  width: min(40rem, 94vw);
+  height: min(34rem, 85vh);
+  height: min(34rem, 85dvh);
+  padding: 1.1rem 1.25rem 1rem;
+}
+
+.history-dialog-head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--text-2);
+}
+
+.history-dialog-head h3 {
+  flex: 1;
+  margin: 0;
+  color: var(--text-1);
+}
+
+/* A row, where a dialog's labels stack their field under their text. */
+.dialog label.history-dialog-filter {
+  position: relative;
+  flex-direction: row;
+  align-items: center;
+  gap: 0;
+  margin: 0.75rem 0 0.6rem;
+  color: var(--text-3);
+}
+
+.history-dialog-filter svg {
+  position: absolute;
+  left: 0.6rem;
+  pointer-events: none;
+}
+
+.dialog .history-dialog-filter input {
+  flex: 1;
+  min-width: 0;
+  padding-left: 1.9rem;
+}
+
+.history-dialog-note {
+  margin: 0;
+  padding: 0.9rem 0.25rem 0;
+  border-top: 1px solid var(--border);
+  color: var(--text-2);
+  font-size: 0.8125rem;
+}
+
+ul.history-dialog-list {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.1rem;
+  min-height: 0;
+  margin: 0;
+  padding: 0.4rem 0.25rem 0 0;
+  overflow-y: auto;
+  border-top: 1px solid var(--border);
+  list-style: none;
+}
+
+button.history-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  width: 100%;
+  padding: 0.5rem 0.6rem;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-1);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+button.history-row:hover:not(:disabled),
+button.history-row:focus-visible {
+  background: var(--hover);
+}
+
+button.history-row:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.history-row-mark {
+  display: flex;
+  flex: none;
+  padding-top: 0.15rem;
+  color: var(--text-2);
+}
+
+.history-row-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.1rem;
+  min-width: 0;
+}
+
+.history-row-top {
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+}
+
+.history-row-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.history-row-when {
+  flex: none;
+  color: var(--text-3);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.history-row-prompt,
+.history-row-facts {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.history-row-prompt {
+  color: var(--text-2);
+  font-size: 0.8125rem;
+}
+
+.history-row-facts {
+  color: var(--text-3);
+  font-size: 0.75rem;
+}
+
 /* A wide dialog: the servers on the left, the one picked on the right.
    Its height is fixed so picking another server does not resize it. */
 .dialog.mcp-dialog {
