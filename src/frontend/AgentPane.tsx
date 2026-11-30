@@ -21,6 +21,7 @@ import {
   FolderOpen,
   GitBranch,
   Globe,
+  History,
   Layers,
   MoreHorizontal,
   PanelRightClose,
@@ -41,6 +42,7 @@ import { Menu, type MenuItem } from "./Menu";
 import type { ConfirmOptions, PromptOptions } from "./ModalPrompts";
 import { SourceCheckDialog } from "./SourceCheckDialog";
 import { McpServersDialog } from "./McpServersDialog";
+import { SessionHistoryDialog } from "./SessionHistoryDialog";
 import { SessionRailButton } from "./SessionRail";
 import { accountChipDetail, accountChipKind, accountChipWord } from "./agentAccount";
 import { Tooltip } from "./Tooltip";
@@ -52,6 +54,7 @@ import {
   HISTORY_START,
   agentChat,
   applyCommand,
+  canContinue,
   canOpenAnother,
   composeRefs,
   defaultSessionName,
@@ -478,6 +481,8 @@ function AgentHeader({
   const chipAgent = meta ? agent : draftAgent;
   const fail = (e: Error) => toast.error(e.message);
   const busy = meta !== null && isBusy(meta.status);
+  const [history, setHistory] = useState(false);
+  const room = canOpenAnother(store);
   return (
     <div className="agent-head">
       <Bot size={16} aria-hidden="true" className="agent-head-icon" />
@@ -489,6 +494,27 @@ function AgentHeader({
       ) : (
         <span className="agent-session-name">Coding agent</span>
       )}
+      {/* The folder's closed sessions (specs/agents/agent-pane.feature.md
+          "Earlier sessions are listed and open in a tab"), with or without a
+          tab open. One opens as a tab, so there has to be room for it. The
+          demo keeps no conversations to come back to. */}
+      {!demo && (
+        <Tooltip label={room ? "Earlier sessions" : `At most ${MAX_OPEN_SESSIONS} sessions — close one to open an earlier one`}>
+          <button
+            type="button"
+            className="ibtn agent-history-button"
+            aria-label="Earlier sessions"
+            aria-haspopup="dialog"
+            aria-disabled={!room}
+            onClick={() => {
+              if (room) setHistory(true);
+            }}
+          >
+            <History size={14} aria-hidden="true" />
+          </button>
+        </Tooltip>
+      )}
+      {history && <SessionHistoryDialog agents={store.agents} homeDir={homeDir} onClose={() => setHistory(false)} />}
       <span className="spacer" />
       {/* The watermark over the transcript is decorative; this is the same
           fact in text, for a screen reader and for a narrow pane where the
@@ -2343,6 +2369,10 @@ function Composer({
   const status = meta.status;
   const who = agent.label;
   const final = isFinalStatus(status);
+  // An ended session whose agent resumes conversations takes a message
+  // that carries it on (specs/agents/agent-pane.feature.md "An ended
+  // session continues with the next message").
+  const carriesOn = final && canContinue(meta, store.agents);
   const choices = useAgentChoices(final ? null : (agent?.id ?? null));
   const fail = (e: Error) => toast.error(e.message);
   const hint =
@@ -2354,7 +2384,9 @@ function Composer({
           ? `${who} is working — Enter queues a message for when this turn ends`
           : status === "awaiting_input"
             ? `Answer ${who}'s request above — a message sent now waits for the turn`
-            : "This session has ended — start a new one from the session menu";
+            : carriesOn
+              ? `This session has ended — your next message continues it with ${who}`
+              : "This session has ended — start a new one with +";
   const shown = sessionFolder(meta);
   // A session in the folder itself names the branch the folder has checked
   // out, read again as its status changes: a turn may have switched it. A
@@ -2416,9 +2448,11 @@ function Composer({
     <ComposerBox
       listKey={id}
       commands={session.commands}
-      placeholder={final ? "Session ended" : `Message ${who}, or type / for a command`}
-      disabled={final}
-      canSend={takesMessages(status)}
+      placeholder={
+        carriesOn ? `Message ${who} to continue this session` : final ? "Session ended" : `Message ${who}, or type / for a command`
+      }
+      disabled={final && !carriesOn}
+      canSend={carriesOn || takesMessages(status)}
       hint={hint}
       left={left}
       right={right}

@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { handleApi, reloader } from "../src/server/api";
 import { endAllChatSessions, getChatEvents, getChatSession } from "../src/server/agentChat";
 import type { ChatSessionMeta } from "../src/server/agentTypes";
-import { folderGitInfo, sessionGitContext, setWorktreeGit, worktreeSlug } from "../src/server/agentWorktree";
+import { folderGitInfo, restoreWorktree, sessionGitContext, setWorktreeGit, worktreeSlug } from "../src/server/agentWorktree";
 import { run } from "../src/server/run";
 import { forgetUnansweredRemotes } from "../src/server/defaultBranch";
 import { agents } from "../src/plugins/host/agents";
@@ -564,4 +564,78 @@ test("a session on a detached HEAD is told so, beside the default branch", async
       "Branch from it and compare with it, and open pull requests against it. HEAD is detached.]",
   );
   expect(await sessionGitContext(data)).toBeNull();
+});
+
+// --- Carrying an ended worktree session on -----------------------------------
+//
+// specs/agents/agent-pane.feature.md "An ended session continues with the
+// next message": closing a session removed its clean worktree and kept the
+// branch, and the agent finds its conversation from the folder it ran in —
+// so the branch is checked out again at the same path.
+
+/** A worktree session with one commit and one turn, closed. */
+async function closedWorktreeSession(fake: ReturnType<typeof register>): Promise<ChatSessionMeta> {
+  const meta = await start({ cwd: code, worktree: true, prompt: "Fix the login bug" });
+  const session = fake.sessions.at(-1)!;
+  session.host.update({ agentSessionId: "conv-1" });
+  await writeFile(join(meta.worktree!.path, "fix.ts"), "export const fixed = true;\n");
+  await git(meta.worktree!.path, "add", ".");
+  await git(meta.worktree!.path, "commit", "-q", "-m", "fix");
+  session.host.turnEnded();
+  const res = await api(`/api/agent/chat/${meta.id}`, "DELETE");
+  expect(await res.json()).toEqual({ ok: true, worktree: "removed" });
+  return meta;
+}
+
+test("a message to an ended worktree session brings its worktree back on its branch, and the agent runs there again", async () => {
+  const fake = register({ capabilities: { resume: true } });
+  const meta = await closedWorktreeSession(fake);
+  const wt = meta.worktree!;
+  expect(await exists(wt.path)).toBe(false);
+
+  const listed = (await (await api("/api/agent/history")).json()) as { sessions: { id: string; folder: string; branch?: string }[] };
+  expect(listed.sessions).toMatchObject([{ id: meta.id, folder: code, branch: wt.branch }]);
+
+  // Opened to be read, nothing is made; closed again, nothing is said of a worktree.
+  expect((await api(`/api/agent/history/${meta.id}/open`, "POST")).status).toBe(200);
+  expect(await exists(wt.path)).toBe(false);
+  expect(await (await api(`/api/agent/chat/${meta.id}`, "DELETE")).json()).toEqual({ ok: true });
+
+  await api(`/api/agent/history/${meta.id}/open`, "POST");
+  expect((await api(`/api/agent/chat/${meta.id}/message`, "POST", { text: "And the logout?" })).status).toBe(200);
+  expect(await git(wt.path, "rev-parse", "--abbrev-ref", "HEAD")).toBe(wt.branch);
+  expect(await readFile(join(wt.path, "fix.ts"), "utf8")).toBe("export const fixed = true;\n");
+  expect(fake.sessions.at(-1)!.opts).toMatchObject({ cwd: wt.path, codeRepo: wt.path, resume: "conv-1", prompt: "And the logout?" });
+
+  // Carried on, it is a worktree session again: closing it tidies up as before.
+  fake.sessions.at(-1)!.host.turnEnded();
+  expect(await (await api(`/api/agent/chat/${meta.id}`, "DELETE")).json()).toEqual({ ok: true, worktree: "removed" });
+  expect(await exists(wt.path)).toBe(false);
+});
+
+test("an ended worktree session whose branch is gone is not carried on", async () => {
+  const fake = register({ capabilities: { resume: true } });
+  const meta = await closedWorktreeSession(fake);
+  await git(code, "branch", "-D", meta.worktree!.branch);
+  await api(`/api/agent/history/${meta.id}/open`, "POST");
+
+  const refused = await api(`/api/agent/chat/${meta.id}/message`, "POST", { text: "Go on" });
+  expect(refused.status).toBe(409);
+  expect(((await refused.json()) as { error: string }).error).toContain(`Could not bring back the worktree on ${meta.worktree!.branch}`);
+  expect(getChatSession(meta.id)!.status).toBe("ended");
+  expect(fake.sessions).toHaveLength(1);
+});
+
+test("a removed worktree is checked out again at its path, and one that still stands is refused", async () => {
+  const fake = register();
+  const meta = await closedWorktreeSession(fake);
+  const wt = meta.worktree!;
+  expect(await exists(wt.path)).toBe(false);
+
+  await restoreWorktree(wt);
+  expect(await git(wt.path, "rev-parse", "--abbrev-ref", "HEAD")).toBe(wt.branch);
+  expect(await git(wt.path, "log", "--format=%s")).toBe("fix\nfirst");
+  expect(await git(code, "rev-parse", "--abbrev-ref", "HEAD")).toBe("main");
+  // Its branch is checked out there now: a second one is not made beside it.
+  expect(restoreWorktree(wt)).rejects.toThrow(`Could not bring back the worktree on ${wt.branch}`);
 });

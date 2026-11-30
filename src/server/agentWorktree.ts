@@ -334,6 +334,24 @@ export async function cleanUpWorktree(wt: ChatWorktree): Promise<WorktreeCleanup
 }
 
 /**
+ * Bring back the worktree of a session that is carried on
+ * (specs/agents/agent-pane.feature.md "An ended session continues with the
+ * next message"): closing the session removed the folder and left the
+ * branch, and the agent finds its conversation only from the folder it ran
+ * in — so the branch is checked out again at the same path. Refused when
+ * the branch is gone, or is checked out somewhere else.
+ */
+export async function restoreWorktree(wt: ChatWorktree): Promise<void> {
+  // The removed worktree may still be on the repo's books.
+  await git(wt.repo, ["worktree", "prune"]);
+  await mkdir(dirname(wt.path), { recursive: true });
+  const added = await git(wt.repo, ["worktree", "add", wt.path, wt.branch]);
+  if (added.exitCode !== 0) {
+    throw new WorktreeError(409, `Could not bring back the worktree on ${wt.branch}: ${firstLine(added)}`);
+  }
+}
+
+/**
  * Undo a worktree whose session never started: the folder and its branch
  * both go, since nothing was done on them.
  */

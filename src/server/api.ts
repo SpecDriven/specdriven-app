@@ -197,6 +197,8 @@ import {
   getChatSession,
   interruptChat,
   listChatSessions,
+  listEarlierSessions,
+  reopenChatSession,
   reconnectAgent,
   reconnectAgents,
   releaseAgentMcp,
@@ -3906,6 +3908,8 @@ const postAgentSession = withDataDir(async (dir, req) => {
         agent: target,
         prompt: buildSessionPrompt(name, specs, place, sections),
         sessionsDir: await sessionsDirectory(getAppRoot()),
+        // As postAgentChat: the demo keeps no conversation.
+        ...(isDemoMode() ? { ephemeral: true } : {}),
       });
       return json({ name, id: meta.id, target });
     } catch (e) {
@@ -4105,6 +4109,9 @@ const postAgentChat = withWorkFolder(async (folder, req) => {
       // The open folder, which a folder the pane picked is not: a switch
       // away from it closes the session.
       project: folder.dir,
+      // A demo visitor's words are not kept: the demo's sessions are nobody's
+      // to come back to.
+      ...(isDemoMode() ? { ephemeral: true } : {}),
       name,
       ...(agent ? { agent } : {}),
       ...(prompt ? { prompt } : {}),
@@ -4159,6 +4166,33 @@ const getAgentChats: Handler = () => {
   return json({ sessions: listChatSessions().filter((s) => !others.has(s.project)) });
 };
 
+// Earlier sessions (specs/agents/agent-pane.feature.md "Earlier sessions are
+// listed and open in a tab"): the open folder's sessions that are closed and
+// whose conversation was kept. Not under /api/agent/chat/, where a session
+// id is read.
+const earlierSessions = withWorkFolder(async (folder) =>
+  json({
+    sessions: await listEarlierSessions({ sessionsDir: await sessionsDirectory(getAppRoot()), project: folder.dir }),
+  }),
+);
+
+const getAgentHistory: Handler = (req, params) => {
+  // The demo keeps no conversations (postAgentChat), and its visitors share one server.
+  if (isHostedMode() || isReadOnlyMode() || isDemoMode()) return json({ sessions: [] });
+  return earlierSessions(req, params);
+};
+
+/** Open one as a tab: read back, ended, with no agent running. */
+const postAgentHistoryOpen = withWorkFolder(async (folder, _req, params) => {
+  try {
+    return json(
+      await reopenChatSession(params.id!, { sessionsDir: await sessionsDirectory(getAppRoot()), project: folder.dir }),
+    );
+  } catch (e) {
+    return chatError(e);
+  }
+});
+
 const getAgentChat: Handler = (_req, params) => {
   const meta = getChatSession(params.id!);
   if (!meta) return json({ error: "coding agent session not found" }, 404);
@@ -4205,7 +4239,13 @@ const getAgentChatEvents: Handler = (req, params) => {
           close();
           return;
         }
-        if (event.kind === "status" && isFinalStatus(event.status)) close();
+        // The end closes the stream — the session's last word, not an end a
+        // message has since carried it on from (agentChat.ts continueSession),
+        // which a replay of the backlog passes on its way.
+        if (event.kind === "status" && isFinalStatus(event.status)) {
+          const now = getChatSession(id);
+          if (!now || event.seq >= now.lastSeq) close();
+        }
       };
       for (const event of getChatEvents(id, after)) send(event);
       const meta = getChatSession(id);
@@ -5084,6 +5124,8 @@ const coreRoutes: [method: string, pattern: string, handler: Handler][] = [
   ["POST", "/api/agent/agents/:agent/reconnect", unlessHosted(postAgentReconnect)],
   ["PUT", "/api/agent/agents/:agent/defaults", unlessHosted(putAgentDefaults)],
   ["DELETE", "/api/agent/chat/:id", unlessHosted(deleteAgentChat)],
+  ["GET", "/api/agent/history", getAgentHistory],
+  ["POST", "/api/agent/history/:id/open", unlessHosted(postAgentHistoryOpen)],
   ["POST", "/api/agent/chat/:id/ghostty", unlessHosted(postAgentChatGhostty)],
   ["GET", "/api/agent/folder", unlessHosted(getAgentFolder)],
   ["GET", "/api/agent/source", unlessHosted(getAgentSource)],
