@@ -2094,6 +2094,7 @@ export function ComposerBox({
   disabled,
   canSend,
   hint,
+  working,
   left,
   right,
   autoFocus,
@@ -2109,6 +2110,8 @@ export function ComposerBox({
       where it waits for the turn to end. */
   canSend: boolean;
   hint: string;
+  /** The hint says the agent is at work: it stands out from the others. */
+  working?: boolean;
   /** The bar's left side: the folder (and the agent, before a session). */
   left: ReactNode;
   /** The bar's right side, before Send: model, effort, mode. */
@@ -2436,7 +2439,9 @@ export function ComposerBox({
           </div>
         </div>
       </div>
-      <div className="agent-composer-hint">{hint}</div>
+      <div className="agent-composer-hint" data-working={working ? "" : undefined}>
+        {hint}
+      </div>
     </div>
   );
 }
@@ -2550,6 +2555,7 @@ function Composer({
       disabled={final && !carriesOn}
       canSend={carriesOn || takesMessages(status)}
       hint={hint}
+      working={status === "starting" || status === "running"}
       left={left}
       right={right}
       imagesFrom={{ label: who, canRead: agent.capabilities.images === true }}

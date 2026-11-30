@@ -9792,6 +9792,12 @@ button.agent-ref-offer:hover {
   font-size: 0.6875rem;
 }
 
+/* The agent is at work: the line stands out from the hints around it. */
+.agent-composer-hint[data-working] {
+  color: var(--accent-strong);
+  font-weight: 500;
+}
+
 .agent-slash {
   position: absolute;
   left: 0.6rem;

@@ -470,6 +470,70 @@ test("the provider's facts reach the pane through ready and update, and quiet ke
   expect(session.host.permissionMode()).toBe("default");
 });
 
+// specs/agents/agent-pane.feature.md "The pane says the agent is working
+// whenever it works": Claude picks work up by itself when a background task
+// of its own finishes or a wake-up it scheduled comes due, and its provider
+// says nothing of a new turn.
+test("an agent that speaks outside a turn is working until that turn's result", async () => {
+  const fake = register();
+  const { id, session } = await ready(fake);
+  const says = (messageId: string, parentToolUseId: string | null = null) =>
+    session.host.emit({ kind: "assistant", messageId, turn: session.host.turn(), blocks: [{ type: "text", text: "On it." }], parentToolUseId });
+  const result = () => {
+    session.host.emit({ kind: "result", turn: session.host.turn(), subtype: "success", isError: false, costUsd: null, durationMs: 5, numTurns: 1, denials: 0 });
+    session.host.turnEnded();
+  };
+  const statuses = () => getChatEvents(id).flatMap((e) => (e.kind === "status" ? [e.status] : []));
+
+  // The turn the pane sent ends; the subagents it left behind go on, which
+  // is no turn of the agent's own.
+  await api(`/api/agent/chat/${id}/message`, "POST", { text: "hello" });
+  says("m1");
+  result();
+  expect(getChatSession(id)!.status).toBe("idle");
+  says("sub-1", "tool-1");
+  session.host.emit({ kind: "text_delta", messageId: "sub-2", index: 0, text: "…", parentToolUseId: "tool-1" });
+  session.host.emit({ kind: "tool_result", toolUseId: "tool-9", content: "ok", isError: false, parentToolUseId: null });
+  expect(getChatSession(id)!.status).toBe("idle");
+  expect(session.host.busy()).toBe(false);
+
+  // The agent's own words start a turn nobody sent: the session works, and
+  // says so once.
+  const before = statuses().length;
+  says("m2");
+  says("m3");
+  expect(getChatSession(id)!.status).toBe("running");
+  expect(session.host.busy()).toBe(true);
+  expect(statuses().slice(before)).toEqual(["running"]);
+  // The turn counts the messages the user sent, as before.
+  expect(session.host.turn()).toBe(1);
+
+  // A message sent now waits for that turn, and goes when it ends.
+  await api(`/api/agent/chat/${id}/message`, "POST", { text: "and then this" });
+  expect(session.sent).toEqual(["hello"]);
+  expect(getChatEvents(id).at(-1)).toMatchObject({ kind: "queued", text: "and then this" });
+  result();
+  await until(() => session.sent, (sent) => sent.length === 2);
+  expect(session.sent).toEqual(["hello", "and then this"]);
+  expect(getChatSession(id)!.status).toBe("running");
+  result();
+  expect(getChatSession(id)!.status).toBe("idle");
+
+  // Words as they stream, or thinking, start one as well.
+  session.host.emit({ kind: "text_delta", messageId: "m4", index: 0, text: "Back" });
+  expect(getChatSession(id)!.status).toBe("running");
+  result();
+  session.host.emit({ kind: "thinking_delta", messageId: "m5", index: 0, text: "Hm" });
+  expect(getChatSession(id)!.status).toBe("running");
+  result();
+  expect(getChatSession(id)!.status).toBe("idle");
+
+  // An ended session stays ended, whatever its agent still says.
+  session.host.ended("Fake exited.");
+  says("m6");
+  expect(getChatSession(id)!.status).toBe("ended");
+});
+
 // The session popover's context meter (specs/agents/agent-pane.feature.md
 // S10): a provider counts its window through host.context, any time before
 // the end, and the pane's Refresh asks it again.

@@ -47,6 +47,7 @@ import type {
   AgentChoices,
   AgentConnection,
   AgentImage,
+  AgentOutput,
   ChatImage,
   ImageMediaType,
   ImageUpload,
@@ -340,6 +341,16 @@ function showContext(session: ChatSession, usage: Omit<ChatContextUsage, "at"> &
   return context;
 }
 
+/**
+ * What only a turn of the agent's own produces: its words, its thinking, its
+ * tool calls. A subagent's output is not that — it may trail the turn that
+ * started it, with no result of its own to end a turn.
+ */
+function isOwnOutput(body: AgentOutput): boolean {
+  if (body.kind !== "assistant" && body.kind !== "text_delta" && body.kind !== "thinking_delta") return false;
+  return !body.parentToolUseId;
+}
+
 function hostFor(session: ChatSession): AgentHost {
   // A session carried on has a new run of its agent; the one before is over,
   // and whatever it still says belongs to no turn.
@@ -361,9 +372,18 @@ function hostFor(session: ChatSession): AgentHost {
     }
     if (!quiet) emit(session, { kind: "status", status: session.meta.status, ...extra });
   };
+  const startTurn = () => {
+    session.busy = true;
+    if (session.meta.status === "idle") setStatus(session, "running");
+  };
   return {
     emit(body) {
       if (final()) return;
+      // The agent speaks while no turn is under way: it began one by itself
+      // (a background task of its own finished, a wake-up it scheduled came
+      // due), whether or not its provider said so. The session works until
+      // that turn's result.
+      if (!session.busy && session.meta.status === "idle" && isOwnOutput(body)) startTurn();
       // A turn that failed sends nothing after it on its own.
       if (body.kind === "result" && body.isError) session.hold = true;
       emit(session, body);
@@ -376,8 +396,7 @@ function hostFor(session: ChatSession): AgentHost {
     update: (info, opts) => announce(info, opts?.quiet),
     turnStarted() {
       if (final()) return;
-      session.busy = true;
-      if (session.meta.status === "idle") setStatus(session, "running");
+      startTurn();
     },
     turnEnded() {
       if (final()) return;

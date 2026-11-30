@@ -261,6 +261,11 @@ the agent supports (Claude Code's own slash commands, for instance). After
 **End session** it reads `This session has ended — start a new one from the
 session menu`.
 
+While the agent works, the line under the message box says so in the accent
+colour: `Claude is working — Enter queues a message for when this turn
+ends`. It says so too when the agent takes work up by itself, without a
+message from you — when a background task it started finishes, for instance.
+
 You can keep typing while the agent is working. A message sent mid-turn
 waits at the foot of the transcript, in a dashed bubble marked `Queued —
 sent when this turn ends`, and is sent by itself when the turn ends. Each
