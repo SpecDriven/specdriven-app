@@ -4,9 +4,17 @@ import type { AgentDescriptor } from "../server/agentTypes";
 import type { ModuleProposal } from "../server/intentModules";
 import type { RefineJob } from "../server/intentRefine";
 import type { ChosenFolder, CreatedSpecs, TargetState } from "../server/intentRepo";
+import { GITHUB_URL_PLACEHOLDER } from "../server/githubRepoUrl";
 import type { TestLinking } from "../server/intentTestUrl";
 import { LANGUAGE_LABEL, repoNameProblem } from "../server/intentNames";
-import { DRAFT_INSTRUCTIONS, DRAFT_RULES, instructionsProblem, tidyInstructions } from "../server/intentDraftPrompt";
+import {
+  DEFAULT_SCENARIO_LIMIT,
+  DRAFT_INSTRUCTIONS,
+  draftRules,
+  instructionsProblem,
+  SCENARIO_LIMITS,
+  tidyInstructions,
+} from "../server/intentDraftPrompt";
 import { ModelSelect, chosenModel, type AgentModels, type ModelRow } from "./AgentModels";
 import { useAgentChoices } from "./agentChat";
 import { modelProblem, oneShotAgents } from "./ImportFromJiraWikiDialog";
@@ -15,7 +23,9 @@ import {
   chosen,
   flatten,
   folderCounts,
+  githubUrlNote,
   hasFolderPrompt,
+  linkTarget,
   move,
   moveTargets,
   promptChanged,
@@ -85,10 +95,14 @@ export interface ExtractCreated {
   folders: ChosenFolder[];
   agent?: string;
   model?: string;
-  /** Go on, once the specs are drafted, to link the project's tests to them. */
+  /** Link each feature's tests to it as soon as it is drafted. */
   linkTests?: boolean;
+  /** Where the test links point, for a project whose repository is not on github.com: what the GitHub URL field named. */
+  githubUrl?: string;
   /** The writing instructions to draft with, when the user changed them on the prompt step. */
   instructions?: string;
+  /** How many scenarios a feature gets at most, when the user chose another number than the default. */
+  maxScenarios?: number;
 }
 
 /** The file a specification folder keeps its own drafting prompt in. */
@@ -261,6 +275,10 @@ export function ExtractSpecsDialog({
   const [model, setModel] = useState("");
   /** Whether the project's tests are linked to the scenarios once they are drafted. */
   const [linkTests, setLinkTests] = useState(true);
+  /** How many scenarios a feature gets at most. */
+  const [maxScenarios, setMaxScenarios] = useState(DEFAULT_SCENARIO_LIMIT);
+  /** What the user has made of the GitHub URL field; null while it holds what the app found. */
+  const [githubUrl, setGithubUrl] = useState<string | null>(null);
   /** The writing instructions the agent drafts with, as the prompt step shows them. */
   const [prompt, setPrompt] = useState<PromptDraft>(builtInPrompt);
   /** Why the wizard came back to the prompt step: the folder named after it drafts with another prompt. */
@@ -306,6 +324,7 @@ export function ExtractSpecsDialog({
         return;
       }
       setAnalysis(data);
+      setGithubUrl(null);
       setDir(data.codeDir);
       if (data.problem) {
         setError(data.problem);
@@ -391,8 +410,9 @@ export function ExtractSpecsDialog({
   const canPublish = Boolean(github && github.owners.length > 0 && !github.problem);
   const drafted = picked.filter((f) => f.draft).length;
   const tests = analysis?.tests;
-  /** Linking needs specs to link to, an agent to match them, tests, and somewhere on github.com for the links to point. */
-  const canLink = Boolean(tests && !tests.problem && chosenAgent && drafted > 0);
+  const linkTo = tests ? linkTarget(tests, githubUrl) : null;
+  /** Linking needs specs to link to, an agent to match them, tests, and somewhere on GitHub for the links to point. */
+  const canLink = Boolean(linkTo && !linkTo.problem && chosenAgent && drafted > 0);
 
   /** The prompt is shown only when it will be used: an agent drafts at least one folder. */
   const showsPrompt = Boolean(chosenAgent) && drafted > 0;
@@ -522,8 +542,9 @@ export function ExtractSpecsDialog({
         folders: picked,
         ...(chosenAgent ? { agent: chosenAgent.id } : {}),
         ...(sentModel ? { model: sentModel } : {}),
-        ...(canLink && linkTests ? { linkTests: true } : {}),
+        ...(canLink && linkTests ? { linkTests: true, ...(linkTo?.githubUrl ? { githubUrl: linkTo.githubUrl } : {}) } : {}),
         ...(instructions ? { instructions } : {}),
+        ...(showsPrompt && maxScenarios !== DEFAULT_SCENARIO_LIMIT ? { maxScenarios } : {}),
       });
     } catch {
       setError(NO_SERVER);
@@ -748,9 +769,26 @@ export function ExtractSpecsDialog({
                 )}
               </p>
             )}
+            <label>
+              Scenarios for each feature, at most
+              <select
+                aria-label="Scenarios for each feature, at most"
+                value={maxScenarios}
+                onChange={(e) => setMaxScenarios(Number(e.target.value))}
+              >
+                {SCENARIO_LIMITS.map((n) => (
+                  <option key={n} value={n}>
+                    {n}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <p className="hint">
+              A feature gets as many scenarios as its code shows, up to this number. More of them take the agent longer to write.
+            </p>
             <div className="extract-rules" role="group" aria-label="Always added by the app">
               <p className="hint">Always added by the app</p>
-              <p>{DRAFT_RULES}</p>
+              <p>{draftRules(maxScenarios)}</p>
             </div>
             <div className="dialog-actions">
               <button type="button" className="btn btn-secondary" onClick={onClose}>
@@ -990,7 +1028,8 @@ export function ExtractSpecsDialog({
               </label>
             )}
             {badModel && <p className="hint">{badModel}</p>}
-            {chosenAgent && drafted > 0 && tests && (
+            {chosenAgent && drafted > 0 && tests && linkTo && (
+              <>
               <label className="choice">
                 <input
                   type="checkbox"
@@ -1001,12 +1040,28 @@ export function ExtractSpecsDialog({
                 <span className="choice-label">
                   <span>Link the project’s tests to the scenarios</span>
                   <span className="hint">
-                    {tests.problem
-                      ? `${tests.problem}.`
-                      : `Once the specs are drafted, ${chosenAgent.label} matches each feature’s scenarios to the project’s tests (${tests.files} test file${tests.files === 1 ? "" : "s"}) and links them to ${tests.repo} on GitHub — one more turn for each feature. Left unticked, it can be done later with “Link tests to specs…”.`}
+                    {linkTo.problem
+                      ? `${linkTo.problem}.`
+                      : `As soon as a feature is drafted, ${chosenAgent.label} matches its scenarios to the project’s tests (${tests.files} test file${tests.files === 1 ? "" : "s"}) and links them to ${linkTo.label} — one more turn for each feature. Left unticked, it can be done later with “Link tests to specs…”.`}
                   </span>
                 </span>
               </label>
+              {linkTo.ask && (
+                <>
+                  <label>
+                    GitHub URL
+                    <input
+                      aria-label="GitHub URL"
+                      placeholder={GITHUB_URL_PLACEHOLDER}
+                      spellCheck={false}
+                      value={linkTo.value}
+                      onChange={(e) => setGithubUrl(e.target.value)}
+                    />
+                  </label>
+                  <p className="hint">{githubUrlNote(tests, linkTo)}</p>
+                </>
+              )}
+              </>
             )}
             {error && (
               <p className="error">

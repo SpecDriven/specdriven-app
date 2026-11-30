@@ -85,6 +85,7 @@
 // (``` or ~~~), are ordinary content, not scenario boundaries.
 
 import { formatEstimateLine, parseEstimateLine } from "./calendar";
+import { mayBeGitHubHost } from "./githubRepoUrl";
 import { toAppImageRefs, toFileImageRefs } from "./imageRefs";
 
 /**
@@ -410,11 +411,21 @@ const TEST_REF_RE = new RegExp(TEST_TOKEN, "g");
 /** A line holding nothing but test tokens. */
 const TEST_LINE_RE = new RegExp(String.raw`^\s*(?:${TEST_TOKEN}\s*)+$`);
 
+/** A file on a GitHub that is not github.com: `https://<host>/<owner>/<repo>/blob/<ref>/<path>`. */
+const ENTERPRISE_BLOB_RE = /^https:\/\/([A-Za-z0-9.-]+(?::\d+)?)\/[^/\s]+\/[^/\s]+\/blob\/[^/\s]+\/\S+/;
+
 /**
- * Only GitHub urls are stored as test links (specs/traceability.feature.md).
+ * Only GitHub urls are stored as test links (specs/traceability.feature.md):
+ * anything on github.com, and on any other host a file's `blob` url — the
+ * shape GitHub Enterprise gives it, which is all that tells such a host
+ * from any other (specs/app/extract-specs-from-code.feature.md "Test links
+ * point at GitHub Enterprise too").
  */
 export function isTestLink(url: string): boolean {
-  return /^https:\/\/(www\.)?github\.com\/.+/.test(url.trim());
+  const trimmed = url.trim();
+  if (/^https:\/\/(www\.)?github\.com\/.+/.test(trimmed)) return true;
+  const host = trimmed.match(ENTERPRISE_BLOB_RE)?.[1];
+  return host !== undefined && mayBeGitHubHost(host);
 }
 
 /** The line a test url's `#L<n>` anchor names, or null without one. */

@@ -12,10 +12,13 @@
 // over annotations, decorators and comments to the declaration they
 // precede, else upward to the nearest declaration the line sits inside.
 
+import { GITHUB_COM, githubHostOf, mayBeGitHubHost } from "./githubRepoUrl";
 import { GitHubError, githubText } from "./issues";
 
 /** A GitHub file url with a line anchor, taken apart. */
 export interface TestUrl {
+  /** The GitHub Enterprise host the file is on; absent for github.com. */
+  host?: string;
   owner: string;
   repo: string;
   /**
@@ -27,17 +30,22 @@ export interface TestUrl {
 }
 
 /**
- * The url a test reference must be: a github.com `blob` url naming a line.
- * A url without `#L<n>` has no test to name, so the editor turns it away.
+ * The url a test reference must be: a GitHub `blob` url naming a line, on
+ * github.com or a GitHub Enterprise host — any host not known to be
+ * something else, since an Enterprise host has any name. A url without
+ * `#L<n>` has no test to name, so the editor turns it away.
  */
 export function parseTestUrl(url: string): TestUrl | null {
   const m = url
     .trim()
-    .match(/^https:\/\/(?:www\.)?github\.com\/([^/\s]+)\/([^/\s]+)\/blob\/([^#?\s]+?)\/?(?:\?[^#\s]*)?#L(\d+)(?:-L\d+)?$/);
-  if (!m) return null;
-  const segments = m[3]!.split("/").filter(Boolean);
+    .match(
+      /^https:\/\/([A-Za-z0-9.-]+(?::\d+)?)\/([^/\s]+)\/([^/\s]+)\/blob\/([^#?\s]+?)\/?(?:\?[^#\s]*)?#L(\d+)(?:-L\d+)?$/,
+    );
+  if (!m || !mayBeGitHubHost(m[1]!)) return null;
+  const segments = m[4]!.split("/").filter(Boolean);
   if (segments.length < 2) return null;
-  return { owner: m[1]!, repo: m[2]!, segments, line: Number(m[4]) };
+  const host = githubHostOf(m[1]!);
+  return { ...(host === GITHUB_COM ? {} : { host }), owner: m[2]!, repo: m[3]!, segments, line: Number(m[5]) };
 }
 
 export type TestLanguage = "java" | "kotlin" | "javascript" | "python" | "go";
@@ -394,6 +402,7 @@ export async function fetchTestSource(target: TestUrl): Promise<string> {
     try {
       return await githubText(
         `/repos/${encodeURIComponent(target.owner)}/${encodeURIComponent(target.repo)}/contents/${path}?ref=${encodeURIComponent(ref)}`,
+        target.host,
       );
     } catch (e) {
       if (e instanceof GitHubError && e.status === 404) continue;

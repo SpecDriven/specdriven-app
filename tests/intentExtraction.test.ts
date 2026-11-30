@@ -4,7 +4,7 @@
 // progress the page polls, cancel, retry of what failed, and a run the app
 // was closed on resumed by hand. The agent is a fake one-shot provider.
 
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, setSystemTime, test } from "bun:test";
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -14,6 +14,7 @@ import { handleApi, reloader } from "../src/server/api";
 import {
   cancelExtraction,
   dismissExtraction,
+  draftTimeoutMs,
   extractionOf,
   extractionSettled,
   interruptExtractions,
@@ -21,10 +22,11 @@ import {
   resetExtractions,
   retryExtraction,
   startExtraction,
+  TURN_RETRIES,
   WAS_CLOSED,
 } from "../src/server/intentExtraction";
 import { DRAFT_SYSTEM_PROMPT } from "../src/server/intentDraft";
-import { DRAFT_INSTRUCTIONS, DRAFT_RULES, MAX_INSTRUCTIONS_CHARS } from "../src/server/intentDraftPrompt";
+import { DRAFT_INSTRUCTIONS, DRAFT_RULES, draftRules, MAX_INSTRUCTIONS_CHARS } from "../src/server/intentDraftPrompt";
 import { EXTRACT_PROMPT_FILE } from "../src/server/intentPromptFile";
 import { parseFeature } from "../src/server/parser";
 import { writeState } from "../src/server/state";
@@ -193,7 +195,7 @@ describe("drafting", () => {
     let { job } = await status();
     expect(job.state).toBe("done");
     expect(states(job)).toEqual({ api: "done", web: "failed" });
-    expect(job.folders[1].error).toBe("rate limited");
+    expect(job.folders[1].error).toBe("rate limited (asked 4 times)");
     expect(await features("web")).toEqual([]);
 
     turn = async (req) => drafted(req);
@@ -202,7 +204,8 @@ describe("drafting", () => {
     await extractionSettled(data);
     ({ job } = await status());
     expect(states(job)).toEqual({ api: "done", web: "done" });
-    expect(asked.map(moduleOf)).toEqual(["API", "Web", "Web"]);
+    // The failing folder was asked four times in the run, and once more by Retry.
+    expect(asked.map(moduleOf)).toEqual(["API", "Web", "Web", "Web", "Web", "Web"]);
     expect(await features("api")).toEqual(["api-behaviour.feature.md"]);
     // With everything drafted there is nothing to retry.
     expect((await call("POST", "/api/extract/draft/retry", {})).status).toBe(409);
@@ -213,7 +216,56 @@ describe("drafting", () => {
     await start();
     await extractionSettled(data);
     const { job } = await status();
-    expect(job.folders[0].error).toBe("Claude did not answer with a title and scenarios");
+    expect(job.folders[0].error).toBe("Claude did not answer with a title and scenarios (asked 4 times)");
+  });
+
+  test("a turn that fails is asked again, and the folder is drafted once one goes through", async () => {
+    // The Claude plugin's own words for an answer that needed a second turn, then no answer at all, then a draft.
+    const answers: OneShotResult[] = [
+      { text: "Reached maximum number of turns (1)", isError: true },
+      { text: "Sorry, I cannot help with that.", isError: false },
+    ];
+    turn = async (req) => (moduleOf(req) === "Web" ? (answers.shift() ?? drafted(req)) : drafted(req));
+    await start();
+    await extractionSettled(data);
+    const { job } = await status();
+    expect(states(job)).toEqual({ api: "done", web: "done" });
+    expect(job.folders[1].error).toBeUndefined();
+    expect(asked.map(moduleOf)).toEqual(["API", "Web", "Web", "Web"]);
+    // Every time with the same question.
+    expect(new Set(asked.slice(1).map((req) => req.prompt)).size).toBe(1);
+    expect(await features("web")).toEqual(["web-behaviour.feature.md"]);
+  });
+
+  test("a turn that throws is asked again too, three more times and no more", async () => {
+    turn = async (req) => {
+      if (moduleOf(req) === "Web") throw new Error("Claude exited without an answer");
+      return drafted(req);
+    };
+    await start();
+    await extractionSettled(data);
+    const { job } = await status();
+    expect(TURN_RETRIES).toBe(3);
+    expect(asked.filter((req) => moduleOf(req) === "Web")).toHaveLength(1 + TURN_RETRIES);
+    expect(job.folders[1]).toMatchObject({ state: "failed", error: "Claude exited without an answer (asked 4 times)" });
+  });
+
+  test("a turn that used up its time is not asked again", async () => {
+    turn = async (req) => {
+      if (moduleOf(req) !== "Web") return drafted(req);
+      // The turn's four minutes go by before it fails.
+      setSystemTime(new Date(Date.now() + 240_001));
+      throw new Error("Claude did not answer in time");
+    };
+    try {
+      await start();
+      await extractionSettled(data);
+    } finally {
+      setSystemTime();
+    }
+    const { job } = await status();
+    expect(asked.filter((req) => moduleOf(req) === "Web")).toHaveLength(1);
+    expect(job.folders[1]).toMatchObject({ state: "failed", error: "Claude did not answer in time" });
   });
 });
 
@@ -267,8 +319,58 @@ describe("the drafting prompt", () => {
     turn = async (req) => drafted(req);
     await call("POST", "/api/extract/draft/retry", { folder: "web" });
     await extractionSettled(data);
-    expect(asked.map(moduleOf)).toEqual(["API", "Web", "Web"]);
-    expect(asked[2]!.systemPrompt).toBe(`Write every scenario in German.\n\n${DRAFT_RULES}`);
+    expect(asked.map(moduleOf)).toEqual(["API", "Web", "Web", "Web", "Web", "Web"]);
+    expect(asked[5]!.systemPrompt).toBe(`Write every scenario in German.\n\n${DRAFT_RULES}`);
+  });
+
+  test("a run drafts features of as many scenarios as were chosen, and a retry keeps the number", async () => {
+    const many = (req: OneShotRequest): OneShotResult => {
+      const structured = {
+        title: `${moduleOf(req)} behaviour`,
+        description: "",
+        scenarios: Array.from({ length: 35 }, (_, i) => ({ name: `Case ${i + 1}`, body: "- Then: an answer", files: [] })),
+        skipped: "",
+      };
+      return { text: JSON.stringify(structured), structured, isError: false };
+    };
+    turn = async (req) => (moduleOf(req) === "Web" ? { text: "rate limited", isError: true } : many(req));
+    const started = await start({ maxScenarios: 30 });
+    expect(started.status).toBe(202);
+    expect(started.body.job.maxScenarios).toBe(30);
+    await extractionSettled(data);
+    // The agent is told the number, in the rules and in the question, and its answer may hold that many.
+    expect(asked[0]!.systemPrompt).toBe(`${DRAFT_INSTRUCTIONS}\n\n${draftRules(30)}`);
+    expect(asked[0]!.prompt).toContain("— at most 30 scenarios.");
+    expect((asked[0]!.schema as any).properties.scenarios.maxItems).toBe(30);
+    // More scenarios get more time: two minutes over the four that ten get.
+    expect(asked[0]!.timeoutMs).toBe(draftTimeoutMs(30));
+    expect(draftTimeoutMs(10)).toBe(240_000);
+    expect(draftTimeoutMs(30)).toBe(360_000);
+    expect(draftTimeoutMs(60)).toBe(540_000);
+    // What it wrote beyond the number is left out.
+    const feature = parseFeature(await readFile(join(data, "specs/api/api-behaviour.feature.md"), "utf8"));
+    expect(feature.scenarios).toHaveLength(30);
+
+    turn = async (req) => many(req);
+    await call("POST", "/api/extract/draft/retry", { folder: "web" });
+    await extractionSettled(data);
+    expect(asked.at(-1)!.systemPrompt).toContain("Propose at most 30 scenarios");
+    expect(parseFeature(await readFile(join(data, "specs/web/web-behaviour.feature.md"), "utf8")).scenarios).toHaveLength(30);
+  });
+
+  test("with no number chosen a feature gets ten scenarios at most, and a number that is not offered is refused", async () => {
+    for (const maxScenarios of [12, 70, "20", 0]) {
+      const refused = await start({ maxScenarios });
+      expect(refused.status).toBe(400);
+      expect(refused.body.error).toBe("The number of scenarios for each feature must be one of 10, 20, 30, 40, 50, 60");
+    }
+    expect(asked).toEqual([]);
+    const started = await start({ maxScenarios: 10 });
+    expect(started.body.job.maxScenarios).toBeUndefined();
+    await extractionSettled(data);
+    expect(asked[0]!.systemPrompt).toBe(DRAFT_SYSTEM_PROMPT);
+    expect((asked[0]!.schema as any).properties.scenarios.maxItems).toBe(10);
+    expect(asked[0]!.timeoutMs).toBe(240_000);
   });
 
   test("a prompt that is too long or not text is refused, and nothing is drafted or saved", async () => {

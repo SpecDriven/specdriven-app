@@ -8,6 +8,8 @@ import type { Language, ModuleProposal, ModuleSource, ProposedFolder } from "../
 import type { ExtractionJob, JobFolder, JobLink } from "../server/intentExtraction";
 import type { ChosenFolder } from "../server/intentRepo";
 import { DRAFT_INSTRUCTIONS, tidyInstructions } from "../server/intentDraftPrompt";
+import { GITHUB_URL_PLACEHOLDER, githubRepoLabel, githubRepoOfWebUrl } from "../server/githubRepoUrl";
+import type { TestLinking } from "../server/intentTestUrl";
 import { slugify } from "../server/parser";
 
 /** How deep folders may be nested by hand: the app's own limit for chosen folders. */
@@ -201,6 +203,51 @@ function linksOf(job: ExtractionJob | null | undefined): JobLink[] {
   return job ? job.folders.flatMap((f) => f.links ?? []) : [];
 }
 
+// --- Where test links point ---------------------------------------------------------------
+
+/** Where a project's test links would point, as a dialog stands on it. */
+export interface LinkTarget {
+  /** Whether the dialog shows its GitHub URL field: the project's repository is not on github.com. */
+  ask: boolean;
+  /** What the field holds: what was typed, else the url found from the project's origin remote. */
+  value: string;
+  /** Where the links point — "acme/shop on GitHub", "acme/shop on github.acme.com" — or null when nowhere yet. */
+  label: string | null;
+  /** Why the tests cannot be linked as things stand, or null. */
+  problem: string | null;
+  /** The repository's url to send with the request, when the field names one. */
+  githubUrl?: string;
+}
+
+/** Said while the GitHub URL field is empty. */
+export const ENTER_GITHUB_URL =
+  "Test links point at files on GitHub, and this project’s origin remote names no repository there — enter its GitHub URL to link its tests";
+/** Said while the GitHub URL field holds something that is no repository's url. */
+export const NOT_A_GITHUB_URL = `That is not a GitHub repository URL — enter one like ${GITHUB_URL_PLACEHOLDER}`;
+
+/**
+ * Where a project's test links would point (specs/app/extract-specs-from-
+ * code.feature.md "Test links point at GitHub Enterprise too"). A project on
+ * github.com has nothing to ask. Any other is asked for its GitHub URL, the
+ * field starting on what the app found from the origin remote — `typed` is
+ * what the user has made of it since, null while untouched — and linking
+ * waits until the field names a repository.
+ */
+export function linkTarget(tests: TestLinking, typed: string | null): LinkTarget {
+  if (tests.problem) return { ask: false, value: "", label: null, problem: tests.problem };
+  if (!tests.askUrl && tests.repo) return { ask: false, value: "", label: `${tests.repo} on GitHub`, problem: null };
+  const value = typed ?? tests.url ?? "";
+  const repo = githubRepoOfWebUrl(value);
+  if (repo) return { ask: true, value, label: githubRepoLabel(repo), problem: null, githubUrl: repo.url };
+  return { ask: true, value, label: null, problem: value.trim() ? NOT_A_GITHUB_URL : ENTER_GITHUB_URL };
+}
+
+/** What stands under the GitHub URL field. */
+export function githubUrlNote(tests: TestLinking, target: LinkTarget): string {
+  if (tests.url && target.githubUrl === tests.url) return "Found from the project’s origin remote. Change it if the project’s GitHub is elsewhere.";
+  return "The project’s repository on GitHub or GitHub Enterprise: its test links point at files there.";
+}
+
 /** How many test links a run has added to scenarios so far. */
 export function testsLinked(job: ExtractionJob | null | undefined): number {
   return linksOf(job).reduce((n, l) => n + (l.linked ?? 0), 0);
@@ -300,6 +347,8 @@ export function folderLine(folder: JobFolder): string {
     case "pending":
       return "waiting";
     case "running": {
+      // Between two turns of drafting, the feature just written has its tests linked.
+      if (folder.links?.some((l) => l.state === "running")) return "linking tests…";
       const at = folder.batches.findIndex((b) => b.state === "running");
       return folder.batches.length > 1 ? `drafting part ${at + 1} of ${folder.batches.length}…` : "drafting…";
     }

@@ -49,10 +49,10 @@ import {
   startLinking,
 } from "./intentExtraction";
 import { extractedRoots } from "./intentDraft";
-import { instructionsProblem, isDefaultInstructions, tidyInstructions } from "./intentDraftPrompt";
+import { instructionsProblem, isDefaultInstructions, SCENARIO_LIMITS, scenarioLimit, tidyInstructions } from "./intentDraftPrompt";
 import { readSavedInstructions, savedInstructionsAt, writeSavedInstructions } from "./intentPromptFile";
 import { isTestPath } from "./intentModules";
-import { testLinkBase, type TestLinking } from "./intentTestUrl";
+import { testLinking } from "./intentTestUrl";
 import { listFeatures, readFeature } from "./features";
 import {
   addToSpecsFolder,
@@ -119,15 +119,12 @@ const postAnalyse: Handler = async (req) => {
     specsLink: (await specsLinkStatus(codeDir, target.dir)).state,
     github: await repoOwners(codeDir),
     // Whether the project's tests could be linked to the specs drafted from it.
-    tests: await linkable(codeDir, snapshot.files.filter((f) => isTestPath(f.path)).length),
+    tests: await testLinking(codeDir, snapshot.files.filter((f) => isTestPath(f.path)).length),
   });
 };
 
-async function linkable(codeDir: string, files: number): Promise<TestLinking> {
-  const target = await testLinkBase(codeDir);
-  if (target.base === null) return { files, repo: null, problem: target.problem };
-  return { files, repo: target.repo, ...(files === 0 ? { problem: "No tests were found in this project" } : {}) };
-}
+/** The GitHub URL a dialog's field held, when it sent one. */
+const githubUrlOf = (sent: unknown): string | undefined => (typeof sent === "string" && sent.trim() ? sent.trim() : undefined);
 
 // POST /api/extract/refine { codeDir, agent?, model? }: start an agent
 // regrouping the project's proposed folders by business area. The answer is
@@ -246,7 +243,9 @@ async function instructionsFor(dir: string, sent: unknown): Promise<string | und
   return isDefaultInstructions(sent) ? undefined : tidyInstructions(sent);
 }
 
-// POST /api/extract/draft { folders, codeDir?, specsDir?, agent?, model?, tests?, instructions? }: start drafting.
+// POST /api/extract/draft { folders, codeDir?, specsDir?, agent?, model?, tests?, githubUrl?, instructions?,
+// maxScenarios? }: start drafting. `githubUrl` is where test links point, for a project whose repository is not on
+// github.com; `maxScenarios` is how many scenarios a feature gets at most, one of the numbers the wizard offers.
 const postDraft = (dir: string): Handler => async (req) => {
   const body = await bodyOf(req);
   // The page names the folder it made the specs for: when another one is
@@ -260,6 +259,11 @@ const postDraft = (dir: string): Handler => async (req) => {
   const agent = typeof body.agent === "string" && body.agent.trim() ? body.agent.trim() : undefined;
   const model = modelOf(body.model);
   const instructions = await instructionsFor(dir, body.instructions);
+  const githubUrl = githubUrlOf(body.githubUrl);
+  const maxScenarios = body.maxScenarios === undefined || body.maxScenarios === null ? undefined : scenarioLimit(body.maxScenarios);
+  if (maxScenarios === null) {
+    throw new ExtractError(400, `The number of scenarios for each feature must be one of ${SCENARIO_LIMITS.join(", ")}`);
+  }
   await startExtraction({
     dataDir: dir,
     codeDir,
@@ -267,7 +271,8 @@ const postDraft = (dir: string): Handler => async (req) => {
     ...(agent ? { agent } : {}),
     ...(model ? { model } : {}),
     ...(instructions ? { instructions } : {}),
-    ...(body.tests === true ? { linkTests: true } : {}),
+    ...(maxScenarios ? { maxScenarios } : {}),
+    ...(body.tests === true ? { linkTests: true, ...(githubUrl ? { githubUrl } : {}) } : {}),
   });
   return json(await status(dir), 202);
 };
@@ -280,7 +285,7 @@ const getTests = (dir: string): Handler => async () => {
   const repos = await Promise.all(
     codeRepos.map(async (repo) => {
       const files = (await scanProject(repo.dir).catch(() => null))?.files.filter((f) => isTestPath(f.path)).length ?? 0;
-      return { dir: repo.dir, default: repo.isDefault, ...(await linkable(repo.dir, files)) };
+      return { dir: repo.dir, default: repo.isDefault, ...(await testLinking(repo.dir, files)) };
     }),
   );
   const folders = new Map<string, number>();
@@ -296,15 +301,23 @@ const getTests = (dir: string): Handler => async () => {
   });
 };
 
-// POST /api/extract/tests { codeDir?, folder?, agent?, model? }: start linking
-// the project's tests to the features extracted from it before.
+// POST /api/extract/tests { codeDir?, folder?, agent?, model?, githubUrl? }: start
+// linking the project's tests to the features extracted from it before.
 const postTests = (dir: string): Handler => async (req) => {
   const body = await bodyOf(req);
   const codeDir = await codeProjectOf(dir, body.codeDir);
   const agent = typeof body.agent === "string" && body.agent.trim() ? body.agent.trim() : undefined;
   const model = modelOf(body.model);
   const folder = typeof body.folder === "string" && body.folder.trim() ? body.folder.trim() : undefined;
-  await startLinking({ dataDir: dir, codeDir, ...(folder ? { folder } : {}), ...(agent ? { agent } : {}), ...(model ? { model } : {}) });
+  const githubUrl = githubUrlOf(body.githubUrl);
+  await startLinking({
+    dataDir: dir,
+    codeDir,
+    ...(folder ? { folder } : {}),
+    ...(agent ? { agent } : {}),
+    ...(model ? { model } : {}),
+    ...(githubUrl ? { githubUrl } : {}),
+  });
   return json(await status(dir), 202);
 };
 

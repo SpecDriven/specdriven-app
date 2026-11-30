@@ -9,6 +9,7 @@ import { mkdir, stat } from "node:fs/promises";
 import { resolve } from "node:path";
 import { clone, isRepoRoot } from "./git";
 import { GITHUB_HOST, isLoopbackHost, remoteUrl, webBase } from "./github";
+import { NOT_GITHUB_HOSTS } from "./githubRepoUrl";
 import { cloneBase } from "./paths";
 
 export interface GitHubRepo {
@@ -33,10 +34,10 @@ const ENTERPRISE_RE = new RegExp(
   `^(https?):\\/\\/([A-Za-z0-9.-]+(?::\\d+)?)\\/(${NAME})\\/(${NAME}?)(?:\\.git)?\\/?$`,
 );
 
-// Well-known hosts that are not GitHub: refused with the "Unsupported data
-// repo URL" message up front rather than failing later in a clone. Any
-// other host may be a GitHub Enterprise Server, whose names are arbitrary.
-const NOT_GITHUB = new Set(["gitlab.com", "bitbucket.org", "codeberg.org", "dev.azure.com"]);
+// Well-known hosts that are not GitHub (src/server/githubRepoUrl.ts) are
+// refused with the "Unsupported data repo URL" message up front rather than
+// failing later in a clone.
+const NOT_GITHUB = NOT_GITHUB_HOSTS;
 
 export function parseGitHubUrl(input: string): GitHubRepo | null {
   const trimmed = input.trim();

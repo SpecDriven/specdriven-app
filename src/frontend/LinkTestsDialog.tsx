@@ -1,10 +1,12 @@
 import { useEffect, useState, type Ref } from "react";
 import { backdropDismiss } from "./backdropDismiss";
 import type { AgentDescriptor } from "../server/agentTypes";
+import { GITHUB_URL_PLACEHOLDER } from "../server/githubRepoUrl";
 import type { TestLinking } from "../server/intentTestUrl";
 import { ModelSelect, chosenModel, type AgentModels, type ModelRow } from "./AgentModels";
 import { useAgentChoices } from "./agentChat";
 import { lastAgent } from "./ExtractSpecsDialog";
+import { githubUrlNote, linkTarget } from "./extractSpecs";
 import { modelProblem, oneShotAgents } from "./ImportFromJiraWikiDialog";
 
 // "Link tests to specs" (specs/app/extract-specs-from-code.feature.md
@@ -59,6 +61,8 @@ export function LinkTestsDialog({
   const [choices, setChoices] = useState<LinkChoices | null>(initialChoices ?? null);
   const [repo, setRepo] = useState(() => pickRepo(initialChoices));
   const [scope, setScope] = useState(() => pickScope(initialChoices, folder));
+  /** What the user has made of each repository's GitHub URL field, by its folder; none while it holds what the app found. */
+  const [githubUrls, setGithubUrls] = useState<Record<string, string>>({});
   const [agent, setAgent] = useState(() => lastAgent(agentChoices));
   const [model, setModel] = useState("");
   const [busy, setBusy] = useState(false);
@@ -89,6 +93,7 @@ export function LinkTestsDialog({
   }, []);
 
   const chosenRepo = choices?.repos.find((r) => r.dir === repo) ?? null;
+  const linkTo = chosenRepo ? linkTarget(chosenRepo, githubUrls[chosenRepo.dir] ?? null) : null;
   const total = choices?.folders.reduce((n, f) => n + f.features, 0) ?? 0;
   /** Why the run cannot be started, said in place of the fields it would need. */
   const blocked = !choices
@@ -100,7 +105,7 @@ export function LinkTestsDialog({
         : !chosenAgent
           ? "No agent is set up here to match tests to scenarios — switch one on in Settings → Plugins."
           : null;
-  const can = Boolean(choices && !blocked && chosenRepo && !chosenRepo.problem && !badModel);
+  const can = Boolean(choices && !blocked && chosenRepo && linkTo && !linkTo.problem && !badModel);
 
   const start = async () => {
     if (busy || !can || !chosenRepo || !chosenAgent) return;
@@ -115,6 +120,8 @@ export function LinkTestsDialog({
           ...(scope ? { folder: scope } : {}),
           agent: chosenAgent.id,
           ...(sentModel ? { model: sentModel } : {}),
+          // Where the links point, for a repository that is not on github.com.
+          ...(linkTo?.githubUrl ? { githubUrl: linkTo.githubUrl } : {}),
         }),
       });
       const data = (await res.json().catch(() => ({}))) as { error?: string };
@@ -165,15 +172,31 @@ export function LinkTestsDialog({
                   </select>
                 </label>
               ) : null}
+              {chosenRepo && linkTo?.ask && (
+                <>
+                  <label>
+                    GitHub URL
+                    <input
+                      aria-label="GitHub URL"
+                      placeholder={GITHUB_URL_PLACEHOLDER}
+                      spellCheck={false}
+                      value={linkTo.value}
+                      onChange={(e) => setGithubUrls({ ...githubUrls, [chosenRepo.dir]: e.target.value })}
+                    />
+                  </label>
+                  <p className="hint">{githubUrlNote(chosenRepo, linkTo)}</p>
+                </>
+              )}
               {chosenRepo &&
-                (chosenRepo.problem ? (
+                linkTo &&
+                (linkTo.problem ? (
                   <p className="error">
-                    {baseName(chosenRepo.dir)}: {chosenRepo.problem}.
+                    {baseName(chosenRepo.dir)}: {linkTo.problem}.
                   </p>
                 ) : (
                   <p className="hint">
                     {chosenRepo.files} test file{chosenRepo.files === 1 ? "" : "s"} in {baseName(chosenRepo.dir)}; the links
-                    point at {chosenRepo.repo} on GitHub.
+                    point at {linkTo.label}.
                   </p>
                 ))}
               <label>
@@ -227,7 +250,8 @@ export function LinkTestsDialog({
 /** The repository to start on: the folder's default one when its tests can be linked, else the first that can. */
 function pickRepo(choices: LinkChoices | undefined): string {
   const repos = choices?.repos ?? [];
-  const usable = repos.filter((r) => !r.problem);
+  // One whose GitHub URL is still to be entered comes after those that are ready.
+  const usable = repos.filter((r) => !r.problem && r.repo !== null);
   return (usable.find((r) => r.default) ?? usable[0] ?? repos.find((r) => r.default) ?? repos[0])?.dir ?? "";
 }
 

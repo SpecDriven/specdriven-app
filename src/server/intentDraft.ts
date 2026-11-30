@@ -13,7 +13,7 @@
 // Pure, but for the type of an agent's result.
 
 import type { OneShotResult } from "../plugins/host/agents";
-import { draftSystemPrompt, MAX_DRAFT_SCENARIOS } from "./intentDraftPrompt";
+import { DEFAULT_SCENARIO_LIMIT, draftSystemPrompt } from "./intentDraftPrompt";
 import { cleanName } from "./jiraWikiImport";
 import { safeMarkdown } from "./openspecImport";
 import { unclosedFence } from "./parser";
@@ -21,20 +21,20 @@ import { unclosedFence } from "./parser";
 /** How many source files a scenario names on its last line before "and N more". */
 const MAX_NAMED_FILES = 6;
 
-export { MAX_DRAFT_SCENARIOS };
+export { DEFAULT_SCENARIO_LIMIT };
 
 /** The system prompt with the built-in writing instructions; a run whose prompt was edited asks draftSystemPrompt. */
 export const DRAFT_SYSTEM_PROMPT = draftSystemPrompt();
 
 /** The answer the agent is held to. Every property is required, as the strictest agent's schema wants. */
-export const DRAFT_SCHEMA: Record<string, unknown> = {
+export const draftSchema = (max: number = DEFAULT_SCENARIO_LIMIT): Record<string, unknown> => ({
   type: "object",
   properties: {
     title: { type: "string" },
     description: { type: "string" },
     scenarios: {
       type: "array",
-      maxItems: MAX_DRAFT_SCENARIOS,
+      maxItems: max,
       items: {
         type: "object",
         properties: {
@@ -48,7 +48,10 @@ export const DRAFT_SCHEMA: Record<string, unknown> = {
     skipped: { type: "string" },
   },
   required: ["title", "description", "scenarios", "skipped"],
-};
+});
+
+/** The answer's shape with nothing chosen. */
+export const DRAFT_SCHEMA = draftSchema();
 
 /** What the one user turn says about the files it carries. */
 export interface DraftSubject {
@@ -62,6 +65,8 @@ export interface DraftSubject {
   part?: { label: string; index: number; of: number };
   /** Titles drafted for the folder's earlier parts: not to be repeated. */
   earlier?: string[];
+  /** How many scenarios the feature gets at most; the default when not chosen. */
+  max?: number;
 }
 
 /** The one user turn: what the files are, the files, and what to answer with. */
@@ -86,7 +91,7 @@ export function draftPrompt(subject: DraftSubject, files: string): string {
     "",
     "Answer with one JSON object: " +
       '{"title": string, "description": string, "scenarios": [{"name": string, "body": string, "files": [string]}], "skipped": string}' +
-      ` — at most ${MAX_DRAFT_SCENARIOS} scenarios.`,
+      ` — at most ${subject.max ?? DEFAULT_SCENARIO_LIMIT} scenarios.`,
   );
   return lines.join("\n");
 }
@@ -121,13 +126,14 @@ function firstJson(text: string): unknown {
 /**
  * What the agent answered, as a draft, or null when it is not one. Names
  * are cleaned of what a heading would misread, repeats dropped, the count
- * capped, and a scenario's files kept only when they are among `shown` —
+ * capped at `max`, and a scenario's files kept only when they are among `shown` —
  * the agent cannot name a file it was not given. No scenarios is a draft
  * too: the files held nothing to specify.
  */
 export function draftFromResult(
   result: Pick<OneShotResult, "text" | "structured" | "isError">,
   shown: readonly string[],
+  max: number = DEFAULT_SCENARIO_LIMIT,
 ): Draft | null {
   if (result.isError) return null;
   const raw = (result.structured ?? firstJson(result.text)) as
@@ -147,7 +153,7 @@ export function draftFromResult(
       ? [...new Set(s.files.filter((f): f is string => typeof f === "string").map((f) => f.trim().replace(/^=+\s*|\s*=+$/g, "")))].filter((f) => known.has(f))
       : [];
     scenarios.push({ name, body, files });
-    if (scenarios.length === MAX_DRAFT_SCENARIOS) break;
+    if (scenarios.length === max) break;
   }
   const title = typeof raw.title === "string" ? cleanName(raw.title) : "";
   const skipped = typeof raw.skipped === "string" ? raw.skipped.replace(/\s+/g, " ").trim().slice(0, 300) : "";

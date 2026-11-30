@@ -285,7 +285,7 @@ export function ExtractionProgress({
     : "Every scenario is proposed: read them, correct them, and publish the ones that say what the code is meant to do.";
   const atWork = linking(job)
     ? `${job.agentLabel ?? "An agent"} reads each feature's scenarios and the tests of its code, and links the tests that check them, one feature at a time.`
-    : `${job.agentLabel ?? "An agent"} reads each folder's code and writes proposed scenarios, one folder at a time.`;
+    : `${job.agentLabel ?? "An agent"} reads each folder's code and writes proposed scenarios, one folder at a time${job.tests ? ", and links each feature's tests as soon as it is written" : ""}.`;
   const retry = async (folder?: string) => {
     const problem = await extraction.retry(folder);
     if (problem) onError(problem);

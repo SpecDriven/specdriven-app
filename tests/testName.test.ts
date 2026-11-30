@@ -38,6 +38,21 @@ describe("the url of a test", () => {
     expect(parseTestUrl("  https://github.com/o/r/blob/feature/x/t.go#L1  ")?.segments).toEqual(["feature", "x", "t.go"]);
   });
 
+  test("a blob url on a GitHub Enterprise host names that host", () => {
+    expect(parseTestUrl("https://GitHub.Acme.com/team/shop/blob/main/src/t/ShopTest.java#L12")).toEqual({
+      host: "github.acme.com",
+      owner: "team",
+      repo: "shop",
+      segments: ["main", "src", "t", "ShopTest.java"],
+      line: 12,
+    });
+    expect(parseTestUrl("https://github.acme.com:8443/team/shop/blob/main/t.py#L3")?.host).toBe("github.acme.com:8443");
+    // github.com itself names none, with or without www.
+    expect(parseTestUrl("https://www.github.com/o/r/blob/dev/t.py#L3")?.host).toBeUndefined();
+    expect(parseTestUrl("http://github.acme.com/team/shop/blob/main/t.py#L3")).toBeNull();
+    expect(parseTestUrl("https://bitbucket.org/team/shop/blob/main/t.py#L3")).toBeNull();
+  });
+
   test("anything else is not one: no anchor, no blob, another host, no path", () => {
     expect(parseTestUrl("https://github.com/o/r/blob/main/t.py")).toBeNull();
     expect(parseTestUrl("https://github.com/o/r/blob/main/t.py#readme")).toBeNull();
@@ -336,7 +351,8 @@ function stubGitHub(): string {
     fetch(req) {
       const url = new URL(req.url);
       seen.push({ path: url.pathname + url.search, accept: req.headers.get("accept"), auth: req.headers.get("authorization") });
-      const m = url.pathname.match(/^\/repos\/([^/]+)\/([^/]+)\/contents\/(.+)$/);
+      // github.com's API is asked at its top, a GitHub Enterprise Server's under /api/v3.
+      const m = url.pathname.match(/^(?:\/api\/v3)?\/repos\/([^/]+)\/([^/]+)\/contents\/(.+)$/);
       const key = m ? `${m[1]}/${m[2]}:${decodeURIComponent(m[3]!)}?ref=${url.searchParams.get("ref")}` : "";
       const body = files[key];
       if (body === undefined) return Response.json({ message: "Not Found" }, { status: 404 });
@@ -447,6 +463,23 @@ describe("reading the test's source from GitHub", () => {
     expect(seen).toEqual([
       { path: "/repos/acme/app/contents/src/test/T.java?ref=main", accept: "application/vnd.github.raw+json", auth: "Bearer tok-123" },
     ]);
+  });
+
+  test("a test on GitHub Enterprise is read from that host's API, with the sign-in made there", async () => {
+    // The stub stands in for the Enterprise host: a loopback host is asked over plain http, under /api/v3.
+    const host = new URL(process.env.SPECDRIVEN_GITHUB_API_URL!).host.replace("127.0.0.1", "localhost");
+    await saveToken({ token: "tok-ghe", login: "octo", name: null, email: null, id: 1, host });
+    files["team/shop:src/t/T.java?ref=main"] = JAVA;
+    const text = await fetchTestSource({ host, owner: "team", repo: "shop", segments: ["main", "src", "t", "T.java"], line: 2 });
+    expect(text).toBe(JAVA);
+    expect(seen).toEqual([
+      { path: "/api/v3/repos/team/shop/contents/src/t/T.java?ref=main", accept: "application/vnd.github.raw+json", auth: "Bearer tok-ghe" },
+    ]);
+    // A sign-in made on the Enterprise host is never offered to github.com.
+    seen = [];
+    files["acme/app:src/test/T.java?ref=main"] = JAVA;
+    await fetchTestSource(parseTestUrl("https://github.com/acme/app/blob/main/src/test/T.java#L2")!);
+    expect(seen[0]!.auth).toBeNull();
   });
 
   test("a branch name with slashes is found by trying longer refs until GitHub knows one", async () => {
