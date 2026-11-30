@@ -402,6 +402,11 @@ export interface PermissionAnswer {
   updatedInput?: Record<string, unknown>;
   /** Allow: also apply the suggested rule, so it stops asking. */
   remember?: boolean;
+  /** Allow: switch the session to this mode before the call runs — the
+      mode Claude carries out an approved plan in (ExitPlanMode,
+      specs/agents/agent-pane.feature.md "Approving a plan picks the mode
+      it is carried out in"). */
+  permissionMode?: PermissionMode;
 }
 
 // --- What a provider says of itself -----------------------------------------

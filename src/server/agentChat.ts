@@ -1116,10 +1116,19 @@ export function removeWaitingMessage(id: string, messageId: string): void {
   emit(session, { kind: "unqueued", id: messageId });
 }
 
-export function answerPermission(id: string, answer: PermissionAnswer): void {
+export async function answerPermission(id: string, answer: PermissionAnswer): Promise<void> {
   const session = get(id);
+  const gone = () => new ChatError(404, "no such permission request — it may have been answered");
+  if (!session.pending.has(answer.requestId)) throw gone();
+  // An approved plan runs in the mode the user picked: switched first, so
+  // the call finds the session in it — Claude's ExitPlanMode keeps the
+  // mode it finds, and only a session still in plan mode goes back to the
+  // mode it had before. A refused switch leaves the request unanswered.
+  if (answer.behavior === "allow" && answer.permissionMode) {
+    await setChatPermissionMode(id, answer.permissionMode);
+  }
   const pending = session.pending.get(answer.requestId);
-  if (!pending) throw new ChatError(404, "no such permission request — it may have been answered");
+  if (!pending) throw gone();
   const decision: PermissionDecision =
     answer.behavior === "allow"
       ? {

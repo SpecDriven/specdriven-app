@@ -1702,6 +1702,7 @@ export const agentChat = {
       message?: string;
       updatedInput?: Record<string, unknown>;
       remember?: boolean;
+      permissionMode?: PermissionMode;
     },
   ): Promise<void> {
     await call(`/api/agent/chat/${id}/permission`, { method: "POST", body: JSON.stringify(answer) });
