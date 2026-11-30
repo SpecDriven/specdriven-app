@@ -12,6 +12,7 @@ import {
   ArrowDown,
   Bot,
   ChevronDown,
+  ClipboardList,
   CircleHelp,
   CircleUserRound,
   FilePen,
@@ -43,6 +44,7 @@ import type { ConfirmOptions, PromptOptions } from "./ModalPrompts";
 import { SourceCheckDialog } from "./SourceCheckDialog";
 import { McpServersDialog } from "./McpServersDialog";
 import { SessionHistoryDialog } from "./SessionHistoryDialog";
+import { PlanApprovalDialog, planModeOptions, planOf } from "./PlanApprovalDialog";
 import { SessionRailButton } from "./SessionRail";
 import { accountChipDetail, accountChipKind, accountChipWord } from "./agentAccount";
 import { Tooltip } from "./Tooltip";
@@ -172,6 +174,8 @@ export interface Answer {
   message?: string;
   updatedInput?: Record<string, unknown>;
   remember?: boolean;
+  /** Allow: the mode the session switches to first (an approved plan). */
+  permissionMode?: PermissionMode;
 }
 
 function basename(path: string): string {
@@ -1799,6 +1803,98 @@ function ToolRun({ row }: { row: Extract<ViewRow, { kind: "tool-run" }> }) {
 }
 
 function PermissionCard({
+  item,
+  agent,
+  onAnswer,
+}: {
+  item: Extract<TranscriptItem, { kind: "permission" }>;
+  agent: AgentDescriptor;
+  onAnswer?: (answer: Answer) => void;
+}) {
+  const plan = planOf(item.toolName, item.input);
+  if (plan !== null) return <PlanCard item={item} plan={plan} agent={agent} onAnswer={onAnswer} />;
+  return <ToolPermissionCard item={item} agent={agent} onAnswer={onAnswer} />;
+}
+
+/** Plans put to the user this window has already closed the dialog of:
+    their card stays, and the dialog does not come back by itself when the
+    transcript is shown again. */
+const plansSetAside = new Set<string>();
+
+/** Claude asks to leave plan mode (specs/agents/agent-pane.feature.md
+    "Approving a plan picks the mode it is carried out in"): the card says
+    so, and the dialog it opens by itself asks whether to carry the plan
+    out and in which mode. */
+function PlanCard({
+  item,
+  plan,
+  agent,
+  onAnswer,
+}: {
+  item: Extract<TranscriptItem, { kind: "permission" }>;
+  plan: string;
+  agent: AgentDescriptor;
+  onAnswer?: (answer: Answer) => void;
+}) {
+  const done = item.resolved;
+  const [open, setOpen] = useState(() => !done && !!onAnswer && !plansSetAside.has(item.requestId));
+  const close = () => {
+    plansSetAside.add(item.requestId);
+    setOpen(false);
+  };
+  const send = (a: Omit<Answer, "requestId">) => {
+    close();
+    onAnswer?.({ requestId: item.requestId, ...a });
+  };
+  const options = planModeOptions(
+    agent.capabilities.permissionModes.map((mode) => ({
+      mode,
+      label: MODE_LABEL[mode],
+      description: modeDescription(mode, agent),
+    })),
+  );
+  return (
+    <div className="agent-card" role="group" aria-label="Plan to approve">
+      <div className="agent-card-title">
+        <ClipboardList size={14} aria-hidden="true" />
+        {`${agent.label} has a plan`}
+      </div>
+      <details className="agent-tool">
+        <summary>
+          <span className="agent-tool-name">Plan</span>
+        </summary>
+        <div className="agent-msg assistant agent-card-plan">{renderMarkdown(plan)}</div>
+      </details>
+      {done ? (
+        <div className="agent-card-verdict">
+          {done.behavior === "allow" ? "Approved" : done.via === "user" ? "Kept planning" : "Not approved"}
+          {done.via === "interrupt" ? " (stopped)" : done.via === "ended" ? " (session ended)" : ""}
+        </div>
+      ) : (
+        onAnswer && (
+          <div className="agent-card-actions">
+            <button type="button" className="primary" onClick={() => setOpen(true)}>
+              Review plan…
+            </button>
+          </div>
+        )
+      )}
+      {open && !done && (
+        <PlanApprovalDialog
+          agentLabel={agent.label}
+          plan={plan}
+          options={options}
+          startMode={agent.defaultPermissionMode}
+          onImplement={(mode) => send({ behavior: "allow", ...(mode ? { permissionMode: mode } : {}) })}
+          onKeepPlanning={(message) => send({ behavior: "deny", message })}
+          onClose={close}
+        />
+      )}
+    </div>
+  );
+}
+
+function ToolPermissionCard({
   item,
   agent,
   onAnswer,

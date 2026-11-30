@@ -200,6 +200,40 @@ test("the pane's permission card answers the provider, and a withdrawn or ended 
   expect(await session.host.requestPermission({ toolName: "Bash", input: {}, suggestions: [] })).toMatchObject({ via: "ended" });
 });
 
+test("an approved plan switches the session to the mode picked before the call runs", async () => {
+  const fake = register({ id: "gemini" });
+  const { id, session } = await ready(fake, { permissionMode: "plan" });
+  await api(`/api/agent/chat/${id}/message`, "POST", { text: "plan it" });
+  const asked = session.host.requestPermission({ toolName: "ExitPlanMode", input: { plan: "1. Do it" }, suggestions: [] });
+  await untilStatus(id, "awaiting_input");
+  const requestId = (getChatEvents(id).find((e) => e.kind === "permission_request") as { requestId: string }).requestId;
+
+  // Not a mode: refused, and the plan still waits.
+  const bogus = await api(`/api/agent/chat/${id}/permission`, "POST", { requestId, behavior: "allow", permissionMode: "yolo" });
+  expect(bogus.status).toBe(400);
+  expect(session.modes).toEqual([]);
+  expect(getChatSession(id)!.status).toBe("awaiting_input");
+
+  let modesWhenAnswered: string[] = [];
+  void asked.then(() => (modesWhenAnswered = [...session.modes]));
+  const ok = await api(`/api/agent/chat/${id}/permission`, "POST", { requestId, behavior: "allow", permissionMode: "acceptEdits" });
+  expect(ok.status).toBe(200);
+  expect(await asked).toEqual({ decision: { behavior: "allow", updatedInput: { plan: "1. Do it" }, remember: false }, via: "user" });
+  // The switch reached the agent before the answer did.
+  expect(modesWhenAnswered).toEqual(["acceptEdits"]);
+  expect(getChatSession(id)!.permissionMode).toBe("acceptEdits");
+  const kinds = getChatEvents(id).map((e) => e.kind);
+  expect(kinds.indexOf("mode")).toBeLessThan(kinds.indexOf("permission_resolved"));
+
+  // Keeping it planning changes no mode and tells the agent why.
+  const again = session.host.requestPermission({ toolName: "ExitPlanMode", input: { plan: "2" }, suggestions: [] });
+  await untilStatus(id, "awaiting_input");
+  const r2 = (getChatEvents(id).filter((e) => e.kind === "permission_request").at(-1) as { requestId: string }).requestId;
+  await api(`/api/agent/chat/${id}/permission`, "POST", { requestId: r2, behavior: "deny", message: "Not yet", permissionMode: "auto" });
+  expect(await again).toMatchObject({ decision: { behavior: "deny", message: "Not yet" } });
+  expect(session.modes).toEqual(["acceptEdits"]);
+});
+
 test("Stop and the mode go to the provider, and are refused where it declares neither", async () => {
   const fake = register({ id: "gemini" });
   const { id, session } = await ready(fake);

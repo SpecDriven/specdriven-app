@@ -4332,13 +4332,16 @@ const postAgentChatPermission: Handler = async (req, params) => {
     body.updatedInput && typeof body.updatedInput === "object" && !Array.isArray(body.updatedInput)
       ? (body.updatedInput as Record<string, unknown>)
       : undefined;
+  const permissionMode = body.permissionMode === undefined ? undefined : normalizePermissionMode(body.permissionMode);
+  if (permissionMode === null) return json({ error: "permissionMode is not a permission mode" }, 400);
   try {
-    answerPermission(params.id!, {
+    await answerPermission(params.id!, {
       requestId: body.requestId,
       behavior: body.behavior,
       ...(typeof body.message === "string" ? { message: body.message } : {}),
       ...(updatedInput ? { updatedInput } : {}),
       remember: body.remember === true,
+      ...(permissionMode ? { permissionMode } : {}),
     });
     return json({ ok: true });
   } catch (e) {
