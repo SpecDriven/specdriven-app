@@ -9,7 +9,7 @@
 # gateway that answers requests is started by it as a uid that is not root
 # (docs/hosted-tenant-isolation.md "Step 2"). No USER line: dropping root
 # here would take the uids away.
-FROM oven/bun:1.4-slim@sha256:1846adf22496bd711036aae8be147e57bdebbaea2e5264e3e0b5af1db187d9a4
+FROM oven/bun:1.4-slim@sha256:b780593f3e10918cbdaec3d5a08d52224b9198069a65eb47812085c2ec007643
 
 # git for the system-git engine; without it the bundled JS engine is used.
 RUN apt-get update \
