@@ -249,6 +249,8 @@ describe("the pane with a session at work", () => {
     expect(host.querySelector(".agent-composer-hint")!.textContent).toBe(
       "Claude is working — Enter queues a message for when this turn ends",
     );
+    // The line is marked as the agent at work, which colours it.
+    expect(host.querySelector(".agent-composer-hint")!.hasAttribute("data-working")).toBe(true);
     type(box, "one more");
     await act(async () => {
       box.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }) as unknown as Event);

@@ -187,7 +187,10 @@ export interface AgentHost {
   ready(info: AgentReadyInfo): void;
   /** Refresh the session's facts; `quiet` keeps it off the event log. */
   update(info: Partial<AgentReadyInfo>, opts?: { quiet?: boolean }): void;
-  /** The agent began a turn the pane did not send (Pi agent_start, Codex turn/started). Idempotent. */
+  /** The agent began a turn the pane did not send (Pi agent_start, Codex
+      turn/started). Idempotent. A provider that never says so is still
+      covered: the core starts the turn itself when the agent's own words,
+      thinking or tool calls are emitted while none is under way. */
   turnStarted(): void;
   /** The turn is over: open cards close, the composer frees. */
   turnEnded(): void;
