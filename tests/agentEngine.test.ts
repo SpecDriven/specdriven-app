@@ -355,6 +355,22 @@ test("a turn the provider refuses is noted and the composer freed; a provider th
   expect(getChatEvents(id).some((e) => e.kind === "text_delta")).toBe(false);
 });
 
+// A provider can fail before its start() resolves — Codex answers
+// thread/start after start() has returned — and its process must not
+// outlive the session it failed.
+test("a provider that fails before start() returns has its session closed", async () => {
+  const fake = register({ id: "gemini", label: "Gemini", failAtStart: "Could not start Gemini: no auth" });
+  const res = await api("/api/agent/chat", "POST", { name: "chat", agent: "gemini" });
+  expect(res.status).toBe(200);
+  const meta = (await res.json()) as ChatSessionMeta;
+  expect(meta.status).toBe("error");
+  expect(getChatEvents(meta.id).filter((e) => e.kind === "note").at(-1)).toMatchObject({
+    code: "spawn_failed",
+    text: "Could not start Gemini: no auth",
+  });
+  expect(fake.sessions.at(-1)!.closed).toBe(true);
+});
+
 // specs/agents/agent-plugins.feature.md "A provider reports the agent's
 // thinking": deltas while it streams, then the block that carries all of it.
 test("a provider's thinking reaches the log, and the settled block replaces its deltas", async () => {

@@ -114,8 +114,30 @@ async function setUp(files: Record<string, string>) {
   localStorage.clear();
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input instanceof Request ? input.url : input), "http://localhost/");
-    return api(url.pathname + url.search, init);
+    inFlight += 1;
+    try {
+      return await api(url.pathname + url.search, init);
+    } finally {
+      inFlight -= 1;
+    }
   }) as typeof fetch;
+}
+
+/** The app's requests still being answered: a test that ends on what it
+    waited for can leave one going (a missed link's note shows before its
+    listing reloads), and its answer must not land after the teardown. */
+let inFlight = 0;
+
+async function settled() {
+  for (let i = 0; i < 100 && inFlight > 0; i++) {
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 20));
+    });
+  }
+  // The last answer's renders, too.
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 0));
+  });
 }
 
 async function unmount() {
@@ -125,6 +147,7 @@ async function unmount() {
 }
 
 afterEach(async () => {
+  await settled();
   // Error toasts never expire and their store is process-wide: a note left
   // here would show in the next file's App.
   for (const close of host?.querySelectorAll<HTMLElement>(".toast-close") ?? []) {

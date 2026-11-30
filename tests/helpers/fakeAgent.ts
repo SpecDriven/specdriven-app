@@ -41,6 +41,9 @@ export interface FakeProviderOptions extends Partial<Omit<AgentProvider, "start"
   startError?: Error;
   /** send() rejects with this. */
   sendError?: Error;
+  /** Call host.failed() with this, as spawn_failed, before start() returns —
+      a provider whose handshake fails before the engine holds its session. */
+  failAtStart?: string;
   /** Call host.ready() as soon as start() runs. Default true. */
   readyAtStart?: boolean;
   /** Give the sessions no refresh(), as a provider that predates it. */
@@ -130,6 +133,10 @@ export function fakeProvider(options: FakeProviderOptions = {}): { provider: Age
       };
       opts.signal.addEventListener("abort", () => session.close(), { once: true });
       sessions.push(session);
+      if (options.failAtStart) {
+        opts.host.failed(options.failAtStart, "spawn_failed");
+        return session;
+      }
       if (options.readyAtStart !== false) queueMicrotask(() => opts.host.ready({ model: "fake-1", commands: [] }));
       return session;
     },
