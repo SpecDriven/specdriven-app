@@ -8,12 +8,22 @@ import { renderToStaticMarkup } from "react-dom/server";
 import type { AgentDescriptor } from "../src/server/agentTypes";
 import { analyseModules, type RepoSnapshot } from "../src/server/intentModules";
 import type { ExtractionJob, JobFolder, JobLink } from "../src/server/intentExtraction";
-import { NO_GITHUB_REMOTE } from "../src/server/intentTestUrl";
 import { ExtractSpecsDialog, lastAgent, type ExtractAnalysis } from "../src/frontend/ExtractSpecsDialog";
 import { ExtractionFolders, ExtractionProgress, type Extraction } from "../src/frontend/ExtractionProgress";
 import { LinkTestsDialog, type LinkChoices } from "../src/frontend/LinkTestsDialog";
 import { SpecFoldersDialog } from "../src/frontend/SpecFolders";
-import { featuresTouched, folderLine, linking, progressLabel, resumable, testsLinked } from "../src/frontend/extractSpecs";
+import {
+  ENTER_GITHUB_URL,
+  NOT_A_GITHUB_URL,
+  featuresTouched,
+  folderLine,
+  githubUrlNote,
+  linking,
+  linkTarget,
+  progressLabel,
+  resumable,
+  testsLinked,
+} from "../src/frontend/extractSpecs";
 
 const html = (el: React.ReactElement) => renderToStaticMarkup(el);
 const noop = () => {};
@@ -36,6 +46,8 @@ const analysis = (tests?: ExtractAnalysis["tests"]): ExtractAnalysis => ({
 });
 const lastStep = (tests: ExtractAnalysis["tests"] | undefined, agents: AgentDescriptor[]) =>
   html(<ExtractSpecsDialog agents={agents} initialAnalysis={analysis(tests)} initialStep="repo" onCreated={noop} onClose={noop} />);
+/** The GitHub URL field's `<input>`, as written; null when the dialog has none. */
+const urlField = (markup: string) => /<input[^>]*aria-label="GitHub URL"[^>]*\/>/.exec(markup)?.[0] ?? null;
 /** The linking checkbox's `<input>`, as written. */
 const tick = (markup: string) => /<label class="choice"><input type="checkbox"[^>]*\/><span class="choice-label"><span>Link the project’s tests/.exec(markup)?.[0] ?? null;
 
@@ -44,16 +56,56 @@ describe("the wizard's tick for linking tests", () => {
     const markup = lastStep({ files: 3, repo: "acme/shop" }, [agent("claude", "Claude")]);
     expect(tick(markup)).toContain('checked=""');
     expect(tick(markup)).not.toContain("disabled");
-    expect(markup).toContain("Claude matches each feature’s scenarios to the project’s tests (3 test files)");
+    expect(markup).toContain("As soon as a feature is drafted, Claude matches its scenarios to the project’s tests (3 test files)");
     expect(markup).toContain("links them to acme/shop on GitHub");
     expect(markup).toContain("it can be done later with “Link tests to specs…”");
   });
 
   test("linking cannot be ticked for a project with nowhere for the links to point and says why", () => {
-    const markup = lastStep({ files: 3, repo: null, problem: NO_GITHUB_REMOTE }, [agent("claude", "Claude")]);
+    const markup = lastStep({ files: 3, repo: null, askUrl: true }, [agent("claude", "Claude")]);
     expect(tick(markup)).toContain('disabled=""');
     expect(tick(markup)).not.toContain("checked");
-    expect(markup).toContain(`${NO_GITHUB_REMOTE}.`);
+    expect(markup).toContain(`${ENTER_GITHUB_URL}.`);
+    // The field to say where is there, empty.
+    expect(urlField(markup)).toContain('value=""');
+  });
+
+  test("a project on GitHub Enterprise is offered linked, with the GitHub URL the app found in a field", () => {
+    const markup = lastStep({ files: 3, repo: "team/shop", askUrl: true, url: "https://github.acme.com/team/shop" }, [agent("claude", "Claude")]);
+    expect(tick(markup)).toContain('checked=""');
+    expect(tick(markup)).not.toContain("disabled");
+    expect(markup).toContain("links them to team/shop on github.acme.com");
+    expect(urlField(markup)).toContain('value="https://github.acme.com/team/shop"');
+    expect(markup).toContain("Found from the project’s origin remote.");
+    // A project on github.com is asked nothing, and one with no tests has nothing to point at.
+    expect(urlField(lastStep({ files: 3, repo: "acme/shop" }, [agent("claude", "Claude")]))).toBeNull();
+    const noTests = { files: 0, repo: "team/shop", askUrl: true, url: "https://github.acme.com/team/shop", problem: "No tests were found in this project" };
+    expect(urlField(lastStep(noTests, [agent("claude", "Claude")]))).toBeNull();
+  });
+
+  test("what is typed in the GitHub URL field decides where the links point", () => {
+    const found = { files: 3, repo: "team/shop", askUrl: true, url: "https://github.acme.com/team/shop" };
+    // Untouched: what the app found.
+    expect(linkTarget(found, null)).toEqual({
+      ask: true,
+      value: "https://github.acme.com/team/shop",
+      label: "team/shop on github.acme.com",
+      problem: null,
+      githubUrl: "https://github.acme.com/team/shop",
+    });
+    expect(githubUrlNote(found, linkTarget(found, null))).toContain("Found from the project’s origin remote");
+    // Corrected: the repository typed, whatever page of it was pasted.
+    const typed = linkTarget(found, "https://ghe.acme.com/shop/web/tree/main");
+    expect(typed).toMatchObject({ label: "shop/web on ghe.acme.com", problem: null, githubUrl: "https://ghe.acme.com/shop/web" });
+    expect(githubUrlNote(found, typed)).not.toContain("Found from");
+    // Emptied, or no repository's url: linking waits, and says for what.
+    expect(linkTarget(found, "  ")).toMatchObject({ ask: true, label: null, problem: ENTER_GITHUB_URL });
+    expect(linkTarget(found, "the shop repo")).toMatchObject({ value: "the shop repo", label: null, problem: NOT_A_GITHUB_URL });
+    expect(linkTarget(found, "https://gitlab.com/team/shop").problem).toBe(NOT_A_GITHUB_URL);
+    // github.com: nothing to ask, nothing to send.
+    expect(linkTarget({ files: 3, repo: "acme/shop" }, null)).toEqual({ ask: false, value: "", label: "acme/shop on GitHub", problem: null });
+    // No tests: the url would change nothing.
+    expect(linkTarget({ ...found, files: 0, problem: "No tests were found in this project" }, null)).toMatchObject({ ask: false, problem: "No tests were found in this project" });
   });
 
   test("linking cannot be ticked for a project that has no tests", () => {
@@ -72,7 +124,7 @@ describe("the wizard's tick for linking tests", () => {
 const choices: LinkChoices = {
   repos: [
     { dir: "/work/shop", default: true, files: 12, repo: "acme/shop" },
-    { dir: "/work/inventory", default: false, files: 0, repo: null, problem: NO_GITHUB_REMOTE },
+    { dir: "/work/inventory", default: false, files: 4, repo: null, askUrl: true },
   ],
   folders: [
     { folder: "api", features: 2 },
@@ -106,9 +158,26 @@ describe("Link tests to specs", () => {
   test("a repository whose tests cannot be linked says why and cannot be started on", () => {
     const only = { ...choices, repos: [choices.repos[1]!] };
     const markup = dialog({ initialChoices: only });
-    expect(markup).toContain(`<p class="error">inventory: ${NO_GITHUB_REMOTE}.</p>`);
+    expect(markup).toContain(`<p class="error">inventory: ${ENTER_GITHUB_URL}.</p>`);
     expect(markup).toMatch(/<button type="submit" class="btn btn-primary" disabled="">Link tests<\/button>/);
     expect(markup).not.toContain('aria-label="Code repository"');
+    // It asks where the repository is, starting from nothing.
+    expect(urlField(markup)).toContain('value=""');
+    const noTests = { ...choices, repos: [{ dir: "/work/inventory", default: true, files: 0, repo: "acme/inventory", problem: "No tests were found in this project" }] };
+    expect(dialog({ initialChoices: noTests })).toContain('<p class="error">inventory: No tests were found in this project.</p>');
+  });
+
+  test("a repository on GitHub Enterprise is linked at the GitHub URL in its field", () => {
+    const enterprise = { dir: "/work/shop", default: true, files: 12, repo: "team/shop", askUrl: true, url: "https://github.acme.com/team/shop" };
+    const markup = dialog({ initialChoices: { ...choices, repos: [enterprise] } });
+    expect(urlField(markup)).toContain('value="https://github.acme.com/team/shop"');
+    expect(markup).toContain("Found from the project’s origin remote.");
+    expect(markup).toContain("12 test files in shop; the links point at team/shop on github.acme.com.");
+    expect(markup).toMatch(/<button type="submit" class="btn btn-primary">Link tests<\/button>/);
+    // One on github.com has no such field, and is the one the dialog starts on when both are there.
+    expect(urlField(dialog())).toBeNull();
+    const both = dialog({ initialChoices: { ...choices, repos: [{ ...choices.repos[1]!, default: true }, { ...choices.repos[0]!, default: false }] } });
+    expect(both).toContain("the links point at acme/shop on GitHub.");
   });
 
   test("a folder with nothing extracted, no code repository or no agent says so in place of the fields", () => {
@@ -204,6 +273,9 @@ describe("the pill while tests are linked", () => {
     expect(folderLine(drafted([link({})]))).toBe("1 feature, 4 scenarios · tests still to link");
     expect(folderLine(drafted([link({ state: "empty", note: "its code has no tests" })]))).toBe("1 feature, 4 scenarios · its code has no tests");
     expect(folderLine(drafted([link({ state: "failed", error: "rate limited" })]))).toBe("1 feature, 4 scenarios · linking failed: rate limited");
+    // A folder still being drafted, between two of its turns: the feature just written is being linked.
+    expect(folderLine({ ...drafted([link({ state: "running" })]), state: "running" })).toBe("linking tests…");
+    expect(folderLine({ ...drafted([link({ state: "done", linked: 2 })]), state: "running" })).toBe("drafting…");
     // A run that only links: the folder's features, not its batches.
     expect(folderLine(folder({ links: [link({})] }))).toBe("waiting");
     expect(folderLine(folder({ state: "running", links: [link({ state: "done", linked: 1 }), link({ state: "running" })] }))).toBe(

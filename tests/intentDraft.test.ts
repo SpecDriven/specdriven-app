@@ -18,13 +18,15 @@ import {
   unreadable,
 } from "../src/server/intentDigest";
 import {
+  DEFAULT_SCENARIO_LIMIT,
   DRAFT_SCHEMA,
   DRAFT_SYSTEM_PROMPT,
   draftFromResult,
   draftPrompt,
-  MAX_DRAFT_SCENARIOS,
+  draftSchema,
   planExtractedFeature,
 } from "../src/server/intentDraft";
+import { draftRules, draftSystemPrompt, SCENARIO_LIMITS, scenarioLimit } from "../src/server/intentDraftPrompt";
 import { featureTextError, parseFeature } from "../src/server/parser";
 
 /** A folder's files by role, with sizes. */
@@ -255,9 +257,32 @@ describe("the agent's answer", () => {
     expect(draft.scenarios[0]!.files).toEqual(["billing/invoice.ts"]);
   });
 
+  test("the number of scenarios a feature gets is one of 10 to 60, ten when nothing is chosen", () => {
+    expect(SCENARIO_LIMITS).toEqual([10, 20, 30, 40, 50, 60]);
+    expect(DEFAULT_SCENARIO_LIMIT).toBe(10);
+    for (const n of SCENARIO_LIMITS) expect(scenarioLimit(n)).toBe(n);
+    for (const other of [0, 12, 15, 70, -10, 10.5, "20", null, undefined]) expect(scenarioLimit(other)).toBeNull();
+  });
+
+  test("the chosen number is said in the rules and the question, and is the most the answer's shape takes", () => {
+    expect(draftRules()).toContain("Propose at most 10 scenarios");
+    expect(draftRules(40)).toContain("Propose at most 40 scenarios");
+    expect(draftSystemPrompt("Write in German.", 40)).toBe(`Write in German.\n\n${draftRules(40)}`);
+    expect(DRAFT_SYSTEM_PROMPT).toContain("Propose at most 10 scenarios");
+    const subject = { project: "shop", folder: "Billing", roots: ["billing"] };
+    expect(draftPrompt(subject, "=== a.ts ===")).toContain("— at most 10 scenarios.");
+    expect(draftPrompt({ ...subject, max: 40 }, "=== a.ts ===")).toContain("— at most 40 scenarios.");
+    const items = (schema: Record<string, unknown>) => (schema.properties as { scenarios: { maxItems: number } }).scenarios.maxItems;
+    expect(items(DRAFT_SCHEMA)).toBe(10);
+    expect(items(draftSchema(40))).toBe(40);
+  });
+
   test("names are cleaned, repeats and empty scenarios dropped, the count capped", () => {
-    const many = Array.from({ length: MAX_DRAFT_SCENARIOS + 5 }, (_, i) => ({ name: `Scenario ${i}`, body: "- Then: x", files: [] }));
-    expect(draftFromResult(structured(answer({ scenarios: many })), shown)!.scenarios).toHaveLength(MAX_DRAFT_SCENARIOS);
+    const many = Array.from({ length: 45 }, (_, i) => ({ name: `Scenario ${i}`, body: "- Then: x", files: [] }));
+    expect(draftFromResult(structured(answer({ scenarios: many })), shown)!.scenarios).toHaveLength(DEFAULT_SCENARIO_LIMIT);
+    // At the number that was chosen, when one was.
+    expect(draftFromResult(structured(answer({ scenarios: many })), shown, 40)!.scenarios).toHaveLength(40);
+    expect(draftFromResult(structured(answer({ scenarios: many })), shown, 60)!.scenarios).toHaveLength(45);
     const draft = draftFromResult(
       structured(
         answer({

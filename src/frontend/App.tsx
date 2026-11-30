@@ -2365,7 +2365,7 @@ export function App() {
    * the code repository or folder that was open, and what could not be done
    * on the way — the repository on GitHub, the project's specs link — is said.
    */
-  const afterExtract = async ({ created, codeDir, folders, agent, model, linkTests, instructions }: ExtractCreated) => {
+  const afterExtract = async ({ created, codeDir, folders, agent, model, linkTests, githubUrl, instructions, maxScenarios }: ExtractCreated) => {
     setExtractOpen(null);
     setFoldersOpen(false);
     // A repository that was cloned opens by its url, as it would from the folder field.
@@ -2395,9 +2395,12 @@ export function App() {
           ...(agent ? { agent } : {}),
           ...(model ? { model } : {}),
           // And the project's tests linked to the scenarios, once they are drafted.
-          ...(linkTests ? { tests: true } : {}),
+          // — on the GitHub the wizard's field named, when the project's is not github.com.
+          ...(linkTests ? { tests: true, ...(githubUrl ? { githubUrl } : {}) } : {}),
           // And the writing instructions, when they were changed on the prompt step.
           ...(instructions ? { instructions } : {}),
+          // And how many scenarios a feature gets at most, when another number was chosen there.
+          ...(maxScenarios ? { maxScenarios } : {}),
         }),
       });
       if (!res.ok) {

@@ -14,9 +14,10 @@
 // It never resumes by itself: an agent is not set to work unasked.
 //
 // The same job links the project's existing tests to the scenarios
-// ("Tests are linked in a pass of their own"): after the drafting when the
-// run was started with it, or as a run of its own over the features an
-// earlier one extracted (startLinking) — an agent turn per feature
+// ("Tests are linked in a pass of their own"): each feature's as soon as it
+// is drafted, when the run was started with it — before the next folder,
+// not after the whole project — or as a run of its own over the features an
+// earlier one extracted (startLinking). An agent turn per feature
 // (src/server/intentTestLinks.ts), with the same cancel, retry and resume.
 //
 // Node APIs only: this module also runs under Electron (src/server/run.ts).
@@ -25,21 +26,21 @@ import { createHash, randomUUID } from "node:crypto";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, join, resolve } from "node:path";
-import { agents } from "../plugins/host/agents";
+import { agents, type OneShotResult } from "../plugins/host/agents";
 import { specdrivenHome } from "./appSource";
 import { createFeature, listFeatures, readFeature, readFeatureView, readFolderDescription, saveFeature } from "./features";
 import { repoPath } from "./files";
 import { BATCH_CHARS, FILE_CHARS, planBatches, renderBatch, unreadable, type DigestFile } from "./intentDigest";
 import {
-  DRAFT_SCHEMA,
   draftFromResult,
   draftPrompt,
+  draftSchema,
   extractedRoots,
   planExtractedFeature,
   sourceFiles,
   type Draft,
 } from "./intentDraft";
-import { draftSystemPrompt, isDefaultInstructions } from "./intentDraftPrompt";
+import { DEFAULT_SCENARIO_LIMIT, draftSystemPrompt, isDefaultInstructions } from "./intentDraftPrompt";
 import { isTestPath, moduleFiles, ROOT_ID, type ModuleFiles, type RepoSnapshot } from "./intentModules";
 import { ExtractError, type ChosenFolder } from "./intentRepo";
 import { scanProject } from "./intentScan";
@@ -65,9 +66,16 @@ const log = getLogger("extraction");
 
 /** How long an agent gets for one batch before the turn is abandoned. */
 const DRAFT_TIMEOUT_MS = 240_000;
+/** A feature of more scenarios takes longer to write: this much more for each one over the default. */
+const DRAFT_TIMEOUT_PER_SCENARIO_MS = 6_000;
+/** How long a drafting turn gets, for a feature of at most `max` scenarios: four minutes for ten, nine for sixty. */
+export const draftTimeoutMs = (max: number): number =>
+  DRAFT_TIMEOUT_MS + Math.max(0, max - DEFAULT_SCENARIO_LIMIT) * DRAFT_TIMEOUT_PER_SCENARIO_MS;
 
 /** How long an agent gets to match one feature's scenarios to its tests. */
 const LINK_TIMEOUT_MS = 240_000;
+/** How many more times a turn that failed is asked, before its folder or feature is given up on. */
+export const TURN_RETRIES = 3;
 /** How many of a feature's test files are looked into for tests at most. */
 const MAX_TEST_FILES = 300;
 
@@ -144,6 +152,11 @@ export interface ExtractionJob {
    * whatever the folder's own prompt says by then.
    */
   instructions?: string;
+  /**
+   * How many scenarios a feature gets at most, when it is not the default:
+   * kept here so a retry or a resume asks as the run began.
+   */
+  maxScenarios?: number;
   state: JobState;
   /** Why it is interrupted. */
   problem?: string;
@@ -155,7 +168,7 @@ export interface ExtractionJob {
    * before the linking has none: it drafts.
    */
   kind?: "draft" | "link";
-  /** Where test links point, when the run links tests: the project's repository on github.com. */
+  /** Where test links point, when the run links tests: the project's repository on GitHub. */
   tests?: { base: string; repo: string };
   /** Why a run asked to link tests does not: the project has nowhere for the links to point. */
   testsProblem?: string;
@@ -282,12 +295,54 @@ function folderOutcome(folder: JobFolder): Pick<JobFolder, "state" | "error"> {
   return { state: folder.batches.some((b) => b.state === "done") ? "done" : "empty" };
 }
 
+/** One question to an agent: how it is asked, and how its answer is taken apart — `read` throws when it is none. */
+interface Turn<T> {
+  ask: () => Promise<OneShotResult>;
+  read: (result: OneShotResult) => T;
+  timeoutMs: number;
+  signal: AbortSignal;
+  /** What the turn is for, in the log. */
+  what: string;
+}
+
 /**
- * The drafting: each pending folder's batches, a turn each. True when the
- * run now waits for an agent to be switched on — the job says so, and
- * nothing more is done.
+ * One turn, asked again when it fails ("A turn that fails is asked again"):
+ * an agent's failure is mostly the moment's — a rate limit, a service that
+ * is overloaded, an answer that ran out of turns or was no answer — and the
+ * same question usually goes through the next time. Asked up to
+ * TURN_RETRIES more times, then the last failure is thrown, saying how many
+ * times it was asked. Null when the run was stopped: a cancel ends the turn
+ * with an error of its own, which is not a failure, and an answer that
+ * arrives after it is not written. A turn that used up its time is not
+ * asked again — waiting that long once more says nothing new, and Retry is
+ * there for it.
  */
-async function draftPass(entry: Running, abort: AbortController): Promise<boolean> {
+async function askAgain<T>(turn: Turn<T>): Promise<{ value: T } | null> {
+  for (let asked = 1; ; asked++) {
+    const began = Date.now();
+    try {
+      const result = await turn.ask();
+      if (turn.signal.aborted) return null;
+      if (result.isError) throw new Error(result.text.trim() || "the turn failed");
+      return { value: turn.read(result) };
+    } catch (e) {
+      if (turn.signal.aborted) return null;
+      const message = (e as Error).message;
+      const outOfTime = Date.now() - began >= turn.timeoutMs;
+      if (asked > TURN_RETRIES || outOfTime) throw new Error(asked > 1 ? `${message} (asked ${asked} times)` : message);
+      log.warn("a turn failed and is asked again", { "specdriven.turn": turn.what, "specdriven.asked": asked, "error.message": message });
+    }
+  }
+}
+
+/**
+ * The drafting: each pending folder's batches, a turn each — and, in a run
+ * that links tests, a turn more for each feature as soon as it is written,
+ * so its links are there while the rest of the project is still being
+ * drafted. True when the run now waits for an agent to be switched on — the
+ * job says so, and nothing more is done.
+ */
+async function draftPass(entry: Running, abort: AbortController, ctx: () => Promise<LinkContext>): Promise<boolean> {
   const { job } = entry;
   const stopped = () => abort.signal.aborted;
 
@@ -314,17 +369,20 @@ async function draftPass(entry: Running, abort: AbortController): Promise<boolea
       batch.state = "running";
       delete batch.error;
       await save(job);
+      /** The feature this turn wrote, when it wrote one. */
+      let wrote: string | null = null;
       try {
         const rendered = await renderBatch(job.codeDir, batch);
         if (rendered.shown.length === 0) {
           batch.state = "empty";
           batch.note = "none of its files could be read";
         } else {
-          const result = await provider.oneShot({
+          const max = job.maxScenarios ?? DEFAULT_SCENARIO_LIMIT;
+          const request = {
             // The specification folder, never the project: an agent that can read
             // files where it runs is shown the project only through this prompt.
             cwd: job.dataDir,
-            systemPrompt: draftSystemPrompt(job.instructions),
+            systemPrompt: draftSystemPrompt(job.instructions, max),
             prompt: draftPrompt(
               {
                 project: job.project,
@@ -332,22 +390,33 @@ async function draftPass(entry: Running, abort: AbortController): Promise<boolea
                 roots: folder.roots,
                 ...(folder.batches.length > 1 ? { part: { label: batch.label, index: index + 1, of: folder.batches.length } } : {}),
                 earlier: folder.batches.filter((b) => b.title).map((b) => b.title!),
+                max,
               },
               rendered.text,
             ),
-            schema: DRAFT_SCHEMA,
+            schema: draftSchema(max),
             ...(job.model ? { model: job.model } : {}),
-            timeoutMs: DRAFT_TIMEOUT_MS,
+            timeoutMs: draftTimeoutMs(max),
             signal: abort.signal,
+          };
+          // A turn that fails is asked again before the folder is given up on.
+          const answer = await askAgain({
+            ask: () => provider.oneShot!(request),
+            read: (result) => {
+              const read = draftFromResult(result, rendered.shown, max);
+              if (!read) throw new Error(`${provider.label} did not answer with a title and scenarios`);
+              return read;
+            },
+            timeoutMs: draftTimeoutMs(max),
+            signal: abort.signal,
+            what: `draft ${folder.folder}`,
           });
-          // An answer that arrives after a cancel is not written.
-          if (stopped()) {
+          // Stopped while the agent was at work: nothing is written.
+          if (answer === null) {
             batch.state = "pending";
             break;
           }
-          if (result.isError) throw new Error(result.text.trim() || "the turn failed");
-          const draft = draftFromResult(result, rendered.shown);
-          if (!draft) throw new Error(`${provider.label} did not answer with a title and scenarios`);
+          const draft = answer.value;
           if (draft.scenarios.length === 0) {
             batch.state = "empty";
             batch.note = draft.skipped;
@@ -358,6 +427,7 @@ async function draftPass(entry: Running, abort: AbortController): Promise<boolea
             batch.title = written.title;
             batch.scenarios = draft.scenarios.length;
             plantLinks(job);
+            wrote = written.fileName;
           }
         }
       } catch (e) {
@@ -371,6 +441,11 @@ async function draftPass(entry: Running, abort: AbortController): Promise<boolea
         log.warn("drafting a batch failed", { "specdriven.folder": folder.folder, "error.message": batch.error });
       }
       await save(job);
+      // The feature's tests are linked now, not once the whole project is drafted. A link
+      // that fails leaves the feature as drafted; one that could not be asked waits for the
+      // sweep after the drafting, which says why.
+      const link = wrote && job.tests ? folder.links?.find((l) => l.fileName === wrote && l.state === "pending") : undefined;
+      if (link && (await linkOne(entry, abort, link, ctx)) === "stopped") break;
     }
     if (stopped()) {
       Object.assign(folder, folderOutcome(folder));
@@ -410,7 +485,7 @@ function linksOutcome(folder: JobFolder): Pick<JobFolder, "state" | "error"> {
   return { state: links.some((l) => l.state === "done") ? "done" : "empty" };
 }
 
-/** The project as the linking pass reads it: scanned once for the whole pass. */
+/** The project as a run's links read it: scanned once for the whole run. */
 interface LinkContext {
   snapshot: RepoSnapshot;
   owned: Map<string, ModuleFiles>;
@@ -487,7 +562,7 @@ async function linkFeature(
     return true;
   });
   const rendered = await renderBatch(job.codeDir, { label: "", files: shownFiles });
-  const result = await oneShot.oneShot!({
+  const request = {
     cwd: job.dataDir,
     systemPrompt: LINK_SYSTEM_PROMPT,
     prompt: linkPrompt({ project: job.project, feature: view.parsed.name }, scenarios, rendered.text, tests, rendered.shown),
@@ -495,11 +570,21 @@ async function linkFeature(
     ...(job.model ? { model: job.model } : {}),
     timeoutMs: LINK_TIMEOUT_MS,
     signal,
+  };
+  // A turn that fails is asked again before the feature is given up on.
+  const answer = await askAgain({
+    ask: () => oneShot.oneShot!(request),
+    read: (result) => {
+      const read = linksFromResult(result, scenarios, tests);
+      if (!read) throw new Error(`${oneShot.label} did not answer with links`);
+      return read;
+    },
+    timeoutMs: LINK_TIMEOUT_MS,
+    signal,
+    what: `link ${link.fileName}`,
   });
-  if (signal.aborted) return null;
-  if (result.isError) throw new Error(result.text.trim() || "the turn failed");
-  const answered = linksFromResult(result, scenarios, tests);
-  if (!answered) throw new Error(`${oneShot.label} did not answer with links`);
+  if (answer === null) return null;
+  const answered = answer.value;
   if (answered.size === 0) return { state: "empty", note: "no test checks its scenarios" };
 
   const byId = new Map(tests.map((t) => [t.id, t]));
@@ -520,18 +605,70 @@ async function linkFeature(
   return { state: "done", linked: added };
 }
 
+/** The project as a run's links read it: scanned when the first feature is linked, and once. */
+function linkContext(job: ExtractionJob): () => Promise<LinkContext> {
+  let scanned: Promise<LinkContext> | null = null;
+  return () =>
+    (scanned ??= scanProject(job.codeDir).then((snapshot) => ({
+      snapshot,
+      owned: moduleFiles(snapshot),
+      sizes: new Map(snapshot.files.map((f) => [f.path, f.size])),
+    })));
+}
+
 /**
- * The linking: each pending feature, a turn each. True when the run now
+ * One feature's links, as a step of a run: asked, written and recorded.
+ * "stopped" when the run was cancelled while the agent was at work — the
+ * feature is still to do — and "no agent" when there is none to ask, which
+ * leaves it waiting too. A turn that fails is the feature's failure, not
+ * the run's.
+ */
+async function linkOne(
+  entry: Running,
+  abort: AbortController,
+  link: JobLink,
+  ctx: () => Promise<LinkContext>,
+): Promise<"linked" | "stopped" | "no agent"> {
+  const { job } = entry;
+  const provider = agents.oneShot(job.agent);
+  if (!provider?.oneShot) return "no agent";
+  job.agentLabel = provider.label;
+  link.state = "running";
+  delete link.error;
+  delete link.note;
+  await save(job);
+  try {
+    const outcome = await linkFeature(job, link, provider, await ctx(), abort.signal);
+    if (outcome === null) {
+      link.state = "pending";
+      return "stopped";
+    }
+    Object.assign(link, outcome);
+  } catch (e) {
+    if (abort.signal.aborted) {
+      link.state = "pending";
+      return "stopped";
+    }
+    link.state = "failed";
+    link.error = (e as Error).message;
+    log.warn("linking a feature's tests failed", { "specdriven.file": link.fileName, "error.message": link.error });
+  }
+  await save(job);
+  return "linked";
+}
+
+/**
+ * The linking of what is still to link: each pending feature, a turn each —
+ * every feature of a run that only links, and in a run that drafts, the
+ * ones their own turn after the drafting left undone. True when the run now
  * waits for an agent to be switched on.
  */
-async function linkPass(entry: Running, abort: AbortController): Promise<boolean> {
+async function linkPass(entry: Running, abort: AbortController, ctx: () => Promise<LinkContext>): Promise<boolean> {
   const { job } = entry;
   const stopped = () => abort.signal.aborted;
   plantLinks(job);
   if (!job.folders.some((f) => f.links?.some((l) => l.state === "pending"))) return false;
   const only = kindOf(job) === "link";
-  const snapshot = await scanProject(job.codeDir);
-  const ctx: LinkContext = { snapshot, owned: moduleFiles(snapshot), sizes: new Map(snapshot.files.map((f) => [f.path, f.size])) };
 
   for (const folder of job.folders) {
     if (stopped()) break;
@@ -544,8 +681,8 @@ async function linkPass(entry: Running, abort: AbortController): Promise<boolean
     for (const link of links) {
       if (stopped()) break;
       if (link.state !== "pending") continue;
-      const provider = agents.oneShot(job.agent);
-      if (!provider?.oneShot) {
+      const outcome = await linkOne(entry, abort, link, ctx);
+      if (outcome === "no agent") {
         if (only) folder.state = "pending";
         job.state = "interrupted";
         job.problem = NO_AGENT;
@@ -553,29 +690,7 @@ async function linkPass(entry: Running, abort: AbortController): Promise<boolean
         await save(job);
         return true;
       }
-      job.agentLabel = provider.label;
-      link.state = "running";
-      delete link.error;
-      delete link.note;
-      await save(job);
-      try {
-        const outcome = await linkFeature(job, link, provider, ctx, abort.signal);
-        if (outcome === null) {
-          // Stopped while the agent was at work: the feature is still to do.
-          link.state = "pending";
-          break;
-        }
-        Object.assign(link, outcome);
-      } catch (e) {
-        if (stopped()) {
-          link.state = "pending";
-          break;
-        }
-        link.state = "failed";
-        link.error = (e as Error).message;
-        log.warn("linking a feature's tests failed", { "specdriven.file": link.fileName, "error.message": link.error });
-      }
-      await save(job);
+      if (outcome === "stopped") break;
     }
     if (only) Object.assign(folder, linksOutcome(folder));
     await save(job);
@@ -592,8 +707,9 @@ async function run(entry: Running): Promise<void> {
   await save(job);
   const stopped = () => abort.signal.aborted;
 
-  if (kindOf(job) === "draft" && (await draftPass(entry, abort))) return;
-  if (!stopped() && job.tests && (await linkPass(entry, abort))) return;
+  const ctx = linkContext(job);
+  if (kindOf(job) === "draft" && (await draftPass(entry, abort, ctx))) return;
+  if (!stopped() && job.tests && (await linkPass(entry, abort, ctx))) return;
 
   if (stopped()) {
     for (const folder of job.folders) if (folder.state === "pending" || folder.state === "running") folder.state = "cancelled";
@@ -632,8 +748,12 @@ export interface StartOptions {
   model?: string;
   /** The writing instructions to draft with, in place of the built-in ones. */
   instructions?: string;
+  /** How many scenarios a feature gets at most; the default without one. */
+  maxScenarios?: number;
   /** Go on, once the specs are drafted, to link the project's tests to their scenarios. */
   linkTests?: boolean;
+  /** The project's repository on GitHub, as the dialog's GitHub URL field named it; without one, its origin remote says. */
+  githubUrl?: string;
 }
 
 /**
@@ -649,7 +769,7 @@ export async function startExtraction(options: StartOptions): Promise<Extraction
   const folders = await plan(options.codeDir, options.folders);
   // Asked to link tests: where the links would point is settled now, so a
   // project with nowhere for them is drafted all the same, and says why.
-  const target = options.linkTests ? await testLinkBase(options.codeDir) : null;
+  const target = options.linkTests ? await testLinkBase(options.codeDir, undefined, options.githubUrl) : null;
   const job: ExtractionJob = {
     id: randomUUID(),
     dataDir: key,
@@ -658,6 +778,7 @@ export async function startExtraction(options: StartOptions): Promise<Extraction
     ...(options.agent ? { agent: options.agent } : {}),
     ...(options.model ? { model: options.model } : {}),
     ...(options.instructions && !isDefaultInstructions(options.instructions) ? { instructions: options.instructions } : {}),
+    ...(options.maxScenarios && options.maxScenarios !== DEFAULT_SCENARIO_LIMIT ? { maxScenarios: options.maxScenarios } : {}),
     state: "running",
     kind: "draft",
     ...(target?.base ? { tests: { base: target.base, repo: target.repo } } : {}),
@@ -679,6 +800,8 @@ export interface LinkOptions {
   folder?: string;
   agent?: string;
   model?: string;
+  /** The project's repository on GitHub, as the dialog's GitHub URL field named it; without one, its origin remote says. */
+  githubUrl?: string;
 }
 
 /** The spec folder a feature file is in, under `specs/`; "" for one at the top. */
@@ -693,13 +816,13 @@ function folderOf(fileName: string): string {
  * folders — that says which code it was extracted from. A feature a person
  * wrote, or imported from elsewhere, names no code to take tests from and
  * is left alone. Refused while a run is at work, when the project has no
- * repository on github.com for the links to point at, and when no feature
+ * repository on GitHub for the links to point at, and when no feature
  * here was extracted from code. A run that is over gives way to this one.
  */
 export async function startLinking(options: LinkOptions): Promise<ExtractionJob> {
   const key = resolve(options.dataDir);
   if (busy(running.get(key)?.job)) throw new ExtractError(409, "Specs are being drafted for this folder — wait for the run to finish, or cancel it");
-  const target = await testLinkBase(options.codeDir);
+  const target = await testLinkBase(options.codeDir, undefined, options.githubUrl);
   if (target.base === null) throw new ExtractError(409, target.problem);
   const scope = options.folder?.replace(/^\/+|\/+$/g, "") ?? "";
   const folders = new Map<string, JobFolder>();

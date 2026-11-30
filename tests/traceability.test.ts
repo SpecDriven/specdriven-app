@@ -43,6 +43,23 @@ test("only GitHub urls are test links", () => {
   expect(isTestLink("")).toBe(false);
 });
 
+test("a file on a GitHub Enterprise host is a test link too", () => {
+  const enterprise = "https://github.acme.com/team/shop/blob/main/src/test/ShopTest.java#L12";
+  expect(isTestLink(enterprise)).toBe(true);
+  expect(isTestLink("https://github.acme.com:8443/team/shop/blob/release/1.2/t.py")).toBe(true);
+  // Off github.com only a file's blob url says GitHub: a page, a GitLab file and a known other host do not.
+  expect(isTestLink("https://github.acme.com/team/shop")).toBe(false);
+  expect(isTestLink("https://git.acme.com/team/shop/-/blob/main/T.java#L1")).toBe(false);
+  expect(isTestLink("https://bitbucket.org/team/shop/blob/main/T.java#L1")).toBe(false);
+  expect(isTestLink("http://github.acme.com/team/shop/blob/main/T.java#L1")).toBe(false);
+  // The scenario dialog takes it as it takes one on github.com.
+  expect(testLinkProblem([], null, { url: enterprise, name: "" })).toBeNull();
+  expect(testLinkProblem([], null, { url: "https://github.acme.com/team/shop/blob/main/T.java", name: "" })).toContain("line anchor");
+  // And it is stored and read back as written.
+  const feature = parseFeature(`# F\n\n## S1: One @v1 [proposed]\n\n- Given: a thing\n\n[test: sells a thing : ${enterprise} ]\n`);
+  expect(feature.scenarios[0]!.tests).toEqual([`sells a thing : ${enterprise}`]);
+});
+
 test("the line anchor is read off the url", () => {
   expect(testLine(URL_A)).toBe(12);
   expect(testLine(`${URL_B}-L9`)).toBe(7);

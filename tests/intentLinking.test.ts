@@ -16,10 +16,11 @@ import { handleApi, reloader } from "../src/server/api";
 import { createFeature } from "../src/server/features";
 import { extractionSettled, NO_AGENT, resetExtractions, startLinking } from "../src/server/intentExtraction";
 import { LINK_SCHEMA, LINK_SYSTEM_PROMPT, MAX_LISTED_TESTS } from "../src/server/intentTestLinks";
+import { notGitHubUrl } from "../src/server/githubRepoUrl";
 import { NO_GITHUB_REMOTE } from "../src/server/intentTestUrl";
-import { parseFeature, parseTestRef } from "../src/server/parser";
+import { isTestLink, parseFeature, parseTestRef } from "../src/server/parser";
 import { writeState } from "../src/server/state";
-import { progressLabel } from "../src/frontend/extractSpecs";
+import { folderLine, progressLabel } from "../src/frontend/extractSpecs";
 import { fakeProvider } from "./helpers/fakeAgent";
 
 let root: string;
@@ -143,7 +144,7 @@ afterEach(async () => {
 });
 
 describe("linking in the same run as the drafting", () => {
-  test("a run asked to link tests goes on to link them once the specs are drafted", async () => {
+  test("a run asked to link tests links each feature's tests as soon as it is drafted", async () => {
     linkTurn = async (req) =>
       linked([
         { scenario: "S1", tests: ["T1"] },
@@ -155,8 +156,9 @@ describe("linking in the same run as the drafting", () => {
     const { job } = await status();
     expect(job.state).toBe("done");
     expect(job.tests).toEqual({ base: "https://github.com/acme/shop/blob/main/", repo: "acme/shop" });
-    // Both folders are drafted first; then each written feature gets its turn.
-    expect(asked.map(isLinking)).toEqual([false, false, true]);
+    // The first folder's feature gets its turn before the second folder is drafted.
+    expect(asked.map(isLinking)).toEqual([false, true, false]);
+    expect(asked.map((req) => (isLinking(req) ? "link" : moduleOf(req)))).toEqual(["API", "link", "Web"]);
     const api = job.folders.find((f: any) => f.folder === "api");
     expect(api.links).toEqual([{ fileName: "specs/api/api-behaviour.feature.md", title: "API behaviour", state: "done", linked: 2 }]);
     expect(await testsOf("specs/api/api-behaviour.feature.md")).toEqual([
@@ -164,8 +166,82 @@ describe("linking in the same run as the drafting", () => {
       [{ name: "refuses a bad request", url: "https://github.com/acme/shop/blob/main/packages/api/src/server.test.ts#L7" }],
     ]);
     // The linking turn runs on the model the run was given.
-    expect(asked[2]!.model).toBe("claude-haiku-4-5");
+    expect(asked[1]!.model).toBe("claude-haiku-4-5");
     expect(progressLabel(job)).toBe("Specs drafted — 2 features, 2 tests linked");
+  });
+
+  test("a feature's links are there while the rest of the project is still being drafted", async () => {
+    let release!: () => void;
+    const hold = new Promise<void>((resolve) => (release = resolve));
+    let atWeb!: () => void;
+    const reached = new Promise<void>((resolve) => (atWeb = resolve));
+    const { provider } = fakeProvider({
+      id: "slow",
+      label: "Slow",
+      rank: 1,
+      capabilities: { oneShot: true },
+      oneShot: async (req) => {
+        if (isLinking(req)) return linkTurn(req);
+        if (moduleOf(req) === "Web") {
+          atWeb();
+          await hold;
+        }
+        return drafted(req);
+      },
+    });
+    const undo = agents.register(provider);
+    try {
+      await draft({ tests: true, agent: "slow" });
+      await reached;
+      // The second folder is still being drafted: the first one's feature is written and linked.
+      const { job } = await status();
+      expect(job.state).toBe("running");
+      expect(job.folders.map((f: any) => f.state)).toEqual(["done", "running"]);
+      expect(job.folders[0].links).toEqual([{ fileName: "specs/api/api-behaviour.feature.md", title: "API behaviour", state: "done", linked: 1 }]);
+      expect((await testsOf("specs/api/api-behaviour.feature.md"))[0]).toEqual([
+        { name: "answers on its port", url: "https://github.com/acme/shop/blob/main/packages/api/src/server.test.ts#L3" },
+      ]);
+      expect(progressLabel(job)).toBe("Drafting specs — 1 of 2 folders");
+    } finally {
+      release();
+      await extractionSettled(data);
+      undo();
+    }
+    expect((await status()).job.state).toBe("done");
+  });
+
+  test("a run cancelled while a feature's tests are linked keeps the feature and links it when resumed", async () => {
+    let hanging!: () => void;
+    const reached = new Promise<void>((resolve) => (hanging = resolve));
+    linkTurn = (req) =>
+      new Promise((_, reject) => {
+        hanging();
+        req.signal?.addEventListener("abort", () => reject(new Error("did not answer in time")));
+      });
+    await draft({ tests: true });
+    await reached;
+    let { job } = await status();
+    // The folder is still at work: its feature is written, and its tests are being linked.
+    expect(job.folders[0]).toMatchObject({ folder: "api", state: "running" });
+    expect(job.folders[0].links[0].state).toBe("running");
+    expect(folderLine(job.folders[0])).toBe("linking tests…");
+    await call("POST", "/api/extract/draft/cancel");
+    await extractionSettled(data);
+    ({ job } = await status());
+    expect(job.state).toBe("cancelled");
+    expect(job.folders.map((f: any) => f.state)).toEqual(["done", "cancelled"]);
+    expect(job.folders[0].links[0].state).toBe("pending");
+    expect(await testsOf("specs/api/api-behaviour.feature.md")).toEqual([[], []]);
+
+    linkTurn = async () => linked([{ scenario: "S1", tests: ["T1"] }]);
+    asked = [];
+    expect((await call("POST", "/api/extract/draft/retry", {})).status).toBe(202);
+    await extractionSettled(data);
+    ({ job } = await status());
+    expect(job.state).toBe("done");
+    expect(job.folders[0].links[0]).toMatchObject({ state: "done", linked: 1 });
+    // The feature that was written is not drafted again: the folder left is drafted, and the link made.
+    expect(asked.map((req) => (isLinking(req) ? "link" : moduleOf(req)))).toEqual(["Web", "link"]);
   });
 
   test("the agent is shown the scenarios and the tests by id and never asked for a url", async () => {
@@ -194,8 +270,20 @@ describe("linking in the same run as the drafting", () => {
     expect(await testsOf("specs/web/web-behaviour.feature.md")).toEqual([[], []]);
   });
 
-  test("a project with no repository on github.com is drafted and says why its tests are not linked", async () => {
+  test("a run links to the GitHub URL the wizard's field named", async () => {
     await github(code, "https://git.example.com/acme/shop.git");
+    await draft({ tests: true, githubUrl: "https://github.acme.com/team/shop" });
+    await extractionSettled(data);
+    const { job } = await status();
+    expect(job.tests).toEqual({ base: "https://github.acme.com/team/shop/blob/main/", repo: "team/shop" });
+    expect(job.testsProblem).toBeUndefined();
+    expect((await testsOf("specs/api/api-behaviour.feature.md"))[0]).toEqual([
+      { name: "answers on its port", url: "https://github.acme.com/team/shop/blob/main/packages/api/src/server.test.ts#L3" },
+    ]);
+  });
+
+  test("a project with no repository on github.com is drafted and says why its tests are not linked", async () => {
+    await github(code, "https://gitlab.com/acme/shop.git");
     await draft({ tests: true });
     await extractionSettled(data);
     const { job } = await status();
@@ -215,6 +303,21 @@ describe("linking in the same run as the drafting", () => {
     expect(asked.some(isLinking)).toBe(false);
   });
 
+  test("a linking turn that fails is asked again before the feature is given up on", async () => {
+    const answers: OneShotResult[] = [
+      { text: "Reached maximum number of turns (1)", isError: true },
+      { text: "I could not decide.", isError: false },
+    ];
+    linkTurn = async () => answers.shift() ?? linked([{ scenario: "S2", tests: ["T2"] }]);
+    await draft({ tests: true });
+    await extractionSettled(data);
+    const { job } = await status();
+    expect(job.folders[0].links[0]).toMatchObject({ state: "done", linked: 1 });
+    expect(asked.filter(isLinking)).toHaveLength(3);
+    expect((await testsOf("specs/api/api-behaviour.feature.md"))[1]).toHaveLength(1);
+    expect(progressLabel(job)).toBe("Specs drafted — 2 features, 1 test linked");
+  });
+
   test("a failed linking turn leaves the drafted feature and is retried on its own", async () => {
     let fail = true;
     linkTurn = async (req) => (fail ? { text: "overloaded", isError: true } : linked([{ scenario: "S2", tests: ["T2"] }]));
@@ -223,7 +326,7 @@ describe("linking in the same run as the drafting", () => {
     let { job } = await status();
     expect(job.state).toBe("done");
     expect(job.folders[0].state).toBe("done");
-    expect(job.folders[0].links[0]).toMatchObject({ state: "failed", error: "overloaded" });
+    expect(job.folders[0].links[0]).toMatchObject({ state: "failed", error: "overloaded (asked 4 times)" });
     expect(progressLabel(job)).toBe("Specs drafted — linking failed for 1 feature");
 
     fail = false;
@@ -373,10 +476,38 @@ describe("linking later, as a run of its own", () => {
     expect(elsewhere.status).toBe(409);
     expect(elsewhere.body.error).toBe("No feature in nowhere was extracted from code");
 
-    await github(code, "https://git.example.com/acme/shop.git");
+    await github(code, "https://gitlab.com/acme/shop.git");
     const noRemote = await link();
     expect(noRemote.status).toBe(409);
     expect(noRemote.body.error).toBe(NO_GITHUB_REMOTE);
+    // Nor on a GitHub URL that names no repository.
+    const badUrl = await link({ githubUrl: "the shop repo" });
+    expect(badUrl.status).toBe(409);
+    expect(badUrl.body.error).toBe(notGitHubUrl("the shop repo"));
+  });
+
+  test("a project on GitHub Enterprise is linked to the repository its origin names", async () => {
+    await draftedOnly();
+    await github(code, "git@github.acme.com:team/shop.git");
+    expect((await link()).status).toBe(202);
+    await extractionSettled(data);
+    const { job } = await status();
+    expect(job.tests).toEqual({ base: "https://github.acme.com/team/shop/blob/main/", repo: "team/shop" });
+    expect((await testsOf("specs/api/api-behaviour.feature.md"))[0]).toEqual([
+      { name: "answers on its port", url: "https://github.acme.com/team/shop/blob/main/packages/api/src/server.test.ts#L3" },
+    ]);
+    // Read back as test links, like any on github.com.
+    expect((await testsOf("specs/api/api-behaviour.feature.md")).flat().every((t) => isTestLink(t.url))).toBe(true);
+  });
+
+  test("linking later points the links at the GitHub URL the dialog named", async () => {
+    await draftedOnly();
+    await github(code, "git@ghe-work:team/shop.git");
+    expect((await link({ githubUrl: "https://github.acme.com/team/shop" })).status).toBe(202);
+    await extractionSettled(data);
+    expect((await testsOf("specs/api/api-behaviour.feature.md"))[0]).toEqual([
+      { name: "answers on its port", url: "https://github.acme.com/team/shop/blob/main/packages/api/src/server.test.ts#L3" },
+    ]);
   });
 
   test("linking is refused while specs are still being drafted", async () => {
@@ -410,9 +541,13 @@ describe("what the dialogs are told", () => {
   test("the analysis says whether the project's tests can be linked", async () => {
     const analysed = await call("POST", "/api/extract/analyse", { codeDir: code });
     expect(analysed.body.tests).toEqual({ files: 1, repo: "acme/shop" });
+    // Not on github.com: the dialog asks for the GitHub URL, starting from what the origin names.
     await github(code, "https://git.example.com/acme/shop.git");
+    const enterprise = await call("POST", "/api/extract/analyse", { codeDir: code });
+    expect(enterprise.body.tests).toEqual({ files: 1, repo: "acme/shop", askUrl: true, url: "https://git.example.com/acme/shop" });
+    await github(code, "https://gitlab.com/acme/shop.git");
     const elsewhere = await call("POST", "/api/extract/analyse", { codeDir: code });
-    expect(elsewhere.body.tests).toEqual({ files: 1, repo: null, problem: NO_GITHUB_REMOTE });
+    expect(elsewhere.body.tests).toEqual({ files: 1, repo: null, askUrl: true });
   });
 
   test("the open folder's repositories and extracted features are listed for linking", async () => {

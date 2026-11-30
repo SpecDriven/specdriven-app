@@ -20,7 +20,8 @@ import {
   tokenName,
   type CandidateTest,
 } from "../src/server/intentTestLinks";
-import { NO_GITHUB_REMOTE, testLinkBase, testUrl } from "../src/server/intentTestUrl";
+import { notGitHubUrl } from "../src/server/githubRepoUrl";
+import { discoverGitHubRepo, NO_GITHUB_REMOTE, testLinkBase, testLinking, testUrl } from "../src/server/intentTestUrl";
 import { parseFeature, parseTestRef, serializeFeature } from "../src/server/parser";
 
 const drafted = planExtractedFeature(
@@ -236,12 +237,57 @@ describe("where a project's test links point", () => {
   });
 
   test("a project with no repository on github.com has nowhere for links to point", async () => {
-    await repo("https://github.example.com/acme/shop.git");
+    // A host known not to be a GitHub, no origin at all, and no repository at all.
+    await repo("https://gitlab.com/acme/shop.git");
     expect(await testLinkBase(join(root, "shop"), noGit)).toEqual({ base: null, problem: NO_GITHUB_REMOTE });
     await rm(join(root, "shop"), { recursive: true });
     await repo(null);
     expect(await testLinkBase(join(root, "shop"), noGit)).toEqual({ base: null, problem: NO_GITHUB_REMOTE });
     await mkdir(join(root, "plain"), { recursive: true });
     expect((await testLinkBase(join(root, "plain"), noGit)).base).toBeNull();
+  });
+
+  test("a project on GitHub Enterprise links to the repository its origin names", async () => {
+    await repo("git@github.acme.com:team/shop.git");
+    expect(await discoverGitHubRepo(join(root, "shop", "services", "api"))).toEqual({
+      url: "https://github.acme.com/team/shop",
+      host: "github.acme.com",
+      owner: "team",
+      name: "shop",
+    });
+    expect(await testLinkBase(join(root, "shop"), noGit)).toEqual({
+      base: "https://github.acme.com/team/shop/blob/main/",
+      repo: "team/shop",
+      branch: "main",
+    });
+    const inside = await testLinkBase(join(root, "shop", "services", "api"), noGit);
+    expect(testUrl(inside.base!, "src/api.test.ts", 7)).toBe("https://github.acme.com/team/shop/blob/main/services/api/src/api.test.ts#L7");
+  });
+
+  test("the GitHub URL the dialog names is where the links point, whatever the origin says", async () => {
+    await repo("git@ghe-work:team/shop.git");
+    const target = await testLinkBase(join(root, "shop", "services", "api"), noGit, " https://github.acme.com/team/shop/tree/main ");
+    expect(target).toEqual({ base: "https://github.acme.com/team/shop/blob/main/services/api/", repo: "team/shop", branch: "main" });
+    // A project in no repository of its own is linked from its own top.
+    await mkdir(join(root, "plain"), { recursive: true });
+    expect((await testLinkBase(join(root, "plain"), noGit, "https://github.acme.com/team/plain")).base).toBe(
+      "https://github.acme.com/team/plain/blob/main/",
+    );
+    // What names no repository is refused, not guessed at.
+    expect(await testLinkBase(join(root, "shop"), noGit, "the shop repo")).toEqual({ base: null, problem: notGitHubUrl("the shop repo") });
+  });
+
+  test("a dialog is told to ask for the GitHub URL of every project that is not on github.com", async () => {
+    await repo("https://github.com/acme/shop.git");
+    expect(await testLinking(join(root, "shop"), 3)).toEqual({ files: 3, repo: "acme/shop" });
+    expect(await testLinking(join(root, "shop"), 0)).toEqual({ files: 0, repo: "acme/shop", problem: "No tests were found in this project" });
+    await rm(join(root, "shop"), { recursive: true });
+    // An Enterprise one: asked, starting from what the origin names.
+    await repo("https://github.acme.com/team/shop.git");
+    expect(await testLinking(join(root, "shop"), 3)).toEqual({ files: 3, repo: "team/shop", askUrl: true, url: "https://github.acme.com/team/shop" });
+    await rm(join(root, "shop"), { recursive: true });
+    // None found: asked, starting from nothing.
+    await repo(null);
+    expect(await testLinking(join(root, "shop"), 3)).toEqual({ files: 3, repo: null, askUrl: true });
   });
 });

@@ -310,6 +310,23 @@ const failed = folder({ folder: "web", name: "Web", state: "failed", error: "rat
 describe("the drafting prompt step", () => {
   const props = { initialAnalysis: analysis, initialStep: "prompt" as const, onCreated: noop, onClose: noop };
 
+  test("offers how many scenarios a feature gets at most, from 10 to 60, starting on 10", () => {
+    const markup = html(<ExtractSpecsDialog agents={[agent("claude", "Claude")]} {...props} />);
+    const list = /<select aria-label="Scenarios for each feature, at most">(.*?)<\/select>/.exec(markup)![1]!;
+    expect([...list.matchAll(/<option value="(\d+)"( selected="")?>(\d+)<\/option>/g)].map((m) => [m[1], m[3], Boolean(m[2])])).toEqual([
+      ["10", "10", true],
+      ["20", "20", false],
+      ["30", "30", false],
+      ["40", "40", false],
+      ["50", "50", false],
+      ["60", "60", false],
+    ]);
+    // The app's rules beside it say the number the list is on.
+    const rules = /<div class="extract-rules" role="group" aria-label="Always added by the app">(.*?)<\/div>/.exec(markup)![1]!;
+    expect(rules).toContain("Propose at most 10 scenarios");
+    expect(markup).toContain("A feature gets as many scenarios as its code shows, up to this number.");
+  });
+
   test("shows what the agent is told in two parts, the writing instructions to change and the app's rules to read", () => {
     const markup = html(<ExtractSpecsDialog agents={[agent("claude", "Claude")]} {...props} />);
     expect(markup).toContain("<h3>Drafting prompt</h3>");
