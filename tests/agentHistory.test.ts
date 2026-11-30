@@ -339,6 +339,20 @@ test("a session that ended in its tab is carried on the same way", async () => {
   await untilStatus(id, "running");
 });
 
+test("a carried-on run that fails before its start() returns is closed", async () => {
+  const options: FakeProviderOptions = { capabilities: { resume: true } };
+  const fake = register(options);
+  const { id, session } = await ready(fake);
+  session.host.update({ agentSessionId: "conv-1" });
+  session.host.ended("The agent exited.");
+
+  options.failAtStart = "Could not start Fake: no auth";
+  expect((await api(`/api/agent/chat/${id}/message`, "POST", { text: "Go on" })).status).toBe(200);
+  await untilStatus(id, "error");
+  expect(fake.sessions).toHaveLength(2);
+  expect(fake.sessions[1]!.closed).toBe(true);
+});
+
 test("an agent that cannot resume, or never said which conversation it had, leaves the ended session read-only", async () => {
   const plain = register();
   const id = await closed(plain, "first");

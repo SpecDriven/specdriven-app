@@ -671,6 +671,23 @@ async function startAgent(
 }
 
 /**
+ * The session start() handed back, kept as the one to close. A provider may
+ * fail before its start() resolves (Codex answers thread/start after start()
+ * has returned): finish() then found no session to close, so it is closed
+ * here, or the agent's process would outlive its session.
+ */
+function keepStarted(session: ChatSession, started: AgentSession): AgentSession {
+  if (isFinalStatus(session.meta.status)) {
+    try {
+      started.close();
+    } catch {
+      // A child that is already gone.
+    }
+  }
+  return started;
+}
+
+/**
  * Start one chat: spawn the agent on the work dir and begin pumping its
  * output into the event log. Resolves as soon as the subprocess is
  * requested; the ready status follows on the stream.
@@ -793,9 +810,9 @@ export async function createChatSession(opts: CreateChatOptions): Promise<ChatSe
   const gitContext = await sessionGitContext(cwd, worktree).catch(() => null);
   if (gitContext) session.gitContext = gitContext;
   try {
-    session.session = await startAgent(
+    session.session = keepStarted(
       session,
-      firstTurn ? { text: opts.prompt ?? "", given: pasted.given, refs: firstRefs } : null,
+      await startAgent(session, firstTurn ? { text: opts.prompt ?? "", given: pasted.given, refs: firstRefs } : null),
     );
   } catch (e) {
     registry().delete(id);
@@ -1043,7 +1060,10 @@ async function continueSession(
     noteFirstPrompt(session, text);
     const event = emit(session, { kind: "user", ...shownOf(message) });
     try {
-      session.session = await startAgent(session, { text, given: message.given, refs: message.refs }, meta.agentSessionId);
+      session.session = keepStarted(
+        session,
+        await startAgent(session, { text, given: message.given, refs: message.refs }, meta.agentSessionId),
+      );
     } catch (e) {
       await finish(session, "error", `Could not carry the session on: ${(e as Error).message}`, "spawn_failed");
       return event;
