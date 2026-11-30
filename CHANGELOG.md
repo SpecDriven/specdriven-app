@@ -4,6 +4,10 @@ What changed in each release of SpecDriven, newest first. `bun run bump` writes
 each version's section from the pull requests merged since the version before
 it ([docs/releasing.md](docs/releasing.md)).
 
+## v0.1.309 — 2026-11-29
+
+- Extract specs from code: GitHub Enterprise test links, retried turns, scenarios per feature, links after each feature ([#536](https://github.com/SpecDriven/specdriven-app/pull/536))
+
 ## v0.1.308 — 2026-11-29
 
 - New version below: copy any scenario as its next version, right after it ([#535](https://github.com/SpecDriven/specdriven-app/pull/535))
