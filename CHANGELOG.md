@@ -4,6 +4,10 @@ What changed in each release of SpecDriven, newest first. `bun run bump` writes
 each version's section from the pull requests merged since the version before
 it ([docs/releasing.md](docs/releasing.md)).
 
+## v0.1.311 — 2026-11-29
+
+- Maintenance release.
+
 ## v0.1.310 — 2026-11-29
 
 - Coding agent pane: earlier sessions are listed, open in a tab, and continue with the next message ([#537](https://github.com/SpecDriven/specdriven-app/pull/537))
