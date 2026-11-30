@@ -4,6 +4,12 @@ What changed in each release of SpecDriven, newest first. `bun run bump` writes
 each version's section from the pull requests merged since the version before
 it ([docs/releasing.md](docs/releasing.md)).
 
+## v0.1.312 — 2026-11-30
+
+- Coding agent pane: an agent that takes work up by itself shows as working, and the working line stands out ([#542](https://github.com/SpecDriven/specdriven-app/pull/542))
+- Coding agent pane: approving Claude's plan picks the mode it is carried out in ([#541](https://github.com/SpecDriven/specdriven-app/pull/541))
+- Coding agent pane: an agent that fails before its start() returns is closed, not left running ([#540](https://github.com/SpecDriven/specdriven-app/pull/540))
+
 ## v0.1.311 — 2026-11-29
 
 - Maintenance release.
