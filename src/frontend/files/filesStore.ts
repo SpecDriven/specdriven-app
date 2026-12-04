@@ -5,6 +5,7 @@
 // at a time — read through useSyncExternalStore.
 
 import { createPromiseQueue } from "../promiseQueue";
+import { filesApi } from "./api";
 import { parentFolders } from "./route";
 
 export interface FileEntry {
@@ -118,7 +119,7 @@ export function createFilesStore(fetchFn: Fetch = (input, init) => fetch(input, 
     const gen = generation;
     let listing: Listing;
     try {
-      const res = await fetchFn(`/api/files/dir${q(path)}`);
+      const res = await fetchFn(filesApi(`/dir${q(path)}`));
       if (res.ok) {
         const body = (await res.json()) as { entries: FileEntry[] };
         listing = { entries: body.entries };
@@ -141,7 +142,7 @@ export function createFilesStore(fetchFn: Fetch = (input, init) => fetch(input, 
   async function read(path: string): Promise<void> {
     const gen = generation;
     try {
-      const res = await fetchFn(`/api/files/file${q(path)}`);
+      const res = await fetchFn(filesApi(`/file${q(path)}`));
       if (gen !== generation) return;
       if (!res.ok) {
         setOpen({ status: "error", error: await errorOf(res), errorStatus: res.status }, path);
@@ -180,7 +181,7 @@ export function createFilesStore(fetchFn: Fetch = (input, init) => fetch(input, 
       const { path, content } = open;
       setOpen({ saving: true }, path);
       try {
-        const res = await fetchFn(`/api/files/file${q(path)}`, {
+        const res = await fetchFn(filesApi(`/file${q(path)}`), {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -341,7 +342,7 @@ export function createFilesStore(fetchFn: Fetch = (input, init) => fetch(input, 
       await saves.idle();
       let result: PullResult;
       try {
-        const res = await fetchFn("/api/files/pull", { method: "POST" });
+        const res = await fetchFn(filesApi("/pull"), { method: "POST" });
         result = res.ok
           ? ((await res.json()) as PullResult)
           : { ok: false, conflicted: false, message: await errorOf(res) };

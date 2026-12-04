@@ -393,5 +393,8 @@ declare module "../kernel" {
     /** The app's settings changed (`GET /api/state`'s payload) — a switch a
         module reads beside its own, the Google Calendar one say. */
     "settings/changed": (state: Record<string, unknown>) => void;
+    /** The folder's Project settings were saved — its code repos, the
+        default one, its members: the Project tab follows the default. */
+    "project/changed": () => void;
   }
 }

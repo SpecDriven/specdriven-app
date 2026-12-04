@@ -28,16 +28,30 @@ function decodeSegment(segment: string): string {
  * a README the specifications folder would have had.
  */
 export function parseFilesRoute(pathname: string): FilesView | null {
-  const segs = pathname.split("/").filter(Boolean);
-  if (segs.length === 0) return FILES_HOME;
-  if (segs[0] !== "files") return null;
-  if (segs.length === 1) return FILES_HOME;
-  return { path: segs.slice(1).map(decodeSegment).join("/") };
+  if (pathname.split("/").filter(Boolean).length === 0) return FILES_HOME;
+  return parsePrefixedFilesRoute("files", pathname);
 }
 
 /** The url of a view — the inverse of parseFilesRoute. */
 export function filesPath(view: FilesView): string {
-  return view.path === null ? "/" : `/files/${view.path.split("/").map(encodeURIComponent).join("/")}`;
+  return view.path === null ? "/" : prefixedFilesPath("files", view);
+}
+
+/**
+ * The same views under a url prefix of the caller's — `/<prefix>` for home,
+ * `/<prefix>/<path>` for a file: the Project tab's urls (src/plugins/
+ * builtin/project/route.ts), where `/` is another tab's.
+ */
+export function parsePrefixedFilesRoute(prefix: string, pathname: string): FilesView | null {
+  const segs = pathname.split("/").filter(Boolean);
+  if (segs[0] !== prefix) return null;
+  if (segs.length === 1) return FILES_HOME;
+  return { path: segs.slice(1).map(decodeSegment).join("/") };
+}
+
+/** The url of a view under a prefix — the inverse of parsePrefixedFilesRoute. */
+export function prefixedFilesPath(prefix: string, view: FilesView): string {
+  return view.path === null ? `/${prefix}` : `/${prefix}/${view.path.split("/").map(encodeURIComponent).join("/")}`;
 }
 
 /** A key that changes with the view. */

@@ -5,6 +5,7 @@
 // read through useSyncExternalStore; nothing is kept between repositories.
 
 import type { FileMatches, SearchSummary } from "../../server/codeSearch";
+import { filesApi } from "./api";
 import type { Fetch } from "./filesStore";
 
 export type SearchSwitch = "caseSensitive" | "wholeWord" | "regex";
@@ -76,7 +77,7 @@ export function createSearchStore(fetchFn: Fetch = (input, init) => fetch(input,
     if (state.wholeWord) params.set("word", "1");
     if (state.regex) params.set("regex", "1");
     try {
-      const res = await fetchFn(`/api/files/search?${params}`, { signal: controller.signal });
+      const res = await fetchFn(filesApi(`/search?${params}`), { signal: controller.signal });
       if (!live()) return;
       if (!res.ok || !res.body) {
         const body = (await res.json().catch(() => null)) as { error?: unknown } | null;

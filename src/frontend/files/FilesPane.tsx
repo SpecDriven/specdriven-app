@@ -11,6 +11,7 @@ import { Breadcrumbs, type Crumb } from "../Breadcrumbs";
 import { toast } from "../Toasts";
 import { Tooltip } from "../Tooltip";
 import { useVimMode } from "../vimPref";
+import { filesApi } from "./api";
 import { CodeEditor } from "./CodeEditor";
 import { files, isDirty, type FilesState, type OpenFile } from "./filesStore";
 import { baseName } from "./route";
@@ -31,7 +32,7 @@ export function saveStatus(open: OpenFile): string {
  */
 export async function openFileInIdea(path: string, line?: number): Promise<string | null> {
   try {
-    const res = await fetch("/api/files/open-in-idea", {
+    const res = await fetch(filesApi("/open-in-idea"), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(line === undefined ? { path } : { path, line }),
@@ -64,6 +65,7 @@ export function FilesPane({
   repoCrumb,
   autosaveSeconds,
   canOpenInIdea,
+  tabTitle = "Files",
 }: {
   /** The file to show, or null for home with no README. */
   path: string | null;
@@ -71,6 +73,8 @@ export function FilesPane({
   autosaveSeconds: number;
   /** Whether the IntelliJ button is offered (not on a shared server). */
   canOpenInIdea: boolean;
+  /** The tab the pane belongs to, as its empty view names it. */
+  tabTitle?: string;
 }) {
   const state = useSyncExternalStore(files.subscribe, files.getState, files.getState);
   const vim = useVimMode();
@@ -86,7 +90,10 @@ export function FilesPane({
     line.current = 1;
     void files.reveal(path);
     void files.open(path);
-  }, [path]);
+    // ...and again when the tab is pointed at another repository (the
+    // Project tab, after Project settings named another): the same path is
+    // a file of the new one.
+  }, [path, state.root]);
   useEffect(() => () => void files.close(shown.current ?? undefined), []);
 
   // Autosave (specs/editor/editor-autosave.feature.md): a tick saves what
@@ -102,7 +109,7 @@ export function FilesPane({
         <header className="editor-bar page-header">
           <Breadcrumbs items={[repoCrumb]} />
         </header>
-        <p className="empty files-empty">Pick a file in the Files tab.</p>
+        <p className="empty files-empty">Pick a file in the {tabTitle} tab.</p>
       </>
     );
   }
