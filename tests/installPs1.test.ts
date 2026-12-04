@@ -25,6 +25,7 @@ import {
 } from "node:fs";
 import { tmpdir, userInfo } from "node:os";
 import { delimiter, join } from "node:path";
+import { systemWhich } from "./helpers/binPath";
 import { cachedExecutable, linkExecutable } from "./helpers/fakeBin";
 import { fakeReleases, generateSshKey, releaseKey, sha256, shasums, signedAssets, sourceZip } from "./helpers/fakeReleases";
 
@@ -72,7 +73,7 @@ interface RunOptions {
   tty?: string;
 }
 
-const PYTHON = Bun.which("python3");
+const PYTHON = systemWhich("python3");
 const TERMINAL_PY = join(import.meta.dir, "helpers", "terminal.py");
 
 async function runInstaller(releasesUrl: string, home: string, opts: RunOptions = {}) {

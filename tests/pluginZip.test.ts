@@ -9,8 +9,8 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { systemBin } from "./helpers/binPath";
 import { DEFAULT_ZIP_LIMITS, crc32, entryPathRefusal, unzip, unzipInto, zipEntries, type ZipEntry } from "../src/plugins/host/zip";
+import { systemWhich } from "./helpers/binPath";
 
 const text = (s: string) => new TextEncoder().encode(s);
 const bundle = "export default { name: 'hello', apply() {} };\n".repeat(200);
@@ -144,24 +144,24 @@ test("a zip past the limits, a truncated one and a file that is no zip are refus
   expect(unzip(zipEntries([]))).toEqual([]);
 });
 
-// The machine's own zip tools, by absolute path: the tests' PATH holds only git.
-const systemUnzip = systemBin("unzip");
-const systemZip = systemBin("zip");
+// The machine's own zip and unzip, which the tests' git-only PATH hides.
+const SYSTEM_UNZIP = systemWhich("unzip");
+const SYSTEM_ZIP = systemWhich("zip");
 
-test.if(Boolean(systemUnzip))("the system's unzip reads a zip this app wrote", async () => {
+test.if(Boolean(SYSTEM_UNZIP))("the system's unzip reads a zip this app wrote", async () => {
   const file = join(dir, "hello-1.0.0.zip");
   await writeFile(file, zipEntries(files));
-  const listing = await $`${systemUnzip!} -t ${file}`.quiet().text();
+  const listing = await $`${SYSTEM_UNZIP!} -t ${file}`.quiet().text();
   expect(listing).toContain("No errors detected");
-  await $`${systemUnzip!} -q ${file} -d ${join(dir, "sys")}`.quiet();
+  await $`${SYSTEM_UNZIP!} -q ${file} -d ${join(dir, "sys")}`.quiet();
   expect(await readFile(join(dir, "sys", "dist", "host.js"), "utf8")).toBe(bundle);
 });
 
-test.if(Boolean(systemZip))("this app reads a zip the system's zip wrote, folders and all", async () => {
+test.if(Boolean(SYSTEM_ZIP))("this app reads a zip the system's zip wrote, folders and all", async () => {
   const src = join(dir, "src");
   await unzipInto(zipEntries(files), src);
   const file = join(dir, "sys.zip");
-  await $`${systemZip!} -q -r ${file} .`.cwd(src).quiet();
+  await $`${SYSTEM_ZIP!} -q -r ${file} .`.cwd(src).quiet();
   const out = unzip(new Uint8Array(await readFile(file)));
   expect(out.map((e) => e.path).sort()).toEqual(["README.md", "dist/client.js", "dist/host.js", "package.json"]);
   expect(new TextDecoder().decode(out.find((e) => e.path === "dist/host.js")!.data)).toBe(bundle);

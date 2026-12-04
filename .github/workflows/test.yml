@@ -89,5 +89,14 @@ jobs:
       # tinyglobby, electron-builder's node-gyp, sass's @parcel/watcher for
       # its --watch CLI), which matches only our own patterns; no app code
       # imports picomatch. Drop this ignore once a picomatch fix ships.
+      #
+      # GHSA-c859-jr93-m5j4 (minimatch >=7.4.0 <=11.0.7, minimatch.escape()
+      # output matches more or less than its input; ignored 2026-12-04) is
+      # fixed only in 11.0.8, with no 9.x or 10.x backport. The affected copies
+      # (9.0.9, 10.2.6) come through the same dev and build tooling as
+      # GHSA-g3hv-75wg-m249 above, and none of it calls escape(). A top-level
+      # override would break the minimatch 3 users, and a scoped one makes
+      # Bun write lockfile v3, which Bun 1.3.14 can't read. Drop this ignore
+      # with the one above, once those tools move to minimatch 11.
       - name: Audit dependencies
-        run: bun audit --ignore GHSA-ch52-4w7c-c8xp --ignore GHSA-g3hv-75wg-m249 --ignore GHSA-fc5q-39xc-vjpf
+        run: bun audit --ignore GHSA-ch52-4w7c-c8xp --ignore GHSA-g3hv-75wg-m249 --ignore GHSA-fc5q-39xc-vjpf --ignore GHSA-c859-jr93-m5j4
