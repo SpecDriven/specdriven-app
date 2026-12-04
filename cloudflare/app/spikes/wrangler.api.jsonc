@@ -1,0 +1,19 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "specdriven-cloud-spike-api",
+  "main": "src/apiWorker.ts",
+  "compatibility_date": "2026-10-01",
+  "compatibility_flags": ["nodejs_compat"],
+  // Each entry below stands in for something the Workers runtime does not have.
+  // They are the spike's findings: docs/cloudflare-migration.md lists what each one covers.
+  "define": {
+    // git/cli.ts and agentMcp.ts locate sibling files from import.meta.url, which a Worker bundle leaves undefined.
+    "import.meta.url": "\"file:///worker/index.js\""
+  },
+  "vars": {
+    // The app keeps its settings under its home and its working folder; both default to
+    // places a Worker cannot write (the bundle's own folder). Here: the runtime's scratch space.
+    "SPECDRIVEN_HOME": "/tmp/home",
+    "SPECDRIVEN_ROOT": "/tmp/root"
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "types": ["@cloudflare/workers-types/latest"],
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "verbatimModuleSyntax": true,
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true
+  },
+  "include": ["src"],
+  // apiWorker.ts imports the app's whole API, which is written against Bun's types and
+  // checked by the root tsconfig; here the bundler and the run are its test.
+  "exclude": ["src/apiWorker.ts"]
+}

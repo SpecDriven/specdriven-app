@@ -1,0 +1,103 @@
+{
+  "dataset": "specs",
+  "load": {
+    "label": "load every document",
+    "wallMs": 6310,
+    "cpuMs": 7340,
+    "rssBeforeMb": 380.5,
+    "rssPeakMb": 501.7,
+    "rssAfterMb": 501.7,
+    "heap": {
+      "before": {
+        "usedMb": 5,
+        "buffersMb": 1.1
+      },
+      "peak": {
+        "usedMb": 14.8,
+        "buffersMb": 1.6
+      },
+      "after": {
+        "usedMb": 14.8,
+        "buffersMb": 1.6
+      }
+    },
+    "documents": 150,
+    "directories": 150,
+    "chunks": 760,
+    "chunkBytes": 2261075,
+    "skipped": 0,
+    "changes": 3802,
+    "ms": 6172
+  },
+  "reload": {
+    "label": "load them again (already awake)",
+    "wallMs": 6167,
+    "cpuMs": 6020,
+    "rssBeforeMb": 501.7,
+    "rssPeakMb": 609.5,
+    "rssAfterMb": 609.5,
+    "heap": {
+      "before": {
+        "usedMb": 14.8,
+        "buffersMb": 1.6
+      },
+      "peak": {
+        "usedMb": 27.5,
+        "buffersMb": 2.8
+      },
+      "after": {
+        "usedMb": 27.5,
+        "buffersMb": 2.8
+      }
+    }
+  },
+  "drop": {
+    "label": "let them go",
+    "wallMs": 32,
+    "cpuMs": 30,
+    "rssBeforeMb": 609.5,
+    "rssPeakMb": 609.6,
+    "rssAfterMb": 609.6,
+    "heap": {
+      "before": {
+        "usedMb": 27.5,
+        "buffersMb": 2.8
+      },
+      "peak": {
+        "usedMb": 27.6,
+        "buffersMb": 2.8
+      },
+      "after": {
+        "usedMb": 27.6,
+        "buffersMb": 2.8
+      }
+    }
+  },
+  "edit": {
+    "label": "edit one feature and save",
+    "wallMs": 1087,
+    "cpuMs": 950,
+    "rssBeforeMb": 609.6,
+    "rssPeakMb": 618.9,
+    "rssAfterMb": 618.9,
+    "heap": {
+      "before": {
+        "usedMb": 27.6,
+        "buffersMb": 2.8
+      },
+      "peak": {
+        "usedMb": 27.6,
+        "buffersMb": 2.8
+      },
+      "after": {
+        "usedMb": 22.7,
+        "buffersMb": 1.6
+      }
+    },
+    "fileName": "specs/agents/agent-pane.feature.md",
+    "docId": "144318da-0092-4cba-85a8-c6ad9c1bc852",
+    "saved": true,
+    "headsMoved": true
+  },
+  "ok": true
+}

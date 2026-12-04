@@ -1,0 +1,156 @@
+[
+  {
+    "dataset": "history",
+    "mode": "full history",
+    "ok": true,
+    "problems": [],
+    "measured": {
+      "clone": {
+        "wallMs": 3512,
+        "cpuMs": 3830,
+        "rssBeforeMb": 446.7,
+        "rssPeakMb": 1010.1,
+        "rssAfterMb": 871.9,
+        "heap": {
+          "before": {
+            "usedMb": 28.8,
+            "buffersMb": 28.2
+          },
+          "peak": {
+            "usedMb": 30.2,
+            "buffersMb": 34.2
+          },
+          "after": {
+            "usedMb": 4.8,
+            "buffersMb": 50.2
+          }
+        }
+      },
+      "commitPush": {
+        "wallMs": 8762,
+        "cpuMs": 8890,
+        "rssBeforeMb": 869.5,
+        "rssPeakMb": 893.7,
+        "rssAfterMb": 754.1,
+        "heap": {
+          "before": {
+            "usedMb": 18.8,
+            "buffersMb": 80.4
+          },
+          "peak": {
+            "usedMb": 18.8,
+            "buffersMb": 80.4
+          },
+          "after": {
+            "usedMb": 38.9,
+            "buffersMb": 57.1
+          }
+        }
+      },
+      "pull": {
+        "wallMs": 382,
+        "cpuMs": 410,
+        "rssBeforeMb": 754.1,
+        "rssPeakMb": 778.2,
+        "rssAfterMb": 704.6,
+        "heap": {
+          "before": {
+            "usedMb": 38.9,
+            "buffersMb": 57.1
+          },
+          "peak": {
+            "usedMb": 38.9,
+            "buffersMb": 57.1
+          },
+          "after": {
+            "usedMb": 8.2,
+            "buffersMb": 26.9
+          }
+        }
+      }
+    },
+    "tree": {
+      "files": 3127,
+      "directories": 110,
+      "bytes": 48983247,
+      "databaseBytes": 52137984
+    }
+  },
+  {
+    "dataset": "history",
+    "mode": "depth 1",
+    "ok": true,
+    "problems": [],
+    "measured": {
+      "clone": {
+        "wallMs": 1444,
+        "cpuMs": 1160,
+        "rssBeforeMb": 706.2,
+        "rssPeakMb": 740.1,
+        "rssAfterMb": 647.8,
+        "heap": {
+          "before": {
+            "usedMb": 22.3,
+            "buffersMb": 57.1
+          },
+          "peak": {
+            "usedMb": 24.7,
+            "buffersMb": 68.3
+          },
+          "after": {
+            "usedMb": 18,
+            "buffersMb": 64.9
+          }
+        }
+      },
+      "commitPush": {
+        "wallMs": 2904,
+        "cpuMs": 2850,
+        "rssBeforeMb": 626.9,
+        "rssPeakMb": 662.2,
+        "rssAfterMb": 662.2,
+        "heap": {
+          "before": {
+            "usedMb": 15.4,
+            "buffersMb": 10.3
+          },
+          "peak": {
+            "usedMb": 28,
+            "buffersMb": 33.4
+          },
+          "after": {
+            "usedMb": 28,
+            "buffersMb": 33.4
+          }
+        }
+      },
+      "pull": {
+        "wallMs": 305,
+        "cpuMs": 350,
+        "rssBeforeMb": 631.4,
+        "rssPeakMb": 641.9,
+        "rssAfterMb": 623.1,
+        "heap": {
+          "before": {
+            "usedMb": 28,
+            "buffersMb": 33.4
+          },
+          "peak": {
+            "usedMb": 29.5,
+            "buffersMb": 66.3
+          },
+          "after": {
+            "usedMb": 4.5,
+            "buffersMb": 0.7
+          }
+        }
+      }
+    },
+    "tree": {
+      "files": 3129,
+      "directories": 110,
+      "bytes": 44599873,
+      "databaseBytes": 47747072
+    }
+  }
+]

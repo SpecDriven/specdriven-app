@@ -32,12 +32,15 @@
   // where the agent plugins it installs bring their own .ts tests.
   // The sync server's Cloudflare half is checked by its own tsconfig, against
   // the Workers types (cloudflare/sync-server); the rest of it is checked here.
+  // The cloud-mode spikes (cloudflare/app/spikes) are a package of their own,
+  // with their own dependencies and tsconfig.
   "exclude": [
     "node_modules",
     "dist",
     "release",
     "cloudflare/sync-server/node_modules",
     "cloudflare/sync-server/.wrangler",
-    "cloudflare/sync-server/src/worker.ts"
+    "cloudflare/sync-server/src/worker.ts",
+    "cloudflare/app/spikes"
   ]
 }
