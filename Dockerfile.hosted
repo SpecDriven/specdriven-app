@@ -12,8 +12,9 @@
 FROM oven/bun:1.4-slim@sha256:b780593f3e10918cbdaec3d5a08d52224b9198069a65eb47812085c2ec007643
 
 # git for the system-git engine; without it the bundled JS engine is used.
+# tini runs as process 1 (see ENTRYPOINT).
 RUN apt-get update \
-  && apt-get install -y --no-install-recommends git ca-certificates \
+  && apt-get install -y --no-install-recommends git ca-certificates tini \
   && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
@@ -41,4 +42,10 @@ ENV NODE_ENV=production \
 
 EXPOSE 3000
 
+# tini as process 1 collects every process that is orphaned in the container
+# (a git helper whose git was ended, say): orphans are handed to process 1, and
+# bun only collects the processes it started itself. Uncollected, they pile up
+# as zombies and count against the container's process and thread limit until
+# bun cannot start a thread and aborts.
+ENTRYPOINT ["/usr/bin/tini", "--"]
 CMD ["bun", "src/gateway/index.ts"]
