@@ -4,6 +4,13 @@ What changed in each release of SpecDriven, newest first. `bun run bump` writes
 each version's section from the pull requests merged since the version before
 it ([docs/releasing.md](docs/releasing.md)).
 
+## v0.1.313 — 2026-12-04
+
+- Docker images: tini runs as process 1 and collects orphaned processes; CI tests on Bun 1.4.5 ([#543](https://github.com/SpecDriven/specdriven-app/pull/543))
+- Tests: find the machine's zip, unzip and python3 on the PATH from before isolation, and chmod without a shell ([#547](https://github.com/SpecDriven/specdriven-app/pull/547))
+- Clear bun audit: cross-spawn 7.1.2, dompurify 3.5.0, tar 8.0.4; ignore the minimatch escape() advisory ([#546](https://github.com/SpecDriven/specdriven-app/pull/546))
+- Remove the workflow that closes outside pull requests ([#545](https://github.com/SpecDriven/specdriven-app/pull/545))
+
 ## v0.1.312 — 2026-11-30
 
 - Coding agent pane: an agent that takes work up by itself shows as working, and the working line stands out ([#542](https://github.com/SpecDriven/specdriven-app/pull/542))
