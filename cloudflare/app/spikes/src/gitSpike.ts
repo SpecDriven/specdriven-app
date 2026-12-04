@@ -2,6 +2,7 @@
 // the object's SQLite file store, talking smart HTTP over the Worker's fetch.
 
 import { createGit } from "just-git";
+import { failure } from "./failure";
 import { gitFileSystem, type SqlFiles } from "./sqlFs";
 
 export interface StepResult {
@@ -45,7 +46,7 @@ export class GitSpike {
         exitCode: -1,
         ms: Date.now() - started,
         stdout: "",
-        stderr: clip(error instanceof Error ? `${error.message}\n${error.stack ?? ""}` : String(error)),
+        stderr: clip(failure(error)),
       };
     }
   }

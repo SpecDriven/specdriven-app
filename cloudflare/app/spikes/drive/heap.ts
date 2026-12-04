@@ -25,10 +25,13 @@ export class Inspector {
   private constructor(ws: WebSocket) {
     this.#ws = ws;
     ws.addEventListener("message", (event) => {
-      const message = JSON.parse(String(event.data)) as { id?: number; result?: Record<string, unknown> };
-      if (message.id === undefined) return;
-      this.#waiting.get(message.id)?.(message.result ?? {});
+      const message = JSON.parse(String(event.data)) as { id?: unknown; result?: Record<string, unknown> };
+      // Only an answer to a request this client sent, and still waits for, is acted on.
+      if (typeof message.id !== "number") return;
+      const answered = this.#waiting.get(message.id);
+      if (typeof answered !== "function") return;
       this.#waiting.delete(message.id);
+      answered(message.result ?? {});
     });
   }
 

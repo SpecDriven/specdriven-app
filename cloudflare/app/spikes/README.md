@@ -55,6 +55,8 @@ bun drive/api.ts
 ```
 
 Each driver prints what it did and writes its measurements to `drive/results/`.
+When a call fails, the driver shows the error's message; its stack trace is in
+the output of the `wrangler dev` that served it.
 
 - `drive/git.ts` takes dataset names: `demo` (the app's `demo-data/`), `specs`
   (a spec repository beside this one, `../specs-specdriven` unless

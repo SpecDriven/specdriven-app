@@ -5,6 +5,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { handleApi } from "../../../../src/server/api";
+import { failure } from "./failure";
 
 interface Call {
   method: string;
@@ -42,7 +43,7 @@ async function withData(request: Request): Promise<Response> {
       const text = res ? await res.text() : "";
       answers.push({ ...call, body: undefined, status: res?.status ?? null, ms: Date.now() - started, bytes: text.length, text: text.slice(0, 4000) });
     } catch (error) {
-      answers.push({ ...call, body: undefined, status: "threw", ms: Date.now() - started, text: error instanceof Error ? `${error.message}\n${error.stack ?? ""}`.slice(0, 1500) : String(error) });
+      answers.push({ ...call, body: undefined, status: "threw", ms: Date.now() - started, text: failure(error).slice(0, 1500) });
     }
   }
   return Response.json(answers);
@@ -56,8 +57,7 @@ export default {
     try {
       return (await handleApi(request)) ?? new Response("not an API route", { status: 404 });
     } catch (error) {
-      const text = error instanceof Error ? `${error.message}\n${error.stack ?? ""}` : String(error);
-      return new Response(text, { status: 500 });
+      return new Response(failure(error), { status: 500 });
     }
   },
 } satisfies ExportedHandler;

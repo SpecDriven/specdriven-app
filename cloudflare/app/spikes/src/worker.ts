@@ -4,6 +4,7 @@
 
 import { DurableObject } from "cloudflare:workers";
 import { DocsSpike } from "./docsSpike";
+import { failure } from "./failure";
 import { GitSpike } from "./gitSpike";
 import { verifyPassword, type Implementation } from "./passwordSpike";
 import { SqlFiles } from "./sqlFs";
@@ -30,7 +31,7 @@ export default {
       try {
         return json({ ok: await verifyPassword((url.searchParams.get("impl") ?? "bundled-wasm") as Implementation, password, hash) });
       } catch (error) {
-        return json({ error: error instanceof Error ? error.message : String(error) });
+        return json({ error: failure(error) });
       }
     }
     const name = url.searchParams.get("name") ?? "a";
@@ -119,7 +120,7 @@ export class SpikeRepo extends DurableObject<Env> {
           return new Response("not found", { status: 404 });
       }
     } catch (error) {
-      return json({ error: error instanceof Error ? `${error.message}\n${error.stack ?? ""}` : String(error) }, 500);
+      return json({ error: failure(error) }, 500);
     }
   }
 }
