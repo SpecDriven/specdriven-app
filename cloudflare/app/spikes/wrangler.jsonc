@@ -1,0 +1,13 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "specdriven-cloud-spikes",
+  "main": "src/worker.ts",
+  "compatibility_date": "2026-10-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "durable_objects": {
+    "bindings": [{ "name": "REPO", "class_name": "SpikeRepo" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["SpikeRepo"] }],
+  // Local measurements only: nothing here is meant to be deployed.
+  "limits": { "cpu_ms": 300000 }
+}

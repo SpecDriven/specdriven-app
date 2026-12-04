@@ -1,0 +1,138 @@
+[
+  {
+    "method": "GET",
+    "path": "/api/state",
+    "status": 200,
+    "ms": 123,
+    "bytes": 3466,
+    "text": "{\"dataRepo\":\"/tmp/repo\",\"needsDataRepo\":false,\"codeRepoMode\":false,\"codeRepoDir\":null,\"recentCodeRepos\":[],\"needsFolder\":false,\"canOpenCodeRepo\":true,\"reloadFrequencySeconds\":60,\"scenarioPreviewLines\":8,\"autosaveIntervalSeconds\":6,\"showTestLinks\":true,\"openTestsInIdea\":false,\"canOpenInIdea\":false,\"ghostty\":false,\"canOpenGhostty\":false,\"projectManagement\":true,\"projectManagementTool\":\"Jira\",\"publishExternalLinks\":true,\"ahaLinks\":false,\"figmaLinks\":false,\"ahaImport\":false,\"jiraEnabled\":false,\"confluenceEnabled\":false,\"codeGen\":true,\"codeGenTarget\":null,\"canOpenClaudeDesktop\":false,\"agents\":[],\"a"
+  },
+  {
+    "method": "GET",
+    "path": "/api/features",
+    "status": 200,
+    "ms": 12,
+    "bytes": 6112,
+    "text": "{\"features\":[{\"fileName\":\"specs/billing/collect-premium.feature.md\",\"name\":\"Collect Premium\",\"scenarios\":[{\"name\":\"Draft Scenario\",\"version\":1,\"status\":\"proposed\"},{\"name\":\"Failed autopay starts the grace period\",\"version\":1,\"status\":\"published\"},{\"name\":\"Monthly installment plan\",\"version\":1,\"status\":\"published\"},{\"name\":\"Unpaid balance triggers a cancellation notice\",\"version\":1,\"status\":\"published\"}]},{\"fileName\":\"specs/billing/refund-unearned-premium.feature.md\",\"name\":\"Refund Unearned Premium\",\"scenarios\":[{\"name\":\"Pro-rata refund on cancellation\",\"version\":1,\"status\":\"published\"},{\"name\""
+  },
+  {
+    "method": "GET",
+    "path": "/api/features/specs%2Fpolicy%2Fhome-policy%2Fquote-homeowners-policy.feature.md",
+    "status": 200,
+    "ms": 15,
+    "bytes": 2999,
+    "text": "{\"fileName\":\"specs/policy/home-policy/quote-homeowners-policy.feature.md\",\"content\":\"# Quote Homeowners Policy\\n\\nHO-3 quotes for owner-occupied homes — the property side of the book.\\n\\n## Basic homeowners quote @v1 [published]\\n\\n- **Given** a prospect provides the home's address, year built, construction type, and desired dwelling coverage\\n- **When** the prospect requests a quote\\n- **Then** an annual premium is quoted\\n\\n| dwelling coverage | deductible | annual premium |\\n| ----------------- | ---------- | -------------- |\\n| $300,000          | $1,000     | $1,420         |\\n| $300,000 "
+  },
+  {
+    "method": "PUT",
+    "path": "/api/features/specs%2Fpolicy%2Fhome-policy%2Fquote-homeowners-policy.feature.md",
+    "status": 200,
+    "ms": 44,
+    "bytes": 3033,
+    "text": "{\"status\":\"saved\",\"content\":\"# Quote Homeowners Policy\\n\\nSaved inside a Worker.\\n\\nHO-3 quotes for owner-occupied homes — the property side of the book.\\n\\n## S1: Basic homeowners quote @v1 [published]\\n\\n- **Given** a prospect provides the home's address, year built, construction type, and desired dwelling coverage\\n- **When** the prospect requests a quote\\n- **Then** an annual premium is quoted\\n\\n| dwelling coverage | deductible | annual premium |\\n| ----------------- | ---------- | -------------- |\\n| $300,000          | $1,000     | $1,420         |\\n| $300,000          | $2,500     | $1"
+  },
+  {
+    "method": "GET",
+    "path": "/api/features/specs%2Fpolicy%2Fhome-policy%2Fquote-homeowners-policy.feature.md",
+    "status": 200,
+    "ms": 12,
+    "bytes": 3063,
+    "text": "{\"fileName\":\"specs/policy/home-policy/quote-homeowners-policy.feature.md\",\"content\":\"# Quote Homeowners Policy\\n\\nSaved inside a Worker.\\n\\nHO-3 quotes for owner-occupied homes — the property side of the book.\\n\\n## S1: Basic homeowners quote @v1 [published]\\n\\n- **Given** a prospect provides the home's address, year built, construction type, and desired dwelling coverage\\n- **When** the prospect requests a quote\\n- **Then** an annual premium is quoted\\n\\n| dwelling coverage | deductible | annual premium |\\n| ----------------- | ---------- | -------------- |\\n| $300,000          | $1,000     |"
+  },
+  {
+    "method": "GET",
+    "path": "/api/data/tables/features",
+    "status": 200,
+    "ms": 125,
+    "bytes": 8150,
+    "text": "{\"table\":\"features\",\"columns\":[{\"name\":\"path\",\"type\":\"string\"},{\"name\":\"specs\",\"type\":\"number\"},{\"name\":\"id\",\"type\":\"string\"},{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"schemaVersion\",\"type\":\"number\"},{\"name\":\"assigned\",\"type\":\"null\"},{\"name\":\"createdBy\",\"type\":\"null\"},{\"name\":\"updatedBy\",\"type\":\"null\"},{\"name\":\"description\",\"type\":\"string\"},{\"name\":\"link\",\"type\":\"json\"},{\"name\":\"confluence\",\"type\":\"null\"},{\"name\":\"qtest\",\"type\":\"null\"},{\"name\":\"prs\",\"type\":\"null\"},{\"name\":\"aha\",\"type\":\"null\"},{\"name\":\"figma\",\"type\":\"null\"},{\"name\":\"flags\",\"type\":\"null\"},{\"name\":\"attributes\",\"type\":\"json\"}],\"row"
+  },
+  {
+    "method": "GET",
+    "path": "/api/search?q=claim",
+    "status": 200,
+    "ms": 8,
+    "bytes": 5391,
+    "text": "{\"query\":\"claim\",\"scope\":\"specs\",\"results\":[{\"kind\":\"feature\",\"fileName\":\"specs/claims/home-claims/record-water-damage-claim.feature.md\",\"featureName\":\"Record Water Damage Claim\",\"score\":14.561426817281578,\"terms\":[\"claim\"],\"snippet\":\"Water losses are the most common homeowners claim and the most coverage-sensitive: sudden-and-accidental is covered, gradual is not.\"},{\"kind\":\"feature\",\"fileName\":\"specs/claims/auto-accidents/settle-collision-claim.feature.md\",\"featureName\":\"Settle Collision Claim\",\"score\":12.94736362491968,\"terms\":[\"claim\"],\"snippet\":\"\"},{\"kind\":\"scenario\",\"fileName\":\"specs/pol"
+  },
+  {
+    "method": "GET",
+    "path": "/api/readme",
+    "status": 200,
+    "ms": 1,
+    "bytes": 164,
+    "text": "{\"content\":\"# Property and Casualty Insurance Company Specifications\\nData dir for SpecDrivenApp\\n\\nSpecifications generated by Claude Fable (Max)\\n\",\"exists\":true}"
+  },
+  {
+    "method": "GET",
+    "path": "/api/project-settings",
+    "status": 200,
+    "ms": 2,
+    "bytes": 639,
+    "text": "{\"file\":\"/tmp/repo/project-settings.yaml\",\"members\":[{\"name\":\"Dana Whitfield\",\"email\":\"dana.whitfield@acme-insurance.example\"},{\"name\":\"Miguel Santos\",\"email\":\"miguel.santos@acme-insurance.example\"},{\"name\":\"Priya Raman\",\"email\":\"priya.raman@acme-insurance.example\"},{\"name\":\"Jonas Berg\",\"email\":\"jonas.berg@acme-insurance.example\"},{\"name\":\"Aisha Bello\",\"email\":\"aisha.bello@acme-insurance.example\"}],\"codeRepos\":[{\"path\":\"code\",\"dir\":\"/tmp/repo/code\",\"isDefault\":true,\"exists\":true,\"specsLink\":{\"state\":\"missing\"}}],\"defaultCodeRepo\":\"code\",\"authorsInMarkdown\":false,\"canEdit\":true,\"canLink\":true,\""
+  },
+  {
+    "method": "GET",
+    "path": "/api/images",
+    "status": 200,
+    "ms": 1,
+    "bytes": 13,
+    "text": "{\"images\":[]}"
+  },
+  {
+    "method": "GET",
+    "path": "/api/data/tables",
+    "status": 200,
+    "ms": 35,
+    "bytes": 474,
+    "text": "{\"tables\":[{\"name\":\"documents\",\"label\":\"Documents\",\"rows\":16},{\"name\":\"features\",\"label\":\"Features\",\"rows\":14},{\"name\":\"specs\",\"label\":\"Specs\",\"rows\":38},{\"name\":\"pages\",\"label\":\"Pages\",\"rows\":0},{\"name\":\"test_cases\",\"label\":\"Test cases\",\"rows\":12},{\"name\":\"test_plans\",\"label\":\"Test plans\",\"rows\":3},{\"name\":\"test_executions\",\"label\":\"Test executions\",\"rows\":2},{\"name\":\"event_models\",\"label\":\"Event models\",\"rows\":1}],\"documents\":16,\"scannedAt\":\"2026-12-04T19:22:46.680Z\"}"
+  },
+  {
+    "method": "GET",
+    "path": "/api/repo-access",
+    "status": 200,
+    "ms": 1,
+    "bytes": 17,
+    "text": "{\"readOnly\":null}"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/readme",
+    "status": 200,
+    "ms": 1,
+    "bytes": 62,
+    "text": "{\"content\":\"# Demo\\n\\nSaved inside a Worker.\\n\",\"exists\":true}"
+  },
+  {
+    "method": "GET",
+    "path": "/api/readme",
+    "status": 200,
+    "ms": 1,
+    "bytes": 62,
+    "text": "{\"content\":\"# Demo\\n\\nSaved inside a Worker.\\n\",\"exists\":true}"
+  },
+  {
+    "method": "POST",
+    "path": "/api/reload",
+    "status": 200,
+    "ms": 177,
+    "bytes": 260,
+    "text": "{\"message\":\"not a standalone git repository; skipped pull; imported 5 notebook entry(s) into documents; imported 10 roadmap page(s) into documents; imported 5 task(s) into documents; wrote the data format marker; not a standalone git repository; skipped sync\"}"
+  },
+  {
+    "method": "GET",
+    "path": "/api/plugins/marketplaces",
+    "status": 200,
+    "ms": 2,
+    "bytes": 207,
+    "text": "{\"marketplaces\":[{\"name\":\"specdriven\",\"source\":\"https://github.com/SpecDriven/plugins\",\"dir\":\"/tmp/home/marketplaces/specdriven\",\"error\":\"no such file or directory, rm '/tmp/home/marketplaces/specdriven'\"}]}"
+  },
+  {
+    "method": "GET",
+    "path": "/api/logs",
+    "status": 200,
+    "ms": 1,
+    "bytes": 6158,
+    "text": "{\"entries\":[{\"time\":\"2026-12-04T19:22:46.910Z\",\"level\":\"info\",\"component\":\"reload\",\"message\":\"not a standalone git repository; skipped pull; imported 5 notebook entry(s) into documents; imported 10 roadmap page(s) into documents; imported 5 task(s) into documents; wrote the data format marker; not a standalone git repository; skipped sync\",\"attributes\":{}},{\"time\":\"2026-12-04T19:22:46.910Z\",\"level\":\"debug\",\"component\":\"git\",\"message\":\"sync_saved_changes\",\"attributes\":{\"specdriven.dir\":\"/tmp/repo\",\"git.pushed\":\"false\",\"git.message\":\"not a standalone git repository; skipped sync\"}},{\"time\":\"2026"
+  }
+]

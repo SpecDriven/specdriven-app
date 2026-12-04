@@ -19,4 +19,5 @@
 | [Deployment modes](docs/deployment-modes.md) | Demo mode, hosted multi-user |
 | [Hosted on Railway](docs/deployment-railway.md) | The multi-user gateway deployment |
 | [Hosted tenant isolation](docs/hosted-tenant-isolation.md) | Firmer walls between people in the hosted app: the three steps built, and what each closes |
+| [Cloud mode on Cloudflare](docs/cloudflare-migration.md) | A plan to run the hosted app on Workers and Durable Objects, and what four experiments found |
 | [Observability](docs/observability.md) | OpenTelemetry export, log files, the in-app log viewer |
