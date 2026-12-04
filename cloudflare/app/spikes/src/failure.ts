@@ -5,5 +5,7 @@
 
 export function failure(error: unknown): string {
   console.error(error);
-  return error instanceof Error ? error.message : String(error);
+  if (error instanceof Error) return error.message;
+  // Something other than an Error was thrown: it has no stack, only its own text.
+  return `threw ${String(error)}`;
 }
