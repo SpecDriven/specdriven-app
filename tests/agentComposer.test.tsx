@@ -317,3 +317,88 @@ describe("the message box", () => {
     expect(bodies).toEqual([{ text: "hello", refs: ["src/a.ts"] }, { text: "hello" }]);
   });
 });
+
+// specs/agents/agent-pane.feature.md "@ picks a file for the context".
+// (Imported here, not at the top: the specs link to this file's tests by line.)
+import { applyMention, mentionAt } from "../src/frontend/agentChat";
+
+describe("@ picks a file", () => {
+  afterEach(() => {
+    localStorage.clear();
+    agentChat.setAgents([]);
+  });
+
+  test("an @ at the caret opens the list, an e-mail address does not", () => {
+    expect(mentionAt("@", 1)).toEqual({ start: 0, query: "" });
+    expect(mentionAt("Look at @quo", 12)).toEqual({ start: 8, query: "quo" });
+    expect(mentionAt("Look at @quo and", 12)).toEqual({ start: 8, query: "quo" });
+    expect(mentionAt("Look at @quo and", 16)).toBeNull();
+    expect(mentionAt("mail a@b.com", 12)).toBeNull();
+    expect(mentionAt("line\n@src", 9)).toEqual({ start: 5, query: "src" });
+    // Picking puts the name in its place, a space after it.
+    expect(applyMention("Look at @quo", { start: 8, query: "quo" }, "src/quote.ts")).toEqual({
+      draft: "Look at @src/quote.ts ",
+      caret: 22,
+    });
+    expect(applyMention("Fix @q now", { start: 4, query: "q" }, "a.ts")).toEqual({ draft: "Fix @a.ts now", caret: 10 });
+    expect(applyMention("@x", { start: 0, query: "x" }, "my file.md").draft).toBe('@"my file.md" ');
+  });
+
+  test("a file picked from the list is named in the message and goes with it", async () => {
+    const asked: string[] = [];
+    const posts: Record<string, unknown>[] = [];
+    globalThis.fetch = (async (url: string, init: RequestInit = {}) => {
+      if (url.startsWith("/api/agent/files?")) {
+        asked.push(url);
+        const q = new URL(url, "http://localhost").searchParams.get("q");
+        if (q === "zzz") return Response.json({ query: q, results: [] });
+        return Response.json({
+          query: q,
+          results: [
+            { ref: "specs/billing/quotes.feature.md", mention: "specs/billing/quotes.feature.md", path: "specs/billing/quotes.feature.md", name: "quotes.feature.md", indexes: [14, 15, 16] },
+            { ref: "src/quote.ts", mention: "src/quote.ts", path: "src/quote.ts", name: "quote.ts", indexes: [4, 5, 6] },
+          ],
+        });
+      }
+      if (url === "/api/agent/chat" && init.method === "POST") {
+        posts.push(JSON.parse(String(init.body)));
+        return Response.json({ id: "s2" });
+      }
+      return Response.json({ choices: null });
+    }) as unknown as typeof fetch;
+    agentChat.setAgents([CLAUDE_AGENT]);
+    const { host, unmount } = mount(pane());
+    const box = host.querySelector('textarea[aria-label="Message"]') as HTMLTextAreaElement;
+    const options = () => [...host.querySelectorAll('.agent-files [role="option"]')];
+
+    type(box, "Look at @quo");
+    await act(() => Bun.sleep(150));
+    expect(asked.at(-1)).toBe("/api/agent/files?folder=%2Fw%2Fdata&q=quo");
+    expect(options().map((o) => o.querySelector(".agent-files-name")!.textContent)).toEqual(["quotes.feature.md", "quote.ts"]);
+    expect(options()[0]!.querySelector("mark")!.textContent).toBe("quo");
+    expect(options()[0]!.getAttribute("aria-selected")).toBe("true");
+
+    // Down and Enter pick the second: named in the words, a chip above them.
+    key(box, "ArrowDown");
+    expect(options()[1]!.getAttribute("aria-selected")).toBe("true");
+    key(box, "Enter");
+    expect(box.value).toBe("Look at @src/quote.ts ");
+    expect(host.querySelector(".agent-files")).toBeNull();
+    expect([...host.querySelectorAll(".agent-refs li.agent-ref")].map((li) => li.textContent)).toEqual(["quote.ts"]);
+
+    // Nothing matches: the list says so, and Escape closes it.
+    type(box, "Look at @src/quote.ts @zzz");
+    await act(() => Bun.sleep(150));
+    expect(host.querySelector(".agent-files-empty")!.textContent).toBe("No file matches “zzz”");
+    key(box, "Escape");
+    expect(host.querySelector(".agent-files")).toBeNull();
+
+    type(box, "Look at @src/quote.ts");
+    await act(async () => key(box, "Enter"));
+    await act(() => Bun.sleep(5));
+    expect(posts).toHaveLength(1);
+    expect(posts[0]).toMatchObject({ prompt: "Look at @src/quote.ts", refs: ["src/quote.ts"] });
+    unmount();
+    await agentChat.end("s2").catch(() => undefined);
+  });
+});

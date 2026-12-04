@@ -230,6 +230,7 @@ import { agents } from "../plugins/host/agents";
 import { directoryExists, fileExists } from "./fsx";
 import { FilesError, listDir, readFileText, repoPath, writeFileText } from "./files";
 import { compileSearch, findFiles, searchRepo, type SearchOptions } from "./codeSearch";
+import { agentFiles } from "./agentFiles";
 import { readFile } from "node:fs/promises";
 import { currentImageName, imageMime, readImage, storeImage, MAX_IMAGE_BYTES } from "./images";
 import { StillReferenced, deleteImages, listImages } from "./imageCleanup";
@@ -4062,8 +4063,6 @@ const postAgentChat = withWorkFolder(async (folder, req) => {
     worktree?: unknown;
     refs?: unknown;
   };
-  const refs = checkRefs(body.refs);
-  if (typeof refs === "string") return json({ error: refs }, 400);
   if (body.worktree !== undefined && typeof body.worktree !== "boolean") {
     return json({ error: "worktree must be true or false" }, 400);
   }
@@ -4083,6 +4082,10 @@ const postAgentChat = withWorkFolder(async (folder, req) => {
       ? await codeRepoPlace(folder.dir, agent, cwd)
       : await agentPanePlace(folder.dir, agent, cwd);
   if (place instanceof Response) return place;
+  // The files that go with the first message: in the open folder, or picked
+  // with "@" in the folder the session will work in.
+  const refs = checkRefs(body.refs, [cwd ?? sessionWorkDir(place)]);
+  if (typeof refs === "string") return json({ error: refs }, 400);
   const name = (typeof body.name === "string" && cleanLine(body.name)) || "Coding agent session";
   const prompt = typeof body.prompt === "string" && body.prompt.trim() ? body.prompt : undefined;
   let permissionMode: ReturnType<typeof normalizePermissionMode> = null;
@@ -4277,7 +4280,12 @@ const getAgentChatEvents: Handler = (req, params) => {
 
 const postAgentChatMessage: Handler = async (req, params) => {
   const body = (await req.json().catch(() => ({}))) as { text?: unknown; images?: unknown; refs?: unknown };
-  const refs = checkRefs(body.refs);
+  // A file picked with "@" may be in the folder the session works in.
+  const meta = getChatSession(params.id!);
+  const refs = checkRefs(
+    body.refs,
+    meta ? [meta.cwd, ...(meta.worktree ? [meta.worktree.folder, meta.worktree.path] : [])] : [],
+  );
   if (typeof refs === "string") return json({ error: refs }, 400);
   // Images may come without text (specs/agents/agent-pane.feature.md "Paste
   // an image into the message").
@@ -4597,6 +4605,19 @@ const getAgentSource: Handler = async (req) => {
   if (!(await directoryExists(raw))) return json({ error: `Folder not found: ${raw}` }, 404);
   return json(await sourceStatus(resolve(raw)));
 };
+
+// The files the message box's "@" offers (specs/agents/agent-pane.feature.md
+// "@ picks a file for the context"): `folder` is the one the session works
+// in, absolute; the open folder's files come after its own when it is
+// another one.
+const getAgentFiles = withWorkFolder(async (open, req) => {
+  const params = new URL(req.url).searchParams;
+  const raw = params.get("folder") ?? "";
+  if (!isAbsolute(raw)) return json({ error: "folder must be an absolute path" }, 400);
+  if (!(await directoryExists(raw))) return json({ error: `Folder not found: ${raw}` }, 404);
+  const query = (params.get("q") ?? "").trim();
+  return json({ query, results: await agentFiles(resolve(raw), open.dir, query) });
+});
 
 // Bring the code repo up to date before the session: a merge or a rebase the
 // user asked for in the source-check dialog.
@@ -5132,6 +5153,7 @@ const coreRoutes: [method: string, pattern: string, handler: Handler][] = [
   ["POST", "/api/agent/chat/:id/ghostty", unlessHosted(postAgentChatGhostty)],
   ["GET", "/api/agent/folder", unlessHosted(getAgentFolder)],
   ["GET", "/api/agent/source", unlessHosted(getAgentSource)],
+  ["GET", "/api/agent/files", unlessHosted(getAgentFiles)],
   ["POST", "/api/agent/source/refresh", unlessHosted(postAgentSourceRefresh)],
   // "/active" before "/:id": the table is first-match.
   // Extract specs from a code project (src/server/intentApi.ts).

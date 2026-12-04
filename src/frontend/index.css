@@ -9856,6 +9856,55 @@ button.agent-ref-offer:hover {
   font-size: 0.75rem;
 }
 
+/* The "@" popup: a file a row — its name, then its folder, dimmed. */
+.agent-files-item {
+  align-items: center;
+}
+
+.agent-files-icon {
+  flex: none;
+  color: var(--text-3);
+}
+
+.agent-files-name {
+  flex: none;
+  max-width: 60%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-files-name mark {
+  background: none;
+  color: var(--accent-strong);
+  font-weight: 600;
+}
+
+.agent-files-dir {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-3);
+  font-size: 0.75rem;
+}
+
+.agent-files-where {
+  flex: none;
+  padding: 0 0.35rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text-3);
+  font-size: 0.6875rem;
+}
+
+.agent-files-empty {
+  padding: 0.3rem 0.5rem;
+  color: var(--text-3);
+  font-size: 0.75rem;
+}
+
 /* The new-session screen: a few words, then the message box with its bar,
    the pair sitting at the bottom of the pane like a session's composer. */
 .agent-empty {

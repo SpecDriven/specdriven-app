@@ -1001,9 +1001,9 @@ test("only paths inside the open folder are taken", () => {
   expect(checkRefs(Array.from({ length: MAX_REFS + 1 }, (_, i) => `f${i}`))).toBe(`refs must be a list of at most ${MAX_REFS} paths`);
   expect(checkRefs([7])).toBe("refs must be file paths");
   expect(checkRefs(["a\nb"])).toBe("refs must be file paths");
-  expect(checkRefs(["/etc/passwd"])).toBe("refs must be paths inside the open folder");
-  expect(checkRefs(["specs/../../secret"])).toBe("refs must be paths inside the open folder");
-  expect(checkRefs(["C:\\secret"])).toBe("refs must be paths inside the open folder");
+  expect(checkRefs(["/etc/passwd"])).toBe("refs must be paths inside the open folder or the session's folder");
+  expect(checkRefs(["specs/../../secret"])).toBe("refs must be paths inside the open folder or the session's folder");
+  expect(checkRefs(["C:\\secret"])).toBe("refs must be paths inside the open folder or the session's folder");
 });
 
 test("a message's files are shown under it and told to the agent", async () => {
@@ -1037,7 +1037,94 @@ test("a message's files are shown under it and told to the agent", async () => {
   // A path that leaves the open folder is refused, and no turn starts.
   const refused = await api(`/api/agent/chat/${id}/message`, "POST", { text: "x", refs: ["../other/secret"] });
   expect(refused.status).toBe(400);
-  expect(await refused.json()).toEqual({ error: "refs must be paths inside the open folder" });
+  expect(await refused.json()).toEqual({ error: "refs must be paths inside the open folder or the session's folder" });
   expect((await api("/api/agent/chat", "POST", { name: "x", agent: fake.provider.id, refs: ["/abs"] })).status).toBe(400);
   expect(session.sent.at(-1)).toBe("/compact");
+});
+
+// specs/agents/agent-pane.feature.md "@ picks a file for the context": the
+// message box lists the session folder's files, then the open folder's,
+// and a picked file outside the open folder goes by its full path.
+import { agentFiles } from "../src/server/agentFiles";
+import { forgetRepoFiles } from "../src/server/codeSearch";
+
+test("an absolute path is taken only inside the session's folder", () => {
+  expect(checkRefs(["/w/code/src/a.ts"], ["/w/code"])).toEqual(["/w/code/src/a.ts"]);
+  expect(checkRefs(["/w/code/src/../src/a.ts", "specs/q.feature.md"], ["/w/code"])).toEqual([
+    "/w/code/src/a.ts",
+    "specs/q.feature.md",
+  ]);
+  const refusal = "refs must be paths inside the open folder or the session's folder";
+  expect(checkRefs(["/w/code/../secret"], ["/w/code"])).toBe(refusal);
+  expect(checkRefs(["/w/codex/a.ts"], ["/w/code"])).toBe(refusal);
+  expect(checkRefs(["/w/code"], ["/w/code"])).toBe(refusal);
+  expect(checkRefs(["/w/code/a.ts"])).toBe(refusal);
+});
+
+test("the session folder's files come first, then the open folder's, each named for where it goes", async () => {
+  const code = join(root, "code");
+  await Bun.write(join(code, "src", "quoteService.ts"), "");
+  await Bun.write(join(code, "README.md"), "");
+  await Bun.write(join(code, "build", "out.js"), "");
+  await Bun.write(join(code, ".gitignore"), "build/\n");
+  await Bun.write(join(data, "specs", "billing", "quotes.feature.md"), "");
+  // The app's own store is never offered.
+  await Bun.write(join(data, ".specdriven", "automerge", "quotes", "snapshot.bin"), "");
+
+  const hits = await agentFiles(code, data, "quote");
+  expect(hits.map((h) => [h.path, h.ref, h.mention, h.open ?? false])).toEqual([
+    ["src/quoteService.ts", join(code, "src", "quoteService.ts"), "src/quoteService.ts", false],
+    ["specs/billing/quotes.feature.md", "specs/billing/quotes.feature.md", "specs/billing/quotes.feature.md", true],
+  ]);
+  expect(hits[0]!.name).toBe("quoteService.ts");
+  expect(hits[0]!.indexes.length).toBeGreaterThan(0);
+
+  // Nothing typed: the files nearest the top first; ignored ones never.
+  const top = await agentFiles(code, data, "");
+  expect(top.filter((h) => !h.open).map((h) => h.path)).toEqual([".gitignore", "README.md", "src/quoteService.ts"]);
+
+  // The session in the open folder: one list, named alike.
+  const same = await agentFiles(data, data, "quotes");
+  expect(same.map((h) => [h.ref, h.mention, h.open ?? false])).toEqual([
+    ["specs/billing/quotes.feature.md", "specs/billing/quotes.feature.md", false],
+  ]);
+
+  // At most 20 of the session folder's files and 10 of the open folder's.
+  for (let i = 0; i < 25; i++) await Bun.write(join(code, "many", `note${i}.md`), "");
+  for (let i = 0; i < 15; i++) await Bun.write(join(data, "many", `note${i}.md`), "");
+  forgetRepoFiles();
+  const capped = await agentFiles(code, data, "note");
+  expect([capped.filter((h) => !h.open).length, capped.filter((h) => h.open).length]).toEqual([20, 10]);
+
+  // Through the route.
+  const res = await api(`/api/agent/files?folder=${encodeURIComponent(code)}&q=readme`);
+  expect(res.status).toBe(200);
+  expect(((await res.json()) as { results: { path: string }[] }).results.map((r) => r.path)).toEqual(["README.md"]);
+  expect((await api("/api/agent/files?folder=relative")).status).toBe(400);
+  expect((await api(`/api/agent/files?folder=${encodeURIComponent(join(root, "missing"))}`)).status).toBe(404);
+});
+
+test("a file picked in the session's folder goes with a message, told relative to it", async () => {
+  const fake = register();
+  const code = join(root, "code");
+  const file = join(code, "src", "quoteService.ts");
+  await Bun.write(file, "");
+  const res = await api("/api/agent/chat", "POST", { name: "chat", agent: fake.provider.id, prompt: "Fix", cwd: code, refs: [file] });
+  expect(res.status).toBe(200);
+  const { id } = (await res.json()) as ChatSessionMeta;
+  const session = fake.sessions.at(-1)!;
+  await untilStatus(id, "running");
+  expect(session.opts.prompt).toBe("Fix\n\n[Context — file open in SpecDriven: src/quoteService.ts]");
+  session.host.turnEnded();
+  await untilStatus(id, "idle");
+
+  const sent = await api(`/api/agent/chat/${id}/message`, "POST", { text: "Again", refs: [file] });
+  expect(sent.status).toBe(200);
+  expect(session.sent.at(-1)).toBe("Again\n\n[Context — file open in SpecDriven: src/quoteService.ts]");
+  session.host.turnEnded();
+  await untilStatus(id, "idle");
+
+  // Another folder's file is still refused.
+  const other = await api(`/api/agent/chat/${id}/message`, "POST", { text: "x", refs: [join(root, "elsewhere", "a.ts")] });
+  expect(other.status).toBe(400);
 });

@@ -65,12 +65,20 @@ export function sessionWorkDir(place: SessionPlace): string {
 
 export const MAX_REFS = 20;
 
+/** Whether `file` (absolute) is inside `folder`, and not the folder itself. */
+export function insideFolder(folder: string, file: string): boolean {
+  const rel = relative(resolve(folder), resolve(file));
+  return rel !== "" && !rel.startsWith("..") && !isAbsolute(rel);
+}
+
 /**
- * The files a request names, each relative to the open folder — or the
- * words of the refusal. A path that leaves the folder is refused: the pane
- * only ever names what the main pane shows.
+ * The files a request names — or the words of the refusal. Each is
+ * relative to the open folder, or (a file picked with "@", specs/agents/
+ * agent-pane.feature.md "@ picks a file for the context") an absolute path
+ * inside one of `folders`, the folders the session works in. Any other
+ * path is refused: the pane only ever names what it showed.
  */
-export function checkRefs(value: unknown): string[] | string {
+export function checkRefs(value: unknown, folders: readonly string[] = []): string[] | string {
   if (value === undefined) return [];
   if (!Array.isArray(value) || value.length > MAX_REFS) return `refs must be a list of at most ${MAX_REFS} paths`;
   const out: string[] = [];
@@ -78,9 +86,18 @@ export function checkRefs(value: unknown): string[] | string {
     if (typeof raw !== "string" || !raw.trim() || raw.length > 1024 || /[\r\n\0]/.test(raw)) {
       return "refs must be file paths";
     }
-    const path = raw.trim().replace(/\\/g, "/");
-    if (isAbsolute(path) || /^[A-Za-z]:/.test(path) || path.split("/").includes("..")) {
-      return "refs must be paths inside the open folder";
+    const trimmed = raw.trim();
+    let path: string;
+    if (isAbsolute(trimmed)) {
+      if (!folders.some((folder) => insideFolder(folder, trimmed))) {
+        return "refs must be paths inside the open folder or the session's folder";
+      }
+      path = resolve(trimmed);
+    } else {
+      path = trimmed.replace(/\\/g, "/");
+      if (/^[A-Za-z]:/.test(path) || path.startsWith("/") || path.split("/").includes("..")) {
+        return "refs must be paths inside the open folder or the session's folder";
+      }
     }
     if (!out.includes(path)) out.push(path);
   }

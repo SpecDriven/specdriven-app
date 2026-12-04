@@ -851,6 +851,62 @@ export function composeRefs(
   return { refs, offer: current !== null && !state.follow && !isPinned ? current : null };
 }
 
+// --- "@" picks a file ---------------------------------------------------------
+// (specs/agents/agent-pane.feature.md "@ picks a file for the context")
+
+/** At most this many files go with one message (src/server/agent.ts MAX_REFS). */
+export const MAX_REFS = 20;
+
+/** One file the "@" popup offers (src/server/agentFiles.ts AgentFileHit). */
+export interface AgentFileHit {
+  /** What the message's refs carry. */
+  ref: string;
+  /** How the message's words name it: short, the refs carry the full path. */
+  mention: string;
+  /** Relative to the folder it was found in. */
+  path: string;
+  name: string;
+  indexes: number[];
+  /** Found in the open folder, which is not the session's. */
+  open?: true;
+}
+
+/**
+ * The "@" being typed at the caret: an "@" at the start of the text or
+ * after a space, and what follows it up to the caret with no space in
+ * between. Null when the caret is not in one — so an e-mail address
+ * ("a@b.com") opens nothing.
+ */
+export function mentionAt(draft: string, caret: number): { start: number; query: string } | null {
+  const head = draft.slice(0, Math.max(0, Math.min(caret, draft.length)));
+  const match = /(^|\s)@(\S*)$/.exec(head);
+  if (!match) return null;
+  return { start: head.length - match[2]!.length - 1, query: match[2]! };
+}
+
+/** The draft after picking a file: the "@" and what was typed become
+    `@<mention> `, the caret after it. A name with a space is quoted. */
+export function applyMention(
+  draft: string,
+  at: { start: number; query: string },
+  mention: string,
+): { draft: string; caret: number } {
+  const end = at.start + 1 + at.query.length;
+  const named = /\s/.test(mention) ? `@"${mention}"` : `@${mention}`;
+  const before = draft.slice(0, at.start) + named + " ";
+  const after = draft.slice(end).replace(/^ /, "");
+  return { draft: before + after, caret: before.length };
+}
+
+/** The files the "@" popup offers for what was typed after it. */
+export async function fetchAgentFiles(folder: string, query: string, signal?: AbortSignal): Promise<AgentFileHit[]> {
+  const params = new URLSearchParams({ folder, q: query });
+  const res = await fetch(`/api/agent/files?${params}`, signal ? { signal } : undefined);
+  const body = (await res.json().catch(() => ({}))) as { results?: AgentFileHit[]; error?: string };
+  if (!res.ok) throw new Error(body.error ?? `Listing the files failed (${res.status})`);
+  return body.results ?? [];
+}
+
 // --- Geometry --------------------------------------------------------------
 
 // Wide enough for the composer bar's one row — folder, model, effort, mode
