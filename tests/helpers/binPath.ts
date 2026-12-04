@@ -17,12 +17,28 @@ function quote(path: string): string {
   return `'${path.replace(/'/g, `'\\''`)}'`;
 }
 
+/** The machine's PATH as the test process started with it, before isolatePath(). */
+let systemPath: string | undefined;
+
 /** Replace PATH with a directory holding git and nothing else. */
 export function isolatePath(): void {
+  systemPath ??= process.env.PATH ?? "";
   const realGit = which("git");
   const dir = mkdtempSync(join(tmpdir(), "specdriven-path-"));
   if (realGit) linkExecutable(dir, "git", `#!/bin/sh\nexec ${quote(realGit)} "$@"\n`);
   process.env.PATH = dir;
+}
+
+/**
+ * Absolute path of one of the machine's own tools (zip, unzip, python3), or
+ * null — looked up on the PATH from before isolatePath(), which the isolated
+ * PATH hides. Run it by that path: a bare name in Bun.$ or Bun.spawn is not
+ * found. Never guard a test with plain Bun.which(name): on Bun 1.4.5 it
+ * reads the PATH the process started with, not process.env.PATH, so it finds
+ * a tool that Bun.$ then cannot run.
+ */
+export function systemWhich(bin: string): string | null {
+  return Bun.which(bin, { PATH: systemPath ?? process.env.PATH ?? "" });
 }
 
 export interface FakeGh {
