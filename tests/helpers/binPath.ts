@@ -17,8 +17,22 @@ function quote(path: string): string {
   return `'${path.replace(/'/g, `'\\''`)}'`;
 }
 
+/** The PATH this process started with, before isolatePath() replaced it. */
+let machinePath = process.env.PATH ?? "";
+
+/**
+ * Where the machine's own `name` is (unzip, zip…), found on the PATH the
+ * process started with — the isolated PATH holds only git, and Bun Shell
+ * looks commands up on the current PATH since Bun 1.4. Call a tool a test
+ * needs by this path; null where the machine has none.
+ */
+export function systemBin(name: string): string | null {
+  return Bun.which(name, { PATH: machinePath });
+}
+
 /** Replace PATH with a directory holding git and nothing else. */
 export function isolatePath(): void {
+  machinePath = process.env.PATH ?? "";
   const realGit = which("git");
   const dir = mkdtempSync(join(tmpdir(), "specdriven-path-"));
   if (realGit) linkExecutable(dir, "git", `#!/bin/sh\nexec ${quote(realGit)} "$@"\n`);

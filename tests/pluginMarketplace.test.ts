@@ -11,7 +11,7 @@
 
 import { $ } from "bun";
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { applyStartupState, autoInstalledOnStart, handleApi, matchApi, reloader, syncedOnStart } from "../src/server/api";
@@ -663,7 +663,7 @@ test("a repository that is a marketplace already, or cannot be pushed to, is ref
   await $`git init -q --bare ${bare}`.quiet();
   const hook = join(bare, "hooks", "pre-receive");
   await writeFile(hook, "#!/bin/sh\necho 'read-only for you' >&2\nexit 1\n");
-  await $`chmod +x ${hook}`.quiet();
+  await chmod(hook, 0o755);
   await expect(initMarketplace(bare, { configured: [], templateDir: template })).rejects.toThrow(/Could not push to .*read-only for you/s);
   expect((await $`git -C ${bare} for-each-ref`.text()).trim()).toBe("");
   // A url that does not clone.
