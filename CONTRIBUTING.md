@@ -12,9 +12,7 @@ We are unable to accept pull requests, for two reasons:
 - **Resources.** A careful review of an outside change costs more than
   writing it ourselves, and we are a small team.
 
-Pull requests opened against this repository are closed automatically, with
-a link back here. Forks are welcome — the code is
-[Apache-2.0](LICENSE.md).
+Forks are welcome — the code is [Apache-2.0](LICENSE.md).
 
 ## Propose specs instead
 
