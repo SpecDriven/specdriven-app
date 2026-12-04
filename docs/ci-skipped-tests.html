@@ -177,7 +177,7 @@
 
 <h2>How CI is wired</h2>
 <div class="card">
-<p><code>.github/workflows/test.yml</code> — three jobs, all <code>runs-on: ubuntu-latest</code>, Bun <code>1.3.14</code>, no OS matrix:</p>
+<p><code>.github/workflows/test.yml</code> — three jobs, all <code>runs-on: ubuntu-latest</code>, Bun <code>1.4.5</code>, no OS matrix:</p>
 <ul>
   <li><strong>test</strong> — <code>bun test</code> with <code>SPECDRIVEN_ALL_ENGINES: "1"</code>. No name filter, no path filter; the test scope comes entirely from <code>bunfig.toml</code>.</li>
   <li><strong>typecheck</strong> — <code>bun run typecheck</code> (<code>tsc --noEmit -p .</code>).</li>
