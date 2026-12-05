@@ -4,6 +4,11 @@ What changed in each release of SpecDriven, newest first. `bun run bump` writes
 each version's section from the pull requests merged since the version before
 it ([docs/releasing.md](docs/releasing.md)).
 
+## v0.1.314 — 2026-12-04
+
+- Agent pane: @ picks a file for the session's context ([#549](https://github.com/SpecDriven/specdriven-app/pull/549))
+- Cloud mode on Cloudflare: a plan, and four experiments that test it ([#544](https://github.com/SpecDriven/specdriven-app/pull/544))
+
 ## v0.1.313 — 2026-12-04
 
 - Docker images: tini runs as process 1 and collects orphaned processes; CI tests on Bun 1.4.5 ([#543](https://github.com/SpecDriven/specdriven-app/pull/543))
