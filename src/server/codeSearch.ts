@@ -88,30 +88,38 @@ function snapshotNames(files: string[]) {
 /** How long a file list is good for: a new file shows in a search this soon. */
 const LIST_TTL_MS = 3000;
 
-let listed: { root: string; at: number; files: Promise<RepoFiles> } | null = null;
+/** How many folders' lists are kept: the open code repository, and the
+    folders the agent pane's "@" lists (a session's, the specs'). */
+const LISTS_KEPT = 4;
+
+const listed = new Map<string, { at: number; files: Promise<RepoFiles> }>();
 
 /** The repository's files — git's list, or the walk's — kept for LIST_TTL_MS. */
 function listRepoFiles(root: string): Promise<RepoFiles> {
   const key = resolve(root);
-  if (listed && listed.root === key && Date.now() - listed.at < LIST_TTL_MS) return listed.files;
+  const kept = listed.get(key);
+  if (kept && Date.now() - kept.at < LIST_TTL_MS) return kept.files;
   const files = (async (): Promise<RepoFiles> => ({ files: (await gitRepoFiles(key)) ?? (await walkRepoFiles(key)) }))();
-  const entry = { root: key, at: Date.now(), files };
-  listed = entry;
+  const entry = { at: Date.now(), files };
+  listed.delete(key);
+  listed.set(key, entry);
+  // The oldest list goes first.
+  while (listed.size > LISTS_KEPT) listed.delete(listed.keys().next().value!);
   // The time runs from when the list was read; a failed read is not kept.
   files.then(
     () => {
       entry.at = Date.now();
     },
     () => {
-      if (listed === entry) listed = null;
+      if (listed.get(key) === entry) listed.delete(key);
     },
   );
   return files;
 }
 
-/** Drop the kept list: the next search reads the files again. */
+/** Drop the kept lists: the next search reads the files again. */
 export function forgetRepoFiles(): void {
-  listed = null;
+  listed.clear();
 }
 
 // --- Find a file by name ------------------------------------------------------
@@ -151,6 +159,21 @@ export async function findFiles(root: string, query: string, limit = 50): Promis
     return { path, name, indexes: indexes.sort((a, b) => a - b) };
   });
   return { results, total: found.total };
+}
+
+/**
+ * What a bare "@" lists before anything is typed (specs/agents/agent-pane
+ * .feature.md "@ picks a file for the context"): the files nearest the top
+ * of the folder first, then by path.
+ */
+export async function topFiles(root: string, limit = 50): Promise<{ results: FileHit[]; total: number }> {
+  const { files } = await listRepoFiles(root);
+  const depth = (p: string) => p.split("/").length;
+  const results = [...files]
+    .sort((a, b) => depth(a) - depth(b) || a.localeCompare(b))
+    .slice(0, limit)
+    .map((path): FileHit => ({ path, name: path.slice(path.lastIndexOf("/") + 1), indexes: [] }));
+  return { results, total: files.length };
 }
 
 // --- Find text ----------------------------------------------------------------

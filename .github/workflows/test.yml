@@ -98,5 +98,14 @@ jobs:
       # override would break the minimatch 3 users, and a scoped one makes
       # Bun write lockfile v3, which Bun 1.3.14 can't read. Drop this ignore
       # with the one above, once those tools move to minimatch 11.
+      #
+      # GHSA-c6wh-w8c3-cv3g (glob <=14.0.5, an absolute `ignore` pattern is
+      # skipped when the root or cwd path holds braces; ignored 2026-12-04) is
+      # fixed only in glob 14.0.6. The one copy, glob 7.2.3, comes through
+      # electron-builder's @electron/asar (app-builder-lib pins asar 3.4.1,
+      # which needs glob ^7) and rimraf 2: build tooling that packs the
+      # desktop app from this checkout, never app code. Glob 14 has another
+      # API, so an override would break asar. Drop this ignore once
+      # electron-builder moves to an asar on a fixed glob.
       - name: Audit dependencies
-        run: bun audit --ignore GHSA-ch52-4w7c-c8xp --ignore GHSA-g3hv-75wg-m249 --ignore GHSA-fc5q-39xc-vjpf --ignore GHSA-c859-jr93-m5j4
+        run: bun audit --ignore GHSA-ch52-4w7c-c8xp --ignore GHSA-g3hv-75wg-m249 --ignore GHSA-fc5q-39xc-vjpf --ignore GHSA-c859-jr93-m5j4 --ignore GHSA-c6wh-w8c3-cv3g

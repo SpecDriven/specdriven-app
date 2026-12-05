@@ -54,13 +54,16 @@ import { toast } from "./Toasts";
 import { cleanLine, cleanText } from "../server/text";
 import {
   HISTORY_START,
+  MAX_REFS,
   agentChat,
   applyCommand,
+  applyMention,
   canContinue,
   canOpenAnother,
   composeRefs,
   defaultSessionName,
   describeAgent,
+  fetchAgentFiles,
   filterCommands,
   folderBranch,
   formatCost,
@@ -72,6 +75,7 @@ import {
   isHelpCommand,
   loadFolderInfo,
   loadSourceStatus,
+  mentionAt,
   nestedToolCount,
   pushPromptHistory,
   readAgentFollow,
@@ -97,6 +101,7 @@ import {
   writeAgentWorktree,
   type AgentChatStore,
   type AgentChoices,
+  type AgentFileHit,
   type AgentDescriptor,
   type AgentOffer,
   type ChatSessionMeta,
@@ -317,6 +322,7 @@ export function AgentPane({
             askFolder={askFolder}
             ghostty={ghostty}
             refs={refs}
+            openFolder={dataRepo}
           />
         </>
       ) : (
@@ -1351,8 +1357,9 @@ function EmptyState({
         disabled={!room}
         canSend={room}
         autoFocus
-        hint="Enter to start · Shift+Enter for a new line · ↑ for sent messages"
+        hint="Enter to start · Shift+Enter for a new line · @ for files · ↑ for sent messages"
         refs={refs}
+        files={workDir ? { folder: workDir, open: dataRepo } : undefined}
         left={left}
         right={right}
         imagesFrom={{ label: picked.label, canRead: picked.capabilities.images === true }}
@@ -2075,6 +2082,36 @@ function QuestionCard({
   );
 }
 
+/** Where a file's matched characters fall in its name (the server marks its path). */
+function nameMarks(f: Pick<AgentFileHit, "path" | "name" | "indexes">): number[] {
+  const offset = f.path.length - f.name.length;
+  return f.indexes.filter((i) => i >= offset).map((i) => i - offset);
+}
+
+/** Text with the characters at `marks` shown as matched. */
+function Highlighted({ text, marks }: { text: string; marks: readonly number[] }) {
+  if (marks.length === 0) return <>{text}</>;
+  const set = new Set(marks);
+  const parts: ReactNode[] = [];
+  let run = "";
+  let marked = false;
+  const flush = () => {
+    if (!run) return;
+    parts.push(marked ? <mark key={parts.length}>{run}</mark> : run);
+    run = "";
+  };
+  for (let i = 0; i < text.length; i++) {
+    const m = set.has(i);
+    if (m !== marked) {
+      flush();
+      marked = m;
+    }
+    run += text[i];
+  }
+  flush();
+  return <>{parts}</>;
+}
+
 /**
  * The message box both a session and the new-session screen use: the
  * textarea with its "/" popup, and the bar under it (`bar`), with Send at
@@ -2100,6 +2137,7 @@ export function ComposerBox({
   autoFocus,
   imagesFrom,
   refs,
+  files,
   onSend,
 }: {
   listKey: string;
@@ -2122,6 +2160,11 @@ export function ComposerBox({
   imagesFrom: { label: string; canRead: boolean };
   /** The files that go with the message; absent, none do. */
   refs?: RefsControl;
+  /** What "@" lists (specs/agents/agent-pane.feature.md "@ picks a file
+      for the context"): the folder the session works in, and the open
+      folder, whose files follow when it is another one. Absent, or without
+      `refs`, "@" is only a character. */
+  files?: { folder: string; open: string | null };
   onSend: (text: string, images: ImageUpload[], refs: string[]) => Promise<void>;
 }) {
   const [draft, setDraft] = useState("");
@@ -2148,6 +2191,40 @@ export function ComposerBox({
   useEffect(() => {
     setSlashIndex(0);
   }, [slash.query]);
+  // The "@" popup: the files whose name holds what follows the "@", asked
+  // of the server a moment after the typing stops.
+  const at = files && refs && !disabled && !popup ? mentionAt(draft, caret) : null;
+  const atQuery = at?.query ?? null;
+  const filesFolder = files?.folder ?? null;
+  // The last answer and what it was for: while the next one is on its way
+  // the list stays, but Enter does not pick from it.
+  const [hits, setHits] = useState<{ query: string; items: AgentFileHit[] } | null>(null);
+  const [fileIndex, setFileIndex] = useState(0);
+  useEffect(() => {
+    if (atQuery === null || filesFolder === null) {
+      setHits(null);
+      return;
+    }
+    const controller = new AbortController();
+    const timer = setTimeout(
+      () => {
+        fetchAgentFiles(filesFolder, atQuery, controller.signal)
+          .then((items) => setHits({ query: atQuery, items }))
+          .catch(() => {
+            if (!controller.signal.aborted) setHits({ query: atQuery, items: [] });
+          });
+      },
+      atQuery ? 80 : 0,
+    );
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [atQuery, filesFolder]);
+  useEffect(() => setFileIndex(0), [hits]);
+  const filePopup = at !== null && !dismissed && hits !== null;
+  const fileItems = filePopup ? hits.items : [];
+  const fresh = filePopup && hits.query === atQuery;
   // A recalled message is not a "/" being typed: its popup stays shut.
   const recalled = useRef(false);
   useEffect(() => {
@@ -2223,7 +2300,50 @@ export function ComposerBox({
       el.setSelectionRange(next.length, next.length);
     });
   };
+  // A picked file: its name in the words, and the file in the context.
+  const pickFile = (hit: AgentFileHit) => {
+    if (!at || !refs) return;
+    const next = applyMention(draft, at, hit.mention);
+    setDraft(next.draft);
+    setCaret(next.caret);
+    requestAnimationFrame(() => {
+      const el = ref.current;
+      if (!el) return;
+      el.focus();
+      el.setSelectionRange(next.caret, next.caret);
+    });
+    const pinned = refs.state.pinned;
+    if (pinned.includes(hit.ref)) return;
+    if (pinned.length >= MAX_REFS) {
+      toast.error(`At most ${MAX_REFS} files go with one message`);
+      return;
+    }
+    refs.onChange({ ...refs.state, pinned: [...pinned, hit.ref] });
+  };
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (filePopup) {
+      if (fileItems.length > 0 && e.key === "ArrowDown") {
+        e.preventDefault();
+        setFileIndex((i) => (i + 1) % fileItems.length);
+        return;
+      }
+      if (fileItems.length > 0 && e.key === "ArrowUp") {
+        e.preventDefault();
+        setFileIndex((i) => (i - 1 + fileItems.length) % fileItems.length);
+        return;
+      }
+      if (fileItems.length > 0 && (e.key === "Tab" || (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing))) {
+        e.preventDefault();
+        if (fresh) pickFile(fileItems[fileIndex] ?? fileItems[0]!);
+        return;
+      }
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        setDismissed(true);
+        return;
+      }
+    }
     if (popup) {
       if (e.key === "ArrowDown") {
         e.preventDefault();
@@ -2280,8 +2400,39 @@ export function ComposerBox({
     }
   };
   const listId = `agent-slash-${listKey}`;
+  const fileListId = `agent-files-${listKey}`;
+  const openName = files?.open ? basename(folderPath(files.open)) : "";
   return (
     <div className="agent-composer">
+      {filePopup && (
+        <div className="agent-slash agent-files" role="listbox" id={fileListId} aria-label="Files">
+          {fileItems.length === 0 && (
+            <div className="agent-files-empty" role="status">
+              {at.query ? `No file matches “${at.query}”` : "No files in this folder"}
+            </div>
+          )}
+          {fileItems.map((f, i) => (
+            <button
+              type="button"
+              key={`${f.open ? "o" : "s"}:${f.path}`}
+              role="option"
+              id={`${fileListId}-${i}`}
+              aria-selected={i === fileIndex}
+              className="agent-slash-item agent-files-item"
+              title={f.mention}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => pickFile(f)}
+            >
+              <FileText size={12} aria-hidden="true" className="agent-files-icon" />
+              <span className="agent-files-name">
+                <Highlighted text={f.name} marks={nameMarks(f)} />
+              </span>
+              <span className="agent-files-dir">{f.path.slice(0, f.path.length - f.name.length).replace(/\/$/, "")}</span>
+              {f.open && openName && <span className="agent-files-where">{openName}</span>}
+            </button>
+          ))}
+        </div>
+      )}
       {popup && (
         <div className="agent-slash" role="listbox" id={listId} aria-label="Slash commands">
           {slash.items.map((c, i) => (
@@ -2322,7 +2473,10 @@ export function ComposerBox({
               ))}
           </ul>
           {commands.length === 0 && <p>The agent's own commands are listed once a session has started.</p>}
-          <p>Enter sends · Shift+Enter starts a new line · ↑ and ↓ recall sent messages · Esc closes this</p>
+          <p>
+            Enter sends · Shift+Enter starts a new line · ↑ and ↓ recall sent messages
+            {files && refs ? " · @ adds a file to the context" : ""} · Esc closes this
+          </p>
         </div>
       )}
       <div className="agent-composer-box" data-disabled={disabled || undefined}>
@@ -2409,8 +2563,14 @@ export function ComposerBox({
           aria-label="Message"
           aria-autocomplete="list"
           spellCheck={spellCheck}
-          aria-controls={popup ? listId : undefined}
-          aria-activedescendant={popup ? `${listId}-${slashIndex}` : undefined}
+          aria-controls={popup ? listId : filePopup ? fileListId : undefined}
+          aria-activedescendant={
+            popup
+              ? `${listId}-${slashIndex}`
+              : filePopup && fileItems.length > 0
+                ? `${fileListId}-${fileIndex}`
+                : undefined
+          }
           onChange={(e) => {
             // Typing makes the text a new draft: Up starts from the newest again.
             setCursor(HISTORY_START);
@@ -2455,6 +2615,7 @@ function Composer({
   askFolder,
   ghostty = false,
   refs,
+  openFolder = null,
 }: {
   session: SessionState;
   agent: AgentDescriptor;
@@ -2464,6 +2625,8 @@ function Composer({
   /** A worktree session's branch opens a Ghostty shell in the worktree. */
   ghostty?: boolean;
   refs?: RefsControl;
+  /** The folder open in the app, whose files "@" lists after the session's. */
+  openFolder?: string | null;
 }) {
   const meta = session.meta;
   const id = meta.id;
@@ -2478,7 +2641,7 @@ function Composer({
   const fail = (e: Error) => toast.error(e.message);
   const hint =
     status === "idle"
-      ? "Enter to send · Shift+Enter for a new line · / for commands · ↑ for sent messages"
+      ? "Enter to send · Shift+Enter for a new line · / for commands · @ for files · ↑ for sent messages"
       : status === "starting"
         ? `${who} is starting…`
         : status === "running"
@@ -2560,6 +2723,7 @@ function Composer({
       right={right}
       imagesFrom={{ label: who, canRead: agent.capabilities.images === true }}
       refs={refs}
+      files={{ folder: shown, open: openFolder }}
       onSend={(text, images, sent) => agentChat.send(id, text, images, sent)}
     />
   );
