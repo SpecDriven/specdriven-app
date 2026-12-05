@@ -4,6 +4,10 @@ What changed in each release of SpecDriven, newest first. `bun run bump` writes
 each version's section from the pull requests merged since the version before
 it ([docs/releasing.md](docs/releasing.md)).
 
+## v0.1.315 — 2026-12-04
+
+- Project: a built-in plugin that shows the spec folder's code repository on its own tab ([#548](https://github.com/SpecDriven/specdriven-app/pull/548))
+
 ## v0.1.314 — 2026-12-04
 
 - Agent pane: @ picks a file for the session's context ([#549](https://github.com/SpecDriven/specdriven-app/pull/549))
