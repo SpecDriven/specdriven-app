@@ -48,6 +48,7 @@ export function resultRows(
   active: string | null,
   store: Pick<FilesStore, "goTo">,
   navigate: Navigate,
+  hrefOf: (view: FilesView) => string = filesPath,
 ): ReactNode[] {
   const rows: ReactNode[] = [];
   const open = (path: string, match: LineMatch) => {
@@ -55,7 +56,7 @@ export function resultRows(
     navigate({ path }, { push: true });
   };
   for (const file of found) {
-    const href = filesPath({ path: file.path });
+    const href = hrefOf({ path: file.path });
     const folder = folderOf(file.path);
     rows.push(
       <SidebarRow
@@ -167,16 +168,19 @@ export function FilesSearchResults({
   navigate,
   store = fileSearch,
   listRef,
+  hrefOf,
 }: {
   active: string | null;
   navigate: Navigate;
   store?: SearchStore;
   listRef?: React.RefObject<HTMLDivElement | null>;
+  /** The url of a result's file; the Files tab's when left out. */
+  hrefOf?: (view: FilesView) => string;
 }) {
   const state = useSyncExternalStore(store.subscribe, store.getState, store.getState);
   return (
     <div className="page-rows files-tree files-results" role="tree" aria-label="Search results" ref={listRef} onKeyDown={listKeyDown}>
-      {resultRows(state.files, active, files, navigate)}
+      {resultRows(state.files, active, files, navigate, hrefOf)}
     </div>
   );
 }

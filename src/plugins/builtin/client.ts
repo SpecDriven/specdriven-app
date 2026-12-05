@@ -7,6 +7,8 @@ import issues from "./issues/client";
 import { manifest as issuesManifest } from "./issues/manifest";
 import notebook from "./notebook/client";
 import { manifest as notebookManifest } from "./notebook/manifest";
+import project from "./project/client";
+import { manifest as projectManifest } from "./project/manifest";
 import roadmap from "./roadmap/client";
 import { manifest as roadmapManifest } from "./roadmap/manifest";
 import specs from "./specs/client";
@@ -32,4 +34,7 @@ export const builtinClientPlugins: ClientPlugin[] = [
   { manifest: issuesManifest, plugin: issues },
   { manifest: testsManifest, plugin: tests },
   { manifest: selfFixManifest, plugin: selfFix },
+  // The folder's code repository, shown the way a code repository opened
+  // directly is (src/frontend/files/).
+  { manifest: projectManifest, plugin: project },
 ];

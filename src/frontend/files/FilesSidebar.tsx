@@ -24,6 +24,7 @@ export function treeRows(
   navigate: Navigate,
   path = "",
   depth = 0,
+  hrefOf: (view: FilesView) => string = filesPath,
 ): ReactNode[] {
   const listing = state.dirs[path];
   const indent = { paddingLeft: `${0.6 + depth * 0.9}rem` };
@@ -64,12 +65,12 @@ export function treeRows(
           }}
         />,
       );
-      if (open) rows.push(...treeRows(state, active, store, navigate, entry.path, depth + 1));
+      if (open) rows.push(...treeRows(state, active, store, navigate, entry.path, depth + 1, hrefOf));
     } else {
       rows.push(
         <SidebarRow
           key={entry.path}
-          href={filesPath({ path: entry.path })}
+          href={hrefOf({ path: entry.path })}
           active={entry.path === active}
           level={depth + 1}
           title={entry.link ? `${entry.path} (a link)` : entry.path}
@@ -107,7 +108,22 @@ export function filesKeyDown(e: KeyboardEvent<HTMLElement>, store: Pick<FilesSto
   listKeyDown(e);
 }
 
-export function FilesSidebar({ view, navigate }: { view: FilesView | null; navigate: Navigate }) {
+export function FilesSidebar({
+  view,
+  navigate,
+  tabId = "files",
+  title = "Files",
+  hrefOf = filesPath,
+}: {
+  view: FilesView | null;
+  navigate: Navigate;
+  /** The tab the panel belongs to: the Files tab, or one that shows a repository the same way. */
+  tabId?: string;
+  /** The section's head, which opens the tab's home. */
+  title?: string;
+  /** The url of a view on that tab. */
+  hrefOf?: (view: FilesView) => string;
+}) {
   const state = useSyncExternalStore(files.subscribe, files.getState, files.getState);
   const search = useSyncExternalStore(fileSearch.subscribe, fileSearch.getState, fileSearch.getState);
   const listRef = useRef<HTMLDivElement>(null);
@@ -142,11 +158,11 @@ export function FilesSidebar({ view, navigate }: { view: FilesView | null; navig
     return () => window.removeEventListener("focus", onFocus);
   }, []);
   return (
-    <div className="side-panel page-list files-panel" role="tabpanel" id="side-panel-files" aria-labelledby="side-tab-files">
+    <div className="side-panel page-list files-panel" role="tabpanel" id={`side-panel-${tabId}`} aria-labelledby={`side-tab-${tabId}`}>
       <SidebarSection
         label={
-          <a href="/" className={view?.path === null ? "active" : undefined} onClick={(e) => spaClick(e, () => navigate(FILES_HOME, { push: true }))}>
-            Files
+          <a href={hrefOf(FILES_HOME)} className={view?.path === null ? "active" : undefined} onClick={(e) => spaClick(e, () => navigate(FILES_HOME, { push: true }))}>
+            {title}
           </a>
         }
         actions={
@@ -182,7 +198,7 @@ export function FilesSidebar({ view, navigate }: { view: FilesView | null; navig
         )}
       </SidebarSection>
       {searching ? (
-        <FilesSearchResults active={active} navigate={navigate} listRef={resultsRef} />
+        <FilesSearchResults active={active} navigate={navigate} listRef={resultsRef} hrefOf={hrefOf} />
       ) : (
         <div
           className="page-rows files-tree"
@@ -191,7 +207,7 @@ export function FilesSidebar({ view, navigate }: { view: FilesView | null; navig
           ref={listRef}
           onKeyDown={(e) => filesKeyDown(e, files)}
         >
-          {treeRows(state, active, files, navigate)}
+          {treeRows(state, active, files, navigate, "", 0, hrefOf)}
         </div>
       )}
     </div>

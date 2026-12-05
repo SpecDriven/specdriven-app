@@ -10,6 +10,8 @@ import issues from "./issues/host";
 import { manifest as issuesManifest } from "./issues/manifest";
 import notebook from "./notebook/host";
 import { manifest as notebookManifest } from "./notebook/manifest";
+import project from "./project/host";
+import { manifest as projectManifest } from "./project/manifest";
 import roadmap from "./roadmap/host";
 import { manifest as roadmapManifest } from "./roadmap/manifest";
 import selfFix from "./self-fix/host";
@@ -57,6 +59,8 @@ export const builtinHostPlugins: HostPlugin[] = [
   { manifest: issuesManifest, plugin: issues },
   { manifest: testsManifest, plugin: tests, hasData: hasTests },
   { manifest: selfFixManifest, plugin: selfFix },
+  // The folder's code repository: nothing of its own in the data folder.
+  { manifest: projectManifest, plugin: project },
   // The coding agents are marketplace plugins (specs/agents/agent-plugins
   // .feature.md): the app installs them where it finds their commands
   // (src/plugins/host/autoInstall.ts).

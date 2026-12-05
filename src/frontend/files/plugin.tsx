@@ -12,6 +12,7 @@ import type { FileHit } from "../../server/codeSearch";
 import type { Context, Plugin } from "../../plugins/kernel";
 import type { TabPlugin } from "../../plugins/client/tabs";
 import { repoDisplayName } from "../route";
+import { FILES_API, filesApi, setFilesApi } from "./api";
 import { files } from "./filesStore";
 import { FilesPane, readmeOf } from "./FilesPane";
 import { FilesSidebar } from "./FilesSidebar";
@@ -29,7 +30,7 @@ export const FILES_TAB = "files";
 export async function findFiles(query: string, signal?: AbortSignal): Promise<FileHit[]> {
   const q = query.trim();
   if (!q) return [];
-  const res = await fetch(`/api/files/find?q=${encodeURIComponent(q)}`, { signal });
+  const res = await fetch(filesApi(`/find?q=${encodeURIComponent(q)}`), { signal });
   const body = (await res.json().catch(() => null)) as { results?: FileHit[]; error?: string } | null;
   if (!res.ok) throw new Error(body?.error ?? `Search failed (${res.status})`);
   return body?.results ?? [];
@@ -107,6 +108,8 @@ export const filesPlugin: Plugin<Context, FilesConfig> = {
     parse: (raw) => ({ codeRepo: String((raw as Partial<FilesConfig> | undefined)?.codeRepo ?? "") }),
   },
   async apply(ctx, config) {
+    // The open folder's own routes, whatever a tab before this one read from.
+    setFilesApi(FILES_API);
     // The tree's top folder before the tab shows, so a deep link that
     // follows the mount — and home's README — find it there.
     await files.configure(config.codeRepo);

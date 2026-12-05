@@ -175,6 +175,7 @@ test("Specs alone, and every other optional setting on except IntelliJ IDEA", as
     ["issues", false, false],
     ["tests", false, false],
     ["self-fix", false, false],
+    ["project", false, false],
   ]);
 });
 

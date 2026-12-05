@@ -7246,7 +7246,12 @@ export function App() {
             prompt={prompt}
             confirm={confirm}
             browseFolder={canChooseFolder ? () => chooseFolderNative("code-repo") : undefined}
-            onChanged={() => void loadFeatures()}
+            onChanged={() => {
+              void loadFeatures();
+              // The Project tab shows the default code repo: another, or
+              // the first, shows without waiting for the reload tick.
+              client.emit("project/changed");
+            }}
             onClose={closeAppPage}
           />
         ) : appPageShown === "plugins" ? (

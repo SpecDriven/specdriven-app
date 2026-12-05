@@ -6,6 +6,7 @@
 import type { PluginManifest } from "../manifest";
 import { manifest as issues } from "./issues/manifest";
 import { manifest as notebook } from "./notebook/manifest";
+import { manifest as project } from "./project/manifest";
 import { manifest as roadmap } from "./roadmap/manifest";
 import { manifest as selfFix } from "./self-fix/manifest";
 import { manifest as specs } from "./specs/manifest";
@@ -20,6 +21,7 @@ export const builtinManifests: readonly PluginManifest[] = [
   issues,
   tests,
   selfFix,
+  project,
 ];
 
 /** The manifest of a built-in plugin, by id. */
