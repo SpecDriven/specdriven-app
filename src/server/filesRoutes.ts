@@ -9,7 +9,7 @@
 
 import { refreshSource } from "./agentSource";
 import { compileSearch, findFiles, searchRepo, type SearchOptions } from "./codeSearch";
-import { FilesError, listDir, readFileText, repoPath, writeFileText } from "./files";
+import { FilesError, listDir, readFileText, readRepoImage, repoPath, writeFileText } from "./files";
 import { fileExists } from "./fsx";
 import { json, type Handler, type Params } from "./http";
 import { IDEA_SYMLINK_HINT, ideaAvailable, openInIdea } from "./idea";
@@ -41,6 +41,8 @@ export interface FilesHandlers {
   file: Handler;
   /** PUT …/file?path= */
   putFile: Handler;
+  /** GET …/image?path= */
+  image: Handler;
   /** POST …/open-in-idea */
   openInIdea: Handler;
   /** POST …/pull */
@@ -83,6 +85,21 @@ export function filesHandlers(withRepo: WithRepo): FilesHandlers {
           ...(body.eol !== undefined ? { eol: body.eol as "lf" | "crlf" } : {}),
         }),
       );
+    }),
+
+    // An image a markdown file's Preview shows (specs/app/project-plugin
+    // .feature.md "A markdown file has a Preview"): the bytes, as an image
+    // only. An SVG opened on its own runs no script: the answer is sandboxed.
+    image: withRepo(async (root, req) => {
+      const { bytes, type } = await readRepoImage(root, pathParam(req));
+      return new Response(bytes, {
+        headers: {
+          "content-type": type,
+          "cache-control": "no-cache",
+          "x-content-type-options": "nosniff",
+          "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+        },
+      });
     }),
 
     // Open a file in IntelliJ IDEA (specs/app/code-repo-mode.feature.md "Open

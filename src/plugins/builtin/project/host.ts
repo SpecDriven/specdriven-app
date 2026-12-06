@@ -79,6 +79,7 @@ const plugin: Plugin<Context> = {
     add("GET", "/api/project/files/dir", files.dir);
     add("GET", "/api/project/files/file", files.file);
     add("PUT", "/api/project/files/file", files.putFile);
+    add("GET", "/api/project/files/image", files.image);
     add("POST", "/api/project/files/open-in-idea", files.openInIdea);
     add("POST", "/api/project/files/pull", files.pull);
     add("GET", "/api/project/files/find", files.find);

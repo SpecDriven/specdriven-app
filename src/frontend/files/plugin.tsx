@@ -76,8 +76,14 @@ export const filesTab: TabPlugin<FilesView> = {
   // .feature.md); home names none.
   current: (view) => view.path,
   Sidebar: ({ view, navigate }) => <FilesSidebar view={view} navigate={navigate} />,
-  Pane: ({ view, app }) => (
-    <FilesPane path={view.path} repoCrumb={app.repoCrumb} autosaveSeconds={app.autosaveSeconds} canOpenInIdea />
+  Pane: ({ view, app, navigate }) => (
+    <FilesPane
+      path={view.path}
+      repoCrumb={app.repoCrumb}
+      autosaveSeconds={app.autosaveSeconds}
+      canOpenInIdea
+      links={{ hrefOf: filesPath, match: parseFilesRoute, open: (v) => navigate(v, { push: true }) }}
+    />
   ),
   palette: {
     group: "Files",

@@ -9,7 +9,7 @@ import { chmod, mkdir, mkdtemp, readFile, realpath, rm, stat, symlink, utimes, w
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { handleApi, matchApi, reloader } from "../src/server/api";
-import { gitIgnored, listDir, MAX_FILE_BYTES, repoPath, setIgnoreCheck, FilesError } from "../src/server/files";
+import { gitIgnored, listDir, MAX_FILE_BYTES, readRepoImage, repoPath, setIgnoreCheck, FilesError } from "../src/server/files";
 import { IDEA_SYMLINK_HINT, ideaArgs, setIdeaAvailability, setIdeaOpener } from "../src/server/idea";
 import { run } from "../src/server/run";
 import { writeState } from "../src/server/state";
@@ -77,6 +77,7 @@ test("the files routes are registered with their methods", () => {
   expect(matchApi("GET", "/api/files/dir")).not.toBeNull();
   expect(matchApi("GET", "/api/files/file")).not.toBeNull();
   expect(matchApi("PUT", "/api/files/file")).not.toBeNull();
+  expect(matchApi("GET", "/api/files/image")).not.toBeNull();
   expect(matchApi("POST", "/api/files/open-in-idea")).not.toBeNull();
   expect(matchApi("POST", "/api/files/pull")).not.toBeNull();
   expect(matchApi("GET", "/api/files/pull")).toBeNull();
@@ -235,6 +236,30 @@ test("a save with no text is refused", async () => {
 test("idea gets --line only when a line is given", () => {
   expect(ideaArgs("/r/a.ts", 12)).toEqual(["--line", "12", "/r/a.ts"]);
   expect(ideaArgs("/r/a.ts")).toEqual(["/r/a.ts"]);
+});
+
+test("a markdown file's images are served from the open code repository, and nothing else is", async () => {
+  const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0]);
+  await mkdir(join(code, "img"), { recursive: true });
+  await writeFile(join(code, "img", "Logo.PNG"), png);
+  await writeFile(join(root, "outside.png"), png);
+  await symlink(join(root, "outside.png"), join(code, "img", "out.png"));
+
+  const res = await api(`/api/files/image${q("img/Logo.PNG")}`);
+  expect(res.status).toBe(200);
+  expect(res.headers.get("content-type")).toBe("image/png");
+  expect(res.headers.get("x-content-type-options")).toBe("nosniff");
+  expect(new Uint8Array(await res.arrayBuffer())).toEqual(png);
+
+  // Not an image, a folder, missing, outside the repository, in .git, or a link out of it.
+  expect((await api(`/api/files/image${q("README.md")}`)).status).toBe(415);
+  await mkdir(join(code, "dir.png"));
+  expect((await api(`/api/files/image${q("dir.png")}`)).status).toBe(404);
+  expect((await api(`/api/files/image${q("img/none.png")}`)).status).toBe(404);
+  expect((await api(`/api/files/image${q("../outside.png")}`)).status).toBe(400);
+  expect((await api(`/api/files/image${q(".git/x.png")}`)).status).toBe(400);
+  expect((await api(`/api/files/image${q("img/out.png")}`)).status).toBe(400);
+  await expect(readRepoImage(code, "img/out.png")).rejects.toBeInstanceOf(FilesError);
 });
 
 test("Open in IntelliJ runs idea on the file, at the cursor's line", async () => {

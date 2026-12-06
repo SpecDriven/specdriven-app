@@ -12966,6 +12966,26 @@ aside.rail .rail-btn.pomodoro-chip.flash {
   min-width: 12rem;
 }
 
+/* A markdown file's Preview (src/frontend/files/FilesPane.tsx): the HTML a
+   README carries — a folded section, a key, a floated caption. */
+.files-preview summary {
+  cursor: pointer;
+}
+
+.files-preview details {
+  margin: 0.4em 0;
+}
+
+.files-preview kbd {
+  font-family: var(--font-mono);
+  font-size: 0.82em;
+  padding: 0.08em 0.4em;
+  border: 1px solid var(--border-strong);
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  background: var(--surface-1);
+}
+
 /* The plain editor: CodeMirror's line numbers in the app's quiet colours. */
 .code-source .cm-editor .cm-scroller {
   padding-left: 0;
