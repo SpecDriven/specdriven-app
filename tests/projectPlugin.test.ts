@@ -6,7 +6,7 @@
 // real: the seams in src/server/idea.ts stand in.
 
 import { test, expect, beforeEach, afterEach } from "bun:test";
-import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { handleApi, matchApi, reloader } from "../src/server/api";
@@ -99,6 +99,7 @@ const ROUTES: [string, string][] = [
   ["GET", "/api/project/files/dir"],
   ["GET", "/api/project/files/file"],
   ["PUT", "/api/project/files/file"],
+  ["GET", "/api/project/files/image"],
   ["POST", "/api/project/files/open-in-idea"],
   ["POST", "/api/project/files/pull"],
   ["GET", "/api/project/files/find"],
@@ -167,6 +168,29 @@ test("the Project routes serve nothing outside the code repository", async () =>
   }
   expect((await api(`/api/project/files/dir${q("..")}`))!.status).toBe(400);
   expect(await readFile(join(data, "README.md"), "utf8")).toBe("# Specs\n");
+});
+
+test("a markdown Preview's images are served from the code repository, and nothing else is", async () => {
+  const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0]);
+  await mkdir(join(code, "docs"), { recursive: true });
+  await writeFile(join(code, "docs", "logo.png"), png);
+  await writeFile(join(code, "docs", "icon.svg"), '<svg xmlns="http://www.w3.org/2000/svg"/>');
+  await writeFile(join(data, "secret.png"), png);
+  await symlink(join(data, "secret.png"), join(code, "docs", "linked.png"));
+
+  const image = (await api(`/api/project/files/image${q("docs/logo.png")}`))!;
+  expect(image.status).toBe(200);
+  expect(image.headers.get("content-type")).toBe("image/png");
+  expect(new Uint8Array(await image.arrayBuffer())).toEqual(png);
+  const svg = (await api(`/api/project/files/image${q("docs/icon.svg")}`))!;
+  expect(svg.headers.get("content-type")).toBe("image/svg+xml");
+  expect(svg.headers.get("content-security-policy")).toContain("sandbox");
+
+  // Not an image, not there, outside the repository, or a link out of it.
+  expect((await api(`/api/project/files/image${q("src/index.ts")}`))!.status).toBe(415);
+  expect((await api(`/api/project/files/image${q("docs/none.png")}`))!.status).toBe(404);
+  expect((await api(`/api/project/files/image${q("../specs-data/secret.png")}`))!.status).toBe(400);
+  expect((await api(`/api/project/files/image${q("docs/linked.png")}`))!.status).toBe(400);
 });
 
 test("the code repository's files are found by name and searched by text", async () => {

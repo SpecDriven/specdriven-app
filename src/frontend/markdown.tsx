@@ -1,3 +1,4 @@
+import { createElement, Fragment } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import { toAppImageRefs } from "../server/imageRefs";
 import { MarkdownImage } from "./MarkdownImage";
@@ -18,6 +19,16 @@ import {
   type SpanStyle,
   UL_ITEM,
 } from "./markdownSyntax";
+import {
+  decodeEntities,
+  HTML_AS,
+  HTML_BLOCK_TAGS,
+  HTML_TAGS,
+  htmlBlockStart,
+  HtmlTree,
+  type HtmlElement,
+  type HtmlNode,
+} from "./markdownHtml";
 import { renderTestInEditor } from "./testref";
 import { webLinkEnd } from "./weblinks";
 
@@ -71,6 +82,28 @@ interface Ctx {
   images: ImageRef[];
   /** Tables rendered so far, numbering each for its Edit button. */
   tables: number;
+  /** The caller's rewrite of a link's or an image's url (RenderOptions). */
+  url?: RenderOptions["url"];
+  /** Whether HTML in the text is rendered (RenderOptions). */
+  html: boolean;
+}
+
+/** How a caller adjusts one render. */
+export interface RenderOptions {
+  /**
+   * The url a link or an image is shown with, given the one written — for a
+   * file of a code repository, where `docs/a.md` and `img/x.png` are paths
+   * beside the file. The result still passes safeUrl.
+   */
+  url?: (written: string, kind: "link" | "image") => string;
+  /**
+   * Render the HTML a markdown file carries — `<p align="center">`,
+   * `<details>`, `<table>`, `<kbd>` — as GitHub shows a README: the tags and
+   * attributes on this module's own list, as React elements; a script, a
+   * style or an event handler is left out. Off, only `<img>` and a coloured
+   * `<span>` are read, as a page's preview reads them.
+   */
+  html?: boolean;
 }
 
 /** A run of source text and the offset of its first character in the source. */
@@ -82,7 +115,9 @@ interface Span {
 function image(ctx: Ctx, key: string, snippet: string, at: number, a: ImageAttrs): ReactNode {
   // A page's source is its file's text, where a stored image goes by its
   // path in the repo; the app serves it on its own route (imageRefs.ts).
-  const src = a.src === undefined ? null : safeUrl(toAppImageRefs(a.src.trim()));
+  const written = a.src?.trim();
+  const src =
+    written === undefined ? null : safeUrl(ctx.url ? ctx.url(written, "image") : toAppImageRefs(written));
   if (!src) return snippet;
   const ref: ImageRef = {
     start: at,
@@ -117,24 +152,67 @@ function parseInline(
   ctx: Ctx,
   links = true,
 ): ReactNode[] {
+  if (ctx.html && input.includes("<")) {
+    // Inline HTML — `<kbd>`, `<sub>`, `<a href>` — around the line's markdown.
+    const tree = new HtmlTree<Span>();
+    tree.feed(input, at, true);
+    if (tree.tags > 0) return htmlNodes(tree.root, ctx, keyBase, links, true);
+  }
+  return parseInlineMarkdown(input, keyBase, at, ctx, links);
+}
+
+/**
+ * An image that is a link — `[![alt](src)](href)`, a README's badge — which
+ * INLINE's link cannot hold, its text ending at the image's own `]`.
+ */
+const LINKED_IMAGE = /\[(?:!\[(?<alt>[^\]]*)\]\((?<src>[^)]+)\)|<img\s+(?<tag>[^<>]*)>)\]\((?<href>[^)]+)\)/;
+
+/** Text between two inline constructs, as the screen shows it. */
+function plain(ctx: Ctx, text: string): string {
+  return ctx.html ? decodeEntities(text) : text;
+}
+
+/** parseInline without the HTML: the markdown of a run of text. */
+function parseInlineMarkdown(
+  input: string,
+  keyBase: string,
+  at: number,
+  ctx: Ctx,
+  links = true,
+): ReactNode[] {
   const out: ReactNode[] = [];
   let rest = input;
   let pos = at; // where `rest` starts in the source
   let k = 0;
   while (rest.length > 0) {
-    const m = INLINE.exec(rest);
+    const inline = INLINE.exec(rest);
+    const badge = links ? LINKED_IMAGE.exec(rest) : null;
+    const m = badge && (!inline || badge.index <= inline.index) ? badge : inline;
     if (!m) {
-      out.push(rest);
+      out.push(plain(ctx, rest));
       break;
     }
-    if (m.index > 0) out.push(rest.slice(0, m.index));
+    if (m.index > 0) out.push(plain(ctx, rest.slice(0, m.index)));
     const g = m.groups!;
     const key = `${keyBase}.${k++}`;
     const start = pos + m.index;
     // How much of the match was read: all of it, but for a bare url, whose
     // trailing punctuation goes back to the text after it.
     let used = m[0].length;
-    if (g.code !== undefined) {
+    if (m === badge) {
+      const snippet = m[0].slice(1, m[0].lastIndexOf("]("));
+      const shown = image(ctx, `${key}i`, snippet, start + 1, g.tag !== undefined ? imageTagAttrs(g.tag) : { src: g.src, alt: g.alt ?? "" });
+      const href = safeUrl(ctx.url ? ctx.url(g.href!.trim(), "link") : g.href!);
+      out.push(
+        href ? (
+          <a key={key} href={href} target="_blank" rel="noreferrer">
+            {shown}
+          </a>
+        ) : (
+          <span key={key}>{shown}</span>
+        ),
+      );
+    } else if (g.code !== undefined) {
       out.push(<code key={key}>{g.code}</code>);
     } else if (g.angle !== undefined) {
       out.push(
@@ -199,7 +277,7 @@ function parseInline(
         ),
       );
     } else {
-      const href = safeUrl(g.href!);
+      const href = safeUrl(ctx.url ? ctx.url(g.href!.trim(), "link") : g.href!);
       out.push(
         href ? (
           <a key={key} href={href} target="_blank" rel="noreferrer">
@@ -213,6 +291,98 @@ function parseInline(
     rest = rest.slice(m.index + used);
     pos = start + used;
   }
+  return out;
+}
+
+// ---- HTML (RenderOptions.html) ----
+
+/** Elements that hold elements only: white space between their children is not text. */
+const HTML_STRUCTURAL = new Set(["table", "thead", "tbody", "tfoot", "tr", "ul", "ol", "dl"]);
+
+const HTML_ALIGN = new Set(["left", "center", "right", "justify"]);
+
+/** A whole number an attribute gives, within bounds; undefined for anything else. */
+function htmlInt(value: string | undefined, min: number, max: number): number | undefined {
+  const n = value !== undefined && /^\d{1,6}$/.test(value.trim()) ? Number(value) : NaN;
+  return n >= min && n <= max ? n : undefined;
+}
+
+/** The few attributes an element keeps: how it is aligned, its title, a cell's span, a list's start. */
+function htmlProps(el: HtmlElement<Span>): Record<string, unknown> {
+  const { tag, attrs } = el;
+  const props: Record<string, unknown> = {};
+  const align = tag === "center" ? "center" : attrs.align?.trim().toLowerCase();
+  if (align && HTML_ALIGN.has(align) && (HTML_BLOCK_TAGS.has(tag) || HTML_AS[tag] === "div")) {
+    props.style = { textAlign: align };
+  }
+  if (attrs.title) props.title = attrs.title;
+  if (tag === "td" || tag === "th") {
+    props.colSpan = htmlInt(attrs.colspan, 1, 100);
+    props.rowSpan = htmlInt(attrs.rowspan, 1, 100);
+  }
+  if (tag === "ol") props.start = htmlInt(attrs.start, 0, 999999);
+  if (tag === "details" && "open" in attrs) props.open = true;
+  if (tag === "span" && attrs.style) {
+    const style = spanStyle(attrs.style);
+    if (style.color || style.background) {
+      props.className = "md-color";
+      props.style = { color: style.color, backgroundColor: style.background };
+    }
+  }
+  return props;
+}
+
+/**
+ * HTML read by ./markdownHtml as React elements. In `prose` — a line of
+ * markdown with tags in it — the text between the tags is markdown; in an
+ * HTML block it is text as written, as CommonMark has it.
+ */
+function htmlNodes(nodes: HtmlNode<Span>[], ctx: Ctx, keyBase: string, links: boolean, prose: boolean): ReactNode[] {
+  const out: ReactNode[] = [];
+  nodes.forEach((node, n) => {
+    const key = `${keyBase}h${n}`;
+    if (node.kind === "text") {
+      if (prose) out.push(...parseInlineMarkdown(node.text, key, node.at, ctx, links));
+      else out.push(decodeEntities(node.text));
+      return;
+    }
+    if (node.kind === "markdown") {
+      out.push(<Fragment key={key}>{renderBlocks(node.lines, ctx)}</Fragment>);
+      return;
+    }
+    const { tag, attrs } = node;
+    if (tag === "img") {
+      out.push(image(ctx, key, node.raw, node.at, { src: attrs.src, alt: attrs.alt, width: attrs.width, height: attrs.height }));
+      return;
+    }
+    let kids = node.children;
+    if (HTML_STRUCTURAL.has(tag)) kids = kids.filter((k) => k.kind !== "text" || k.text.trim() !== "");
+    if (tag === "table" && kids.some((k) => k.kind === "element" && k.tag === "tr")) {
+      // Rows written straight into the table sit in a body, as a browser puts them.
+      const rows = kids.filter((k) => k.kind === "element" && k.tag === "tr");
+      const body: HtmlElement<Span> = { kind: "element", tag: "tbody", attrs: {}, children: rows, raw: "", at: node.at };
+      kids = [...kids.filter((k) => !rows.includes(k)), body];
+    }
+    if (tag === "a") {
+      const written = attrs.href?.trim();
+      const href = written && links ? safeUrl(ctx.url ? ctx.url(written, "link") : written) : null;
+      const inner = htmlNodes(kids, ctx, key, links && !href, prose);
+      out.push(
+        href ? (
+          <a key={key} href={href} target="_blank" rel="noreferrer" title={attrs.title || undefined}>
+            {inner}
+          </a>
+        ) : (
+          <span key={key}>{inner}</span>
+        ),
+      );
+      return;
+    }
+    const inner = htmlNodes(kids, ctx, key, links, prose);
+    const as = HTML_AS[tag] ?? (HTML_TAGS.has(tag) ? tag : null);
+    if (as === null) out.push(<Fragment key={key}>{inner}</Fragment>);
+    else out.push(createElement(as, { key, ...htmlProps(node) }, ...(inner.length > 0 ? inner : [])));
+  });
   return out;
 }
 
@@ -252,8 +422,8 @@ function spans(src: string): Span[] {
 }
 
 /** Render markdown as React elements. Returns null for blank input. */
-export function renderMarkdown(src: string): ReactNode {
-  return renderBlocks(spans(src), { images: [], tables: 0 });
+export function renderMarkdown(src: string, options: RenderOptions = {}): ReactNode {
+  return renderBlocks(spans(src), { images: [], tables: 0, url: options.url, html: options.html === true });
 }
 
 function renderBlocks(lines: Span[], ctx: Ctx): ReactNode {
@@ -279,6 +449,48 @@ function renderBlocks(lines: Span[], ctx: Ctx): ReactNode {
           <code>{buf.join("\n")}</code>
         </pre>,
       );
+      continue;
+    }
+    if (ctx.html && htmlBlockStart(line.text)) {
+      const tree = new HtmlTree<Span>();
+      // One HTML block: the lines up to a blank one — a comment's, up to its end.
+      const block = () => {
+        const from = i;
+        if (/^ {0,3}<!--/.test(lines[i]!.text) && !tree.raw) {
+          while (i < lines.length && !lines[i]!.text.includes("-->")) i++;
+          i = Math.min(i + 1, lines.length);
+        } else while (i < lines.length && lines[i]!.text.trim() !== "") i++;
+        tree.feed(lines.slice(from, i).map((l) => l.text).join("\n") + "\n", lines[from]!.at);
+      };
+      block();
+      while (tree.open && i < lines.length) {
+        if (tree.raw) {
+          // Inside <pre> a blank line is the element's own text.
+          if (lines[i]!.text.trim() === "") tree.feed("\n", lines[i++]!.at);
+          else block();
+          continue;
+        }
+        // An element is still open — `<details>`, `<div align="center">`:
+        // what follows, up to the next HTML block, is markdown inside it.
+        const inside: Span[] = [];
+        let fenced = false;
+        while (i < lines.length) {
+          const text = lines[i]!.text;
+          if (fenced) fenced = !/^```\s*$/.test(text);
+          else if (/^```/.test(text)) fenced = true;
+          else if (htmlBlockStart(text)) break;
+          inside.push(lines[i++]!);
+        }
+        if (inside.some((l) => l.text.trim() !== "")) tree.markdown(inside);
+        if (i < lines.length) block();
+      }
+      const kk = key();
+      const nodes = htmlNodes(tree.root, ctx, kk, true, false);
+      // A block of inline tags alone — a lone `<img>`, `<b>…</b>` — is a paragraph.
+      const blocks = tree.root.some((n) => n.kind === "markdown" || (n.kind === "element" && HTML_BLOCK_TAGS.has(n.tag)));
+      // A comment alone leaves nothing to show.
+      const empty = tree.root.every((n) => n.kind === "text" && n.text.trim() === "");
+      if (!empty) out.push(blocks ? <Fragment key={kk}>{nodes}</Fragment> : <p key={kk}>{nodes}</p>);
       continue;
     }
     const h = line.text.match(/^(#{1,6})\s+(.*)$/);
@@ -384,7 +596,8 @@ function renderBlocks(lines: Span[], ctx: Ctx): ReactNode {
     while (
       i < lines.length &&
       lines[i]!.text.trim() !== "" &&
-      !BLOCK_START.test(lines[i]!.text)
+      !BLOCK_START.test(lines[i]!.text) &&
+      !(ctx.html && htmlBlockStart(lines[i]!.text, true))
     )
       buf.push(lines[i++]!);
     if (buf.length === 0) buf.push(lines[i++]!);
@@ -408,7 +621,7 @@ function renderBlocks(lines: Span[], ctx: Ctx): ReactNode {
  * the renderer itself, so the nth image on screen is always refs[n].
  */
 export function imageRefs(src: string): ImageRef[] {
-  const ctx: Ctx = { images: [], tables: 0 };
+  const ctx: Ctx = { images: [], tables: 0, html: false };
   renderBlocks(spans(src), ctx);
   return ctx.images;
 }

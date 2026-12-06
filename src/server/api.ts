@@ -4959,6 +4959,7 @@ const coreRoutes: [method: string, pattern: string, handler: Handler][] = [
   ["GET", "/api/files/dir", unlessHosted(codeRepoFiles.dir)],
   ["GET", "/api/files/file", unlessHosted(codeRepoFiles.file)],
   ["PUT", "/api/files/file", unlessHosted(codeRepoFiles.putFile)],
+  ["GET", "/api/files/image", unlessHosted(codeRepoFiles.image)],
   ["POST", "/api/files/open-in-idea", unlessHosted(codeRepoFiles.openInIdea)],
   ["POST", "/api/files/pull", unlessHosted(codeRepoFiles.pull)],
   // ...and search in it (specs/app/code-search.feature.md).

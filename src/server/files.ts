@@ -5,8 +5,9 @@
 // repository ignores. Node APIs only: this module also runs under Electron
 // (src/server/run.ts).
 
-import { readdir, readFile, stat, writeFile } from "node:fs/promises";
-import { relative, resolve, sep } from "node:path";
+import { readdir, readFile, realpath, stat, writeFile } from "node:fs/promises";
+import { isAbsolute, relative, resolve, sep } from "node:path";
+import { IMAGE_MIME } from "./imageRefs";
 import { run, which } from "./run";
 
 /** A refusal with the status the route answers with, worded for the editor's notice. */
@@ -160,6 +161,38 @@ export async function readFileText(root: string, rel: string): Promise<FileText>
     throw new FilesError(415, `${rel} is not a UTF-8 text file`);
   }
   return { path: rel, content, mtimeMs: info.mtimeMs, size: info.size, eol: content.includes("\r\n") ? "crlf" : "lf" };
+}
+
+/** Images larger than this are not served to a markdown preview. */
+export const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
+
+/** An image of the repository, as a markdown preview loads it. */
+export interface RepoImage {
+  bytes: Uint8Array<ArrayBuffer>;
+  type: string;
+}
+
+/**
+ * An image a markdown file of the repository shows (specs/app/
+ * project-plugin.feature.md "A markdown file has a Preview"): only the
+ * formats the preview renders (IMAGE_MIME), no larger than MAX_IMAGE_BYTES,
+ * and — a link being followed here — only when the file it resolves to is
+ * inside the repository too.
+ */
+export async function readRepoImage(root: string, rel: string): Promise<RepoImage> {
+  const abs = repoPath(root, rel);
+  const ext = rel.match(/\.([^./]+)$/)?.[1]?.toLowerCase() ?? "";
+  const type = IMAGE_MIME[ext];
+  if (!type) throw new FilesError(415, `${rel} is not an image`);
+  const info = await stat(abs).catch(() => null);
+  if (!info || info.isDirectory()) throw new FilesError(404, `No image at ${rel}`);
+  if (info.size > MAX_IMAGE_BYTES) throw new FilesError(413, `${rel} is too large to show (${info.size} bytes)`);
+  const [real, realRoot] = await Promise.all([realpath(abs), realpath(root)]);
+  const inside = relative(realRoot, real);
+  if (!inside || inside.startsWith("..") || isAbsolute(inside)) {
+    throw new FilesError(400, `Not a path in the repository: ${rel}`);
+  }
+  return { bytes: new Uint8Array(await readFile(abs)), type };
 }
 
 /** What a save reports: the file as it now stands on disk. */

@@ -75,6 +75,7 @@ export const projectTab: TabPlugin<FilesView> = {
       autosaveSeconds={app.autosaveSeconds}
       canOpenInIdea
       tabTitle={TITLE}
+      links={{ hrefOf: projectPath, match: parseProjectRoute, open: (v) => navigate(v, { push: true }) }}
     />
   ),
   palette: {

@@ -3,18 +3,36 @@
 // as a trail, whether it is saved, the "Open in IntelliJ" button, and the
 // plain editor. Edits save on the autosave interval, at once on ⌘S, and
 // when the file is left; a file changed on disk is not overwritten — the
-// pane asks whether to reload it or save over it.
+// pane asks whether to reload it or save over it. A markdown file has a
+// Preview beside its editor (specs/app/project-plugin.feature.md "A markdown
+// file has a Preview").
 
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import type { MouseEvent } from "react";
 import { ExternalLink } from "lucide-react";
 import { Breadcrumbs, type Crumb } from "../Breadcrumbs";
 import { toast } from "../Toasts";
 import { Tooltip } from "../Tooltip";
+import { renderMarkdown } from "../markdown";
 import { useVimMode } from "../vimPref";
 import { filesApi } from "./api";
 import { CodeEditor } from "./CodeEditor";
 import { files, isDirty, type FilesState, type OpenFile } from "./filesStore";
-import { baseName } from "./route";
+import { headingFor, isMarkdownPath, previewUrl } from "./markdownPreview";
+import { baseName, type FilesView } from "./route";
+
+/** The tab's urls, for the links a markdown Preview shows and follows. */
+export interface FilesLinks {
+  /** The url of a view. */
+  hrefOf(view: FilesView): string;
+  /** The view a url's path names, or null when it is not the tab's. */
+  match(pathname: string): FilesView | null;
+  /** Show a view, as the tab's own links do. */
+  open(view: FilesView): void;
+}
+
+/** Which of a markdown file's two views shows: the last one picked, for the session. */
+let markdownView: "write" | "preview" = "write";
 
 /** The pane's status words for the open file. */
 export function saveStatus(open: OpenFile): string {
@@ -66,6 +84,7 @@ export function FilesPane({
   autosaveSeconds,
   canOpenInIdea,
   tabTitle = "Files",
+  links,
 }: {
   /** The file to show, or null for home with no README. */
   path: string | null;
@@ -75,11 +94,24 @@ export function FilesPane({
   canOpenInIdea: boolean;
   /** The tab the pane belongs to, as its empty view names it. */
   tabTitle?: string;
+  /** The tab's urls; a markdown Preview's links to other files follow them. */
+  links?: FilesLinks;
 }) {
   const state = useSyncExternalStore(files.subscribe, files.getState, files.getState);
   const vim = useVimMode();
   const line = useRef(1);
   const [opening, setOpening] = useState(false);
+  const [view, setView] = useState(markdownView);
+  const pick = (next: "write" | "preview") => {
+    markdownView = next;
+    setView(next);
+  };
+  // A search result opens the file at its line: in the editor, where the
+  // line is.
+  const gotoHere = state.goto?.path === path ? state.goto.seq : null;
+  useEffect(() => {
+    if (gotoHere !== null) setView("write");
+  }, [gotoHere]);
 
   // The file the view names: opened (saving the one it replaces), its
   // folders opened in the tree; and saved when the view leaves it.
@@ -115,6 +147,8 @@ export function FilesPane({
   }
 
   const open = state.open?.path === path ? state.open : null;
+  const markdown = isMarkdownPath(path);
+  const previewing = markdown && view === "preview";
   const openInIdea = async () => {
     setOpening(true);
     const error = await openFileInIdea(path, open?.status === "ready" ? line.current : undefined);
@@ -170,20 +204,99 @@ export function FilesPane({
         </p>
       ) : (
         <div className="md-editor files-editor">
-          <CodeEditor
-            path={path}
-            value={open.content}
-            vim={vim}
-            onChange={(text) => files.edit(text)}
-            onSave={() => void files.save()}
-            onCaretLine={(n) => {
-              line.current = n;
-            }}
-            goto={state.goto?.path === path ? state.goto : null}
-            onWentTo={(seq) => files.wentTo(seq)}
-          />
+          {markdown && (
+            <div className="md-toolbar">
+              <div className="md-tabs" role="tablist">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={!previewing}
+                  className={previewing ? "" : "active"}
+                  onClick={() => pick("write")}
+                >
+                  Write
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={previewing}
+                  className={previewing ? "active" : ""}
+                  onClick={() => pick("preview")}
+                >
+                  Preview
+                </button>
+              </div>
+            </div>
+          )}
+          {previewing ? (
+            <MarkdownPreview path={path} text={open.content} links={links} />
+          ) : (
+            <CodeEditor
+              path={path}
+              value={open.content}
+              vim={vim}
+              onChange={(text) => files.edit(text)}
+              onSave={() => void files.save()}
+              onCaretLine={(n) => {
+                line.current = n;
+              }}
+              goto={state.goto?.path === path ? state.goto : null}
+              onWentTo={(seq) => files.wentTo(seq)}
+            />
+          )}
         </div>
       )}
     </>
+  );
+}
+
+/**
+ * A markdown file rendered as the page Preview renders a page. A link or an
+ * image naming another file of the repository is that file: a link opens it
+ * on the tab, an image is loaded from the repository.
+ */
+function MarkdownPreview({ path, text, links }: { path: string; text: string; links?: FilesLinks }) {
+  const hrefOf = links?.hrefOf;
+  const rendered = useMemo(
+    () =>
+      renderMarkdown(text, {
+        // A README's own HTML — a centred logo, <details>, <kbd> — as GitHub shows it.
+        html: true,
+        url: (written, kind) =>
+          previewUrl(
+            path,
+            written,
+            kind,
+            hrefOf && ((target) => hrefOf({ path: target })),
+            (target) => filesApi(`/image?path=${encodeURIComponent(target)}`),
+          ),
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- a tab's urls are the same from render to render
+    [path, text, hrefOf],
+  );
+  // A link to a file of the repository opens it here, not in a new window
+  // — unless a modifier key asks for one; a `#heading` link scrolls to it.
+  const follow = (e: MouseEvent<HTMLDivElement>) => {
+    const a = (e.target as Element).closest?.("a");
+    const href = a?.getAttribute("href");
+    if (href?.startsWith("#")) {
+      // A table of contents: the heading it names, in this file.
+      e.preventDefault();
+      const heading = headingFor(href, e.currentTarget.querySelectorAll("h1, h2, h3, h4, h5, h6"));
+      heading?.scrollIntoView({ block: "start" });
+      return;
+    }
+    if (!links || !href || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+    const url = new URL(href, window.location.href);
+    if (url.origin !== window.location.origin) return;
+    const target = links.match(url.pathname);
+    if (!target || target.path === null) return;
+    e.preventDefault();
+    links.open(target);
+  };
+  return (
+    <div className="md-preview files-preview" onClick={follow}>
+      {rendered ?? <p className="md-empty">Nothing to preview.</p>}
+    </div>
   );
 }
