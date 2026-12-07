@@ -9,7 +9,9 @@ import {
   HR,
   imageTagAttrs,
   INLINE,
-  OL_ITEM,
+  listLine,
+  listRun,
+  type ListNode,
   safeUrl,
   spanStyle,
   spanStyleDeclarations,
@@ -17,7 +19,6 @@ import {
   TASK_ITEM,
   type ImageAttrs,
   type SpanStyle,
-  UL_ITEM,
 } from "./markdownSyntax";
 import {
   decodeEntities,
@@ -515,37 +516,33 @@ function renderBlocks(lines: Span[], ctx: Ctx): ReactNode {
       out.push(<blockquote key={key()}>{renderBlocks(buf, ctx)}</blockquote>);
       continue;
     }
-    if (UL_ITEM.test(line.text) && !HR.test(line.text)) {
-      const items: ReactNode[] = [];
-      while (i < lines.length && UL_ITEM.test(lines[i]!.text) && !HR.test(lines[i]!.text)) {
-        const content = tail(lines[i]!, lines[i]!.text.match(UL_ITEM)![1]!);
-        const task = content.text.match(TASK_ITEM);
-        const kk = key();
-        items.push(
-          <li key={kk} className={task ? "task" : undefined}>
-            {task ? (
-              <>
-                <input type="checkbox" checked={task[1] !== " "} readOnly disabled />{" "}
-                {inline(tail(content, task[2]!), kk)}
-              </>
-            ) : (
-              inline(content, kk)
-            )}
-          </li>,
-        );
-        i++;
-      }
-      out.push(<ul key={key()}>{items}</ul>);
-      continue;
-    }
-    if (OL_ITEM.test(line.text)) {
-      const items: ReactNode[] = [];
-      while (i < lines.length && OL_ITEM.test(lines[i]!.text)) {
-        const kk = key();
-        items.push(<li key={kk}>{inline(tail(lines[i]!, lines[i]!.text.match(OL_ITEM)![1]!), kk)}</li>);
-        i++;
-      }
-      out.push(<ol key={key()}>{items}</ol>);
+    if (listLine(line.text)) {
+      // A run of list items, nested by their indentation (listRun): an
+      // item's own lists render inside it, after its text.
+      const run = listRun(lines, i, (l) => l.text);
+      const renderList = (list: ListNode): ReactNode => {
+        const items = list.items.map((item) => {
+          const content = tail(lines[item.index]!, item.line.content);
+          const task = list.ordered ? null : content.text.match(TASK_ITEM);
+          const kk = key();
+          return (
+            <li key={kk} className={task ? "task" : undefined}>
+              {task ? (
+                <>
+                  <input type="checkbox" checked={task[1] !== " "} readOnly disabled />{" "}
+                  {inline(tail(content, task[2]!), kk)}
+                </>
+              ) : (
+                inline(content, kk)
+              )}
+              {item.lists.map(renderList)}
+            </li>
+          );
+        });
+        return list.ordered ? <ol key={key()}>{items}</ol> : <ul key={key()}>{items}</ul>;
+      };
+      for (const list of run.lists) out.push(renderList(list));
+      i = run.end;
       continue;
     }
     if (line.text.includes("|") && i + 1 < lines.length && TABLE_DIVIDER.test(lines[i + 1]!.text)) {

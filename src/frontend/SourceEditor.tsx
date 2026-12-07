@@ -18,6 +18,7 @@ import { markdownStyle } from "./editorHighlight";
 import { autocompletion, closeCompletion, startCompletion } from "@codemirror/autocomplete";
 import type { CompletionContext, CompletionResult } from "@codemirror/autocomplete";
 import { atQuery, filterChoices } from "./entityFields";
+import { listIndentChanges } from "./listIndent";
 import type { FieldChoice } from "./entityFields";
 import { termsPattern } from "./highlight";
 import { styledSpans } from "./markdown";
@@ -306,7 +307,7 @@ export const SourceEditor = forwardRef<TextSurface, SourceEditorProps>(function 
   // .feature.md): Tab at the end of an `@…` run opens CodeMirror's
   // completion list over the fields, which narrows as the user types and
   // takes Enter or the arrows. Any other Tab, and Tab in Vim's normal mode,
-  // is left to whoever handles it next. Vim swallows the Esc that leaves
+  // is left to whoever handles it next (a list item's indent, below). Vim swallows the Esc that leaves
   // insert mode, but the cursor step it makes closes the list; leaving at
   // column 0 makes no step, so the update listener below closes it then.
   const startFieldCompletion = (v: EditorView): boolean => {
@@ -316,6 +317,22 @@ export const SourceEditor = forwardRef<TextSurface, SourceEditorProps>(function 
     const line = v.state.doc.lineAt(to);
     if (!atQuery(line.text, to - line.from)) return false;
     return startCompletion(v);
+  };
+  // Lists (specs/editor/common-editor.feature.md "Tab indents a list
+  // item"): with the caret on a list item, or a selection reaching some, Tab
+  // nests them a level deeper and Shift+Tab brings them back out — one
+  // edit, so one ⌘Z. The key is taken even when an item can go no further,
+  // so it never moves focus out of a list; on any other line, and in Vim's
+  // normal mode (which has `>>` and `<<`), it is left alone.
+  const shiftList = (dir: 1 | -1) => (v: EditorView): boolean => {
+    if (!typing(v)) return false;
+    const { from, to } = v.state.selection.main;
+    const changes = listIndentChanges(v.state.doc.toString(), from, to, dir);
+    if (!changes) return false;
+    if (changes.length > 0) {
+      v.dispatch({ changes, scrollIntoView: true, userEvent: dir > 0 ? "input.indent" : "delete.dedent" });
+    }
+    return true;
   };
   // The list is ranked here, not by CodeMirror's fuzzy matcher: fields
   // starting with what was typed come first. Each keystroke asks again
@@ -374,12 +391,16 @@ export const SourceEditor = forwardRef<TextSurface, SourceEditorProps>(function 
           webLinkMarks,
           keymap.of([...defaultKeymap, ...historyKeymap]),
           // Nothing else binds Tab, and vim claims no key but Esc and a few
-          // Ctrl chords in insert mode, so this is reached at default precedence.
+          // Ctrl chords in insert mode, so these are reached at default
+          // precedence: an `@` run's completion first, then a list item's indent.
           readOnly
             ? []
             : [
                 autocompletion({ override: [fieldSource], activateOnTyping: false, icons: false }),
-                keymap.of([{ key: "Tab", run: startFieldCompletion }]),
+                keymap.of([
+                  { key: "Tab", run: startFieldCompletion },
+                  { key: "Tab", run: shiftList(1), shift: shiftList(-1) },
+                ]),
               ],
           EditorView.updateListener.of((u) => {
             if (u.docChanged) latest.current.onChange(u.state.doc.toString());

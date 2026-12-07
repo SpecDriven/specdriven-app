@@ -21,11 +21,12 @@ import {
   BLOCK_START,
   HR,
   INLINE,
-  OL_ITEM,
   TABLE_DIVIDER,
   TASK_ITEM,
-  UL_ITEM,
   imageTagAttrs,
+  listLine,
+  listRun,
+  type ListNode,
   safeUrl,
   spanStyle,
   spanStyleDeclarations,
@@ -212,28 +213,23 @@ function renderBlocks(lines: string[], shift: number): string {
       out.push(`<blockquote>${renderBlocks(buf, shift)}</blockquote>`);
       continue;
     }
-    if (UL_ITEM.test(line) && !HR.test(line)) {
-      const items: string[] = [];
-      while (i < lines.length && UL_ITEM.test(lines[i]!) && !HR.test(lines[i]!)) {
-        const content = lines[i]!.match(UL_ITEM)![1]!;
-        const task = content.match(TASK_ITEM);
-        items.push(
-          task
-            ? `<li>${task[1] === " " ? "☐" : "☑"} ${renderInlineStorage(task[2]!)}</li>`
-            : `<li>${renderInlineStorage(content)}</li>`,
-        );
-        i++;
-      }
-      out.push(`<ul>${items.join("")}</ul>`);
-      continue;
-    }
-    if (OL_ITEM.test(line)) {
-      const items: string[] = [];
-      while (i < lines.length && OL_ITEM.test(lines[i]!)) {
-        items.push(`<li>${renderInlineStorage(lines[i]!.match(OL_ITEM)![1]!)}</li>`);
-        i++;
-      }
-      out.push(`<ol>${items.join("")}</ol>`);
+    if (listLine(line)) {
+      // A run of list items, nested by their indentation as the preview
+      // nests them (listRun): an item's own lists go inside it.
+      const run = listRun(lines, i, (l) => l);
+      const renderList = (list: ListNode): string => {
+        const tag = list.ordered ? "ol" : "ul";
+        const items = list.items.map((item) => {
+          const task = list.ordered ? null : item.line.content.match(TASK_ITEM);
+          const text = task
+            ? `${task[1] === " " ? "☐" : "☑"} ${renderInlineStorage(task[2]!)}`
+            : renderInlineStorage(item.line.content);
+          return `<li>${text}${item.lists.map(renderList).join("")}</li>`;
+        });
+        return `<${tag}>${items.join("")}</${tag}>`;
+      };
+      out.push(...run.lists.map(renderList));
+      i = run.end;
       continue;
     }
     if (line.includes("|") && i + 1 < lines.length && TABLE_DIVIDER.test(lines[i + 1]!)) {

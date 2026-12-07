@@ -67,6 +67,37 @@ describe("renderMarkdown", () => {
     expect(html("1. one\n2. two")).toBe("<ol><li>one</li><li>two</li></ol>");
   });
 
+  test("a list item indented under another renders as a list inside it", () => {
+    expect(html("- a\n  - b\n  - c\n- d")).toBe("<ul><li>a<ul><li>b</li><li>c</li></ul></li><li>d</li></ul>");
+    expect(html("1. a\n   1. b\n2. c")).toBe("<ol><li>a<ol><li>b</li></ol></li><li>c</li></ol>");
+    // Two spaces under a number nest too, as an import writes them.
+    expect(html("1. a\n  1. b\n2. c")).toBe("<ol><li>a<ol><li>b</li></ol></li><li>c</li></ol>");
+  });
+
+  test("nested lists go as deep as they are indented, and back out to the level they line up with", () => {
+    expect(html("- a\n  - b\n    - c\n  - d\n- e")).toBe(
+      "<ul><li>a<ul><li>b<ul><li>c</li></ul></li><li>d</li></ul></li><li>e</li></ul>",
+    );
+    expect(html("- a\n  - b\n    - c\n- d")).toBe("<ul><li>a<ul><li>b<ul><li>c</li></ul></li></ul></li><li>d</li></ul>");
+  });
+
+  test("a numbered list nests in a bulleted one, and a bulleted one in a numbered", () => {
+    expect(html("- a\n  1. b\n  2. c")).toBe("<ul><li>a<ol><li>b</li><li>c</li></ol></li></ul>");
+    expect(html("1. a\n   - b\n2. c")).toBe("<ol><li>a<ul><li>b</li></ul></li><li>c</li></ol>");
+    // At the same level they are two lists, one after the other.
+    expect(html("- a\n1. b")).toBe("<ul><li>a</li></ul><ol><li>b</li></ol>");
+  });
+
+  test("a list indented as a whole, or by one stray space, stays one level", () => {
+    expect(html("  - a\n  - b")).toBe("<ul><li>a</li><li>b</li></ul>");
+    expect(html("- a\n - b")).toBe("<ul><li>a</li><li>b</li></ul>");
+  });
+
+  test("a nested task item keeps its checkbox", () => {
+    const out = html("- a\n  - [x] done");
+    expect(out).toContain('<ul><li>a<ul><li class="task"><input type="checkbox"');
+  });
+
   test("task list items render checkboxes", () => {
     const out = html("- [x] done\n- [ ] todo");
     expect(out).toContain('type="checkbox"');
