@@ -4,6 +4,11 @@ What changed in each release of SpecDriven, newest first. `bun run bump` writes
 each version's section from the pull requests merged since the version before
 it ([docs/releasing.md](docs/releasing.md)).
 
+## v0.1.316 — 2026-12-07
+
+- Editor: Tab indents a list item, and nested lists show nested ([#552](https://github.com/SpecDriven/specdriven-app/pull/552))
+- Project and Files tabs: a Preview for markdown files, with a README's HTML rendered ([#550](https://github.com/SpecDriven/specdriven-app/pull/550))
+
 ## v0.1.315 — 2026-12-04
 
 - Project: a built-in plugin that shows the spec folder's code repository on its own tab ([#548](https://github.com/SpecDriven/specdriven-app/pull/548))
