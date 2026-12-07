@@ -20,6 +20,11 @@
 // "Undo and redo": ⌘Z takes back the last edit, typed or from the toolbar,
 // and ⇧⌘Z brings it back; the toolbar has a button for each.
 //
+// "Tab indents a list item": Tab on a bulleted or numbered item nests it
+// under the item above and Shift+Tab brings it back out, without moving
+// focus out of the editor; on any other line Tab moves focus as it always
+// did. The edits themselves are in tests/listIndent.test.ts.
+//
 // React needs a DOM to run the Write tab's handlers, so this file borrows one
 // from happy-dom — only the globals React touches, given back afterwards, as
 // tests/descriptionFolderSwitch.test.tsx explains.
@@ -32,6 +37,7 @@ import { EditorView } from "@codemirror/view";
 import { HIGHLIGHT_COLORS, TEXT_COLORS, renderMarkdown, setColor, setHighlight } from "../src/frontend/markdown";
 import { safeColor } from "../src/frontend/markdownSyntax";
 import { MarkdownEditor } from "../src/frontend/MarkdownEditor";
+import { SourceEditor } from "../src/frontend/SourceEditor";
 import { isOpenLinkClick, webLinkAt, webLinks } from "../src/frontend/weblinks";
 import { FONT_SCALES, stepFontScale } from "../src/frontend/fontSizePref";
 
@@ -720,5 +726,142 @@ describe("font color", () => {
     });
     expect(menu()).toBeNull();
     expect(latest).toBe("make this red");
+  });
+});
+
+describe("lists", () => {
+  let root: Root | undefined;
+  let host: HTMLElement | undefined;
+  const realFetch = globalThis.fetch;
+
+  beforeEach(() => {
+    localStorage.clear();
+    globalThis.fetch = (async () => new Response("[]")) as unknown as typeof fetch;
+    host = document.createElement("div");
+    document.body.appendChild(host);
+  });
+
+  afterEach(() => {
+    act(() => root?.unmount());
+    host?.remove();
+    root = undefined;
+    globalThis.fetch = realFetch;
+  });
+
+  let latest = "";
+  function Editor({ initial }: { initial: string }) {
+    const [value, setValue] = useState(initial);
+    latest = value;
+    return <MarkdownEditor value={value} onChange={setValue} initialTab="write" />;
+  }
+
+  const view = () => EditorView.findFromDOM(host!.querySelector<HTMLElement>(".cm-editor")!)!;
+  async function mount(el: React.ReactElement) {
+    root = createRoot(host!);
+    await act(async () => root!.render(el));
+    return view();
+  }
+  /** The caret on the line holding `word`, just before it. */
+  const caretAt = (v: EditorView, word: string) =>
+    act(() => {
+      v.focus();
+      v.dispatch({ selection: { anchor: v.state.doc.toString().indexOf(word) } });
+    });
+  /** A key in the editor; true when the editor took it, so the browser will not move focus. */
+  const press = (v: EditorView, key: string, init: KeyboardEventInit = {}) => {
+    const e = new window.KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...init });
+    act(() => {
+      v.contentDOM.dispatchEvent(e as unknown as Event);
+    });
+    return e.defaultPrevented;
+  };
+  const mod = process.platform === "darwin" ? { metaKey: true } : { ctrlKey: true };
+
+  test("Tab on a bulleted item nests it under the item above, and stays in the editor", async () => {
+    const v = await mount(<Editor initial={"- one\n- two\n- three"} />);
+    caretAt(v, "two");
+    expect(press(v, "Tab")).toBe(true);
+    expect(latest).toBe("- one\n  - two\n- three");
+    // The caret went with the word it was at.
+    expect(v.state.selection.main.head).toBe(latest.indexOf("two"));
+  });
+
+  test("Tab on a numbered item starts its own list under the item above", async () => {
+    const v = await mount(<Editor initial={"1. one\n2. two\n3. three"} />);
+    caretAt(v, "two");
+    expect(press(v, "Tab")).toBe(true);
+    expect(latest).toBe("1. one\n   1. two\n2. three");
+  });
+
+  test("Shift+Tab brings a nested item back out", async () => {
+    const v = await mount(<Editor initial={"- one\n  - two\n- three"} />);
+    caretAt(v, "two");
+    expect(press(v, "Tab", { shiftKey: true })).toBe(true);
+    expect(latest).toBe("- one\n- two\n- three");
+  });
+
+  test("an item with nowhere to go keeps the key, so focus stays in the list", async () => {
+    const text = "- one\n- two";
+    const v = await mount(<Editor initial={text} />);
+    caretAt(v, "one");
+    expect(press(v, "Tab")).toBe(true);
+    expect(press(v, "Tab", { shiftKey: true })).toBe(true);
+    expect(latest).toBe(text);
+  });
+
+  test("Tab on a line that is no list item is left to move focus", async () => {
+    const text = "a paragraph\n\n- one\n- two";
+    const v = await mount(<Editor initial={text} />);
+    caretAt(v, "paragraph");
+    expect(press(v, "Tab")).toBe(false);
+    expect(press(v, "Tab", { shiftKey: true })).toBe(false);
+    expect(latest).toBe(text);
+  });
+
+  test("Tab moves every list item the selection reaches", async () => {
+    const v = await mount(<Editor initial={"- one\n- two\n- three\n- four"} />);
+    act(() => {
+      v.focus();
+      v.dispatch({ selection: { anchor: latest.indexOf("two"), head: latest.indexOf("three") + 2 } });
+    });
+    expect(press(v, "Tab")).toBe(true);
+    expect(latest).toBe("- one\n  - two\n  - three\n- four");
+  });
+
+  test("one ⌘Z takes the indent back, renumbering and all", async () => {
+    const text = "1. one\n2. two\n3. three";
+    const v = await mount(<Editor initial={text} />);
+    caretAt(v, "two");
+    press(v, "Tab");
+    expect(latest).not.toBe(text);
+    press(v, "z", mod);
+    expect(latest).toBe(text);
+  });
+
+  test("a read-only source leaves Tab alone", async () => {
+    let text = "- one\n- two";
+    root = createRoot(host!);
+    await act(async () => root!.render(<SourceEditor value={text} onChange={(t) => (text = t)} readOnly />));
+    const v = view();
+    act(() => v.dispatch({ selection: { anchor: text.indexOf("two") } }));
+    expect(press(v, "Tab")).toBe(false);
+    expect(text).toBe("- one\n- two");
+  });
+
+  test("in the Vim tab, Tab indents while typing and is left alone in normal mode", async () => {
+    let text = "- one\n- two";
+    root = createRoot(host!);
+    await act(async () => root!.render(<SourceEditor value={text} onChange={(t) => (text = t)} vim />));
+    // The vim extension loads on first use; the editor mounts once it has.
+    for (let i = 0; i < 100 && !host!.querySelector(".cm-editor"); i++) {
+      await act(async () => new Promise((r) => setTimeout(r, 10)));
+    }
+    const v = view();
+    caretAt(v, "two");
+    expect(press(v, "Tab")).toBe(false);
+    expect(text).toBe("- one\n- two");
+    press(v, "i");
+    expect(press(v, "Tab")).toBe(true);
+    expect(text).toBe("- one\n  - two");
   });
 });

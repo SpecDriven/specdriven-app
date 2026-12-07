@@ -2625,6 +2625,12 @@ button.link:disabled {
   padding-left: 1.4em;
 }
 
+/* A list nested under an item sits right under its text. */
+.md-preview li > ul,
+.md-preview li > ol {
+  margin: 0;
+}
+
 .md-preview li.task {
   list-style: none;
   margin-left: -1.2em;

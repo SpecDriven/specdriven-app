@@ -78,13 +78,112 @@ export function spanStyleDeclarations(style: SpanStyle): string[] {
 
 // ---- Block syntax ----
 
-export const UL_ITEM = /^\s*[-*+]\s+(.*)$/;
-export const OL_ITEM = /^\s*\d+[.)]\s+(.*)$/;
 export const TASK_ITEM = /^\[([ xX])\]\s+(.*)$/;
 export const HR = /^ {0,3}(-{3,}|\*{3,}|_{3,})\s*$/;
 export const TABLE_DIVIDER = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/;
 /** A line that starts a block other than a paragraph, ending the paragraph before it. */
 export const BLOCK_START = /^(#{1,6}\s|```|\s*>|\s*[-*+]\s|\s*\d+[.)]\s)/;
+
+// ---- Lists, nested by indentation ----
+//
+// A list item indented further than the item above it is that item's own
+// list (specs/editor/common-editor.feature.md "Tab indents a list item"):
+// two columns or more count, so both a child at its parent's text (`- ` then
+// two spaces, `1. ` then three) and the two spaces per level an import
+// writes nest. One reading for the preview, the Confluence renderer and the
+// editor's Tab, so all three agree on which item is under which.
+
+const LIST_LINE = /^([ \t]*)([-*+]|\d+[.)])(\s+)(.*)$/;
+
+/** A list item's line, taken apart. */
+export interface ListLine {
+  /** The whitespace before the marker, in characters. */
+  lead: number;
+  /** The same in columns: a tab counts as four. */
+  indent: number;
+  ordered: boolean;
+  /** The marker as written: `-`, `*`, `+`, `3.` or `3)`. */
+  marker: string;
+  content: string;
+}
+
+/** The line as a list item, or null for any other line (a rule included). */
+export function listLine(text: string): ListLine | null {
+  const m = LIST_LINE.exec(text);
+  if (!m || HR.test(text)) return null;
+  const lead = m[1]!;
+  let indent = 0;
+  for (const ch of lead) indent += ch === "\t" ? 4 : 1;
+  return { lead: lead.length, indent, ordered: /\d/.test(m[2]!), marker: m[2]!, content: m[4]! };
+}
+
+/**
+ * For a run of list items, by their indents: the item each one is nested
+ * under, as its place in the run, or -1 at the top. An item nests under the
+ * one above it when it sits two columns or more to its right; one further
+ * left goes back out to the level it lines up with.
+ */
+export function listParents(indents: readonly number[]): number[] {
+  const parents: number[] = [];
+  // The open levels, outermost first: each one's indent, the item its
+  // items are under, and the last item it took.
+  const stack: { indent: number; parent: number; last: number }[] = [];
+  indents.forEach((n, i) => {
+    while (stack.length > 1 && n < stack[stack.length - 1]!.indent) stack.pop();
+    const top = stack[stack.length - 1];
+    if (!top) stack.push({ indent: n, parent: -1, last: i });
+    else if (n >= top.indent + 2) stack.push({ indent: n, parent: top.last, last: i });
+    else {
+      // The same level; an outermost item further left than the first one
+      // moves the level's edge out to itself.
+      if (n < top.indent) top.indent = n;
+      top.last = i;
+    }
+    parents.push(stack[stack.length - 1]!.parent);
+  });
+  return parents;
+}
+
+/** One list: its items in order, each with the lists nested under it. */
+export interface ListNode {
+  ordered: boolean;
+  items: ListItemNode[];
+}
+
+export interface ListItemNode {
+  /** The item's line, as its index among the lines given. */
+  index: number;
+  line: ListLine;
+  lists: ListNode[];
+}
+
+/**
+ * The lists in the run of list items starting at line `from`, and the line
+ * after the run. Bullets and numbers at the same level are separate lists,
+ * one after the other.
+ */
+export function listRun<T>(
+  lines: readonly T[],
+  from: number,
+  text: (line: T) => string,
+): { lists: ListNode[]; end: number } {
+  const items: ListItemNode[] = [];
+  let end = from;
+  for (; end < lines.length; end++) {
+    const line = listLine(text(lines[end]!));
+    if (!line) break;
+    items.push({ index: end, line, lists: [] });
+  }
+  const parents = listParents(items.map((item) => item.line.indent));
+  const lists: ListNode[] = [];
+  items.forEach((item, i) => {
+    const into = parents[i]! < 0 ? lists : items[parents[i]!]!.lists;
+    const last = into[into.length - 1];
+    if (last && last.ordered === item.line.ordered) last.items.push(item);
+    else into.push({ ordered: item.line.ordered, items: [item] });
+  });
+  return { lists, end };
+}
 
 // ---- The <img> tag: its attributes, read and written ----
 

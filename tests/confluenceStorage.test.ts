@@ -110,6 +110,16 @@ describe("blocks", () => {
     expect(renderMarkdownStorage("---")).toBe("<hr />");
   });
 
+  test("a list item indented under another is a list inside it", () => {
+    expect(renderMarkdownStorage("- a\n  - b\n  - [x] done\n- c")).toBe(
+      "<ul><li>a<ul><li>b</li><li>☑ done</li></ul></li><li>c</li></ul>",
+    );
+    expect(renderMarkdownStorage("1. a\n   1. b\n   2. c\n2. d")).toBe(
+      "<ol><li>a<ol><li>b</li><li>c</li></ol></li><li>d</li></ol>",
+    );
+    expect(renderMarkdownStorage("1. a\n   - b\n     - c")).toBe("<ol><li>a<ul><li>b<ul><li>c</li></ul></li></ul></li></ol>");
+  });
+
   test("tables, with a header row", () => {
     expect(renderMarkdownStorage("| age | rate |\n|---|---|\n| 17 | **high** |")).toBe(
       "<table><tbody><tr><th>age</th><th>rate</th></tr><tr><td>17</td><td><strong>high</strong></td></tr></tbody></table>",
