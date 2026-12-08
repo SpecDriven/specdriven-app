@@ -1,4 +1,4 @@
-import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
+import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
 import type { KeyboardEvent as ReactKeyboardEvent } from "react";
 import { Compartment, EditorState } from "@codemirror/state";
 import type { Range } from "@codemirror/state";
@@ -15,7 +15,7 @@ import { defaultKeymap, history, historyKeymap, redo, undo } from "@codemirror/c
 import { markdown } from "@codemirror/lang-markdown";
 import { syntaxHighlighting } from "@codemirror/language";
 import { markdownStyle } from "./editorHighlight";
-import { autocompletion, closeCompletion, startCompletion } from "@codemirror/autocomplete";
+import { autocompletion, startCompletion } from "@codemirror/autocomplete";
 import type { CompletionContext, CompletionResult } from "@codemirror/autocomplete";
 import { atQuery, filterChoices } from "./entityFields";
 import { listIndentChanges } from "./listIndent";
@@ -27,13 +27,9 @@ import { isOpenLinkClick, webLinkAt, webLinks } from "./weblinks";
 import { spellCheckContentAttributes, useSpellCheck } from "./spellCheckPref";
 
 // The Markdown editor's source pane (specs/editor/common-editor.feature.md):
-// a CodeMirror 6 editor behind the Write tab and, with Vim mode on in
-// Settings (specs/ui/ui.feature.md), the Vim tab — the same editor running
-// the Replit vim extension, modal editing with Vim's keys and a status line
-// showing the mode and taking `:` commands. Both hold the same value, call
-// the same onChange, take the same toolbar and shortcuts, keep an undo
-// history (⌘Z, ⇧⌘Z), and show colored and highlighted text as it will read
-// rather than as the span tags that carry it.
+// a CodeMirror 6 editor behind the Write tab. It takes the toolbar and
+// shortcuts, keeps an undo history (⌘Z, ⇧⌘Z), and shows colored and
+// highlighted text as it will read rather than as the span tags that carry it.
 
 /**
  * What the toolbar needs from the pane: the text with the selection in it,
@@ -47,13 +43,9 @@ export interface TextSurface {
   redo(): void;
 }
 
-type VimModule = typeof import("@replit/codemirror-vim");
-
 interface SourceEditorProps {
   value: string;
   onChange: (value: string) => void;
-  /** Vim's keys, status line and modes (the Vim tab). */
-  vim?: boolean;
   /** A published body's source: read, never edited. */
   readOnly?: boolean;
   placeholder?: string;
@@ -224,7 +216,6 @@ export const SourceEditor = forwardRef<TextSurface, SourceEditorProps>(function 
   {
     value,
     onChange,
-    vim = false,
     readOnly = false,
     placeholder,
     highlight,
@@ -238,24 +229,9 @@ export const SourceEditor = forwardRef<TextSurface, SourceEditorProps>(function 
 ) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
-  // The vim extension is loaded the first time a Vim tab is shown, so a
-  // bundler that splits can keep it out of the main bundle; the editor
-  // itself is part of it, being the Write tab.
-  const [vimModule, setVimModule] = useState<VimModule | null>(null);
-  useEffect(() => {
-    if (!vim || vimModule) return;
-    let live = true;
-    void import("@replit/codemirror-vim").then((m) => {
-      if (live) setVimModule(m);
-    });
-    return () => {
-      live = false;
-    };
-  }, [vim, vimModule]);
-  const vimReady = vim ? vimModule : null;
   // The callbacks change every render; the extensions read the latest ones.
-  const latest = useRef({ onChange, onPasteFiles, onShortcut, onCaretMove, completions, onOpenLink, vimReady });
-  latest.current = { onChange, onPasteFiles, onShortcut, onCaretMove, completions, onOpenLink, vimReady };
+  const latest = useRef({ onChange, onPasteFiles, onShortcut, onCaretMove, completions, onOpenLink });
+  latest.current = { onChange, onPasteFiles, onShortcut, onCaretMove, completions, onOpenLink };
   const terms = highlight && highlight.length > 0 ? highlight : null;
   const termsKey = terms?.join(" ") ?? "";
   // Spell check (src/frontend/spellCheckPref.ts): CodeMirror turns the
@@ -296,22 +272,12 @@ export const SourceEditor = forwardRef<TextSurface, SourceEditorProps>(function 
     },
   }));
 
-  // Whether the user is typing text: always in the Write tab; in Vim's,
-  // only in insert mode.
-  const typing = (v: EditorView): boolean => {
-    const m = latest.current.vimReady;
-    return !m || !!m.getCM(v)?.state.vim?.insertMode;
-  };
-
   // Entity-field completion (specs/editor/data-model-integration-in-editor
   // .feature.md): Tab at the end of an `@…` run opens CodeMirror's
   // completion list over the fields, which narrows as the user types and
-  // takes Enter or the arrows. Any other Tab, and Tab in Vim's normal mode,
-  // is left to whoever handles it next (a list item's indent, below). Vim swallows the Esc that leaves
-  // insert mode, but the cursor step it makes closes the list; leaving at
-  // column 0 makes no step, so the update listener below closes it then.
+  // takes Enter or the arrows. Any other Tab is left to whoever handles it
+  // next (a list item's indent, below).
   const startFieldCompletion = (v: EditorView): boolean => {
-    if (!typing(v)) return false;
     const { from, to } = v.state.selection.main;
     if (from !== to || !latest.current.completions?.length) return false;
     const line = v.state.doc.lineAt(to);
@@ -322,10 +288,8 @@ export const SourceEditor = forwardRef<TextSurface, SourceEditorProps>(function 
   // item"): with the caret on a list item, or a selection reaching some, Tab
   // nests them a level deeper and Shift+Tab brings them back out — one
   // edit, so one ⌘Z. The key is taken even when an item can go no further,
-  // so it never moves focus out of a list; on any other line, and in Vim's
-  // normal mode (which has `>>` and `<<`), it is left alone.
+  // so it never moves focus out of a list; on any other line it is left alone.
   const shiftList = (dir: 1 | -1) => (v: EditorView): boolean => {
-    if (!typing(v)) return false;
     const { from, to } = v.state.selection.main;
     const changes = listIndentChanges(v.state.doc.toString(), from, to, dir);
     if (!changes) return false;
@@ -360,15 +324,13 @@ export const SourceEditor = forwardRef<TextSurface, SourceEditorProps>(function 
   // extensions, and a new set arrives only with a new hit, never by typing.
   useEffect(() => {
     const parent = host.current;
-    if (!parent || (vim && !vimReady)) return;
+    if (!parent) return;
     const v = new EditorView({
       parent,
       state: EditorState.create({
         doc: value,
         extensions: [
-          // First, so Vim sees every key before the editing keymaps do.
-          vimReady ? vimReady.vim({ status: true }) : [],
-          // ⌘B, ⌘I, ⌘K — after vim, so Ctrl-b still pages back in normal mode.
+          // ⌘B, ⌘I, ⌘K.
           EditorView.domEventHandlers({
             keydown: (e) => {
               if (!(e.metaKey || e.ctrlKey) || e.altKey) return false;
@@ -390,8 +352,7 @@ export const SourceEditor = forwardRef<TextSurface, SourceEditorProps>(function 
           terms ? highlightTerms(terms) : [],
           webLinkMarks,
           keymap.of([...defaultKeymap, ...historyKeymap]),
-          // Nothing else binds Tab, and vim claims no key but Esc and a few
-          // Ctrl chords in insert mode, so these are reached at default
+          // Nothing else binds Tab, so these are reached at default
           // precedence: an `@` run's completion first, then a list item's indent.
           readOnly
             ? []
@@ -406,7 +367,6 @@ export const SourceEditor = forwardRef<TextSurface, SourceEditorProps>(function 
             if (u.docChanged) latest.current.onChange(u.state.doc.toString());
             if (u.docChanged || u.selectionSet)
               latest.current.onCaretMove?.(u.state.selection.main.head);
-            if (u.selectionSet && !u.docChanged && !typing(u.view)) closeCompletion(u.view);
           }),
           EditorView.domEventHandlers({
             // ⌘-click on a web link opens it. The press has already put the
@@ -460,7 +420,7 @@ export const SourceEditor = forwardRef<TextSurface, SourceEditorProps>(function 
       view.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [termsKey, placeholder, vim, vimReady, readOnly]);
+  }, [termsKey, placeholder, readOnly]);
 
   useEffect(() => {
     view.current?.dispatch({
@@ -481,17 +441,15 @@ export const SourceEditor = forwardRef<TextSurface, SourceEditorProps>(function 
     v.dispatch({ changes: minimalChange(current, value) });
   }, [value]);
 
-  if (vim && !vimReady) return <div className="md-source md-vim md-vim-loading">Loading Vim…</div>;
   return (
     <div
       ref={host}
-      className={vim ? "md-source md-vim" : "md-source"}
-      // Esc is how Vim leaves insert mode, and a habit in normal mode too;
-      // in the Write tab it is what closes the completion list. Either way
-      // it stays in the editor rather than closing the dialog around it
-      // (the app's Escape shortcut, src/frontend/App.tsx).
+      className="md-source"
+      // Esc closes the completion list; when it does, it stays in the editor
+      // rather than closing the dialog around it (the app's Escape shortcut,
+      // src/frontend/App.tsx).
       onKeyDown={(e) => {
-        if (e.key === "Escape" && (vim || e.defaultPrevented)) e.stopPropagation();
+        if (e.key === "Escape" && e.defaultPrevented) e.stopPropagation();
       }}
     />
   );

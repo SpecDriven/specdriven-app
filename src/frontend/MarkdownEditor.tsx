@@ -52,7 +52,6 @@ import { extractVars, findTables, insertTable, replaceTableBlock, tableAt, withV
 import type { TableBlock } from "./mdtable";
 import { ImageSizingContext } from "./MarkdownImage";
 import type { ImageSizing } from "./MarkdownImage";
-import { useVimMode } from "./vimPref";
 import { FONT_SCALES, applyFontScale, stepFontScale, useFontScale } from "./fontSizePref";
 import { entityFields, useEntityFields } from "./entityFields";
 import { useExcalidrawEnabled } from "./excalidrawPref";
@@ -95,7 +94,7 @@ interface MarkdownEditorProps {
    */
   highlight?: string[];
   /**
-   * The tab the editor opens on. Write by default (Vim, with Vim mode on);
+   * The tab the editor opens on. Write by default;
    * "preview" for text the user is more likely to read than rewrite — the
    * feature description opens rendered, and Write is a click away.
    */
@@ -109,14 +108,13 @@ interface MarkdownEditorProps {
   tableVariables?: boolean;
 }
 
-type Tab = "write" | "vim" | "preview";
+type Tab = "write" | "preview";
 
 /**
  * Embedded markdown editor for the scenario body
  * (specs/editor/spec-editor.feature.md "Spec editor pane"): a formatting
  * toolbar over a source pane (src/frontend/SourceEditor.tsx), with a rendered
- * Preview tab — and, with Vim mode on in Settings, a Vim tab editing the same
- * text with Vim's keys.
+ * Preview tab.
  */
 export function MarkdownEditor({
   value,
@@ -127,21 +125,12 @@ export function MarkdownEditor({
   initialTab,
   tableVariables = false,
 }: MarkdownEditorProps) {
-  const vimOn = useVimMode();
   const fontScale = useFontScale();
   const [tab, setTab] = useState<Tab>(
-    readOnly || initialTab === "preview" ? "preview" : vimOn ? "vim" : "write",
+    readOnly || initialTab === "preview" ? "preview" : "write",
   );
-  // The Settings switch flipping while an editor is open moves it over; a
-  // read-only body has nothing to edit, so it never shows the Vim tab.
-  useEffect(() => {
-    if (readOnly) return;
-    if (vimOn && tab === "write") setTab("vim");
-    if (!vimOn && tab === "vim") setTab("write");
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [vimOn, readOnly]);
   const editorRef = useRef<TextSurface>(null);
-  const editing = tab === "write" || tab === "vim";
+  const editing = tab === "write";
   const fileRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(0);
   const [uploadError, setUploadError] = useState<string | null>(null);
@@ -651,17 +640,6 @@ export function MarkdownEditor({
           >
             {readOnly ? "Source" : "Write"}
           </button>
-          {vimOn && !readOnly && (
-            <button
-              type="button"
-              role="tab"
-              aria-selected={tab === "vim"}
-              className={tab === "vim" ? "active" : ""}
-              onClick={() => setTab("vim")}
-            >
-              Vim
-            </button>
-          )}
           <button
             type="button"
             role="tab"
@@ -776,7 +754,6 @@ export function MarkdownEditor({
       {tab !== "preview" ? (
         <SourceEditor
           ref={editorRef}
-          vim={tab === "vim"}
           readOnly={readOnly}
           value={value}
           onChange={onChange}

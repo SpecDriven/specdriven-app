@@ -2,7 +2,7 @@ import { useSyncExternalStore } from "react";
 
 // Excalidraw support (specs/editor/excalidraw-support.feature.md): a switch
 // in Settings adds a diagram button to every Markdown editor's toolbar. Like
-// Vim mode (src/frontend/vimPref.ts) the choice lives on this device
+// the theme, the choice lives on this device
 // (localStorage), not in the settings file — it is a habit of the person at
 // the keyboard, not a property of the project.
 //

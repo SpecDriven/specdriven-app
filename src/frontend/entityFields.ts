@@ -7,8 +7,8 @@
 // opens, forgotten when the data folder changes.
 //
 // The text helpers below are pure so the completion can be tested without
-// a DOM: the same `atQuery` decides, for the Write tab and for the Vim tab,
-// whether the caret sits at the end of an `@…` run worth completing.
+// a DOM: `atQuery` decides, for the Write tab, whether the caret sits at
+// the end of an `@…` run worth completing.
 
 import { useSyncExternalStore } from "react";
 import type { FieldChoice } from "../server/entities";

@@ -685,7 +685,7 @@ export function runSummary(tools: readonly { name: string }[]): string {
 }
 
 // The view is the reader's habit, not the session's: one choice for every
-// session, kept on this device like Vim mode (src/frontend/vimPref.ts).
+// session, kept on this device like the theme.
 
 const VIEW_KEY = "sd-agent-transcript-view";
 /** Fired on window when the view changes, so the open transcript follows. */

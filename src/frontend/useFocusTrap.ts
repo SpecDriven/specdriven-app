@@ -6,7 +6,7 @@ const FOCUSABLE = [
   "input:not([disabled])",
   "select:not([disabled])",
   "textarea:not([disabled])",
-  '[contenteditable="true"]', // the markdown editor's Vim pane
+  '[contenteditable="true"]', // the markdown editor's source pane
   '[tabindex]:not([tabindex="-1"])',
 ].join(",");
 

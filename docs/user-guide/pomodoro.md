@@ -54,8 +54,8 @@ turn **Pomodoro timer** on. Until you do there is no timer icon and no bar,
 the `p` key does nothing, and the command palette offers no pomodoro — a timer
 nobody asked for is a row of sidebar taken from the work.
 
-The choice is remembered on this device, like Vim mode and the theme, rather
-than in the settings file: it is a habit of the person at this keyboard, not a
+The choice is remembered on this device, like the theme, rather than in the
+settings file: it is a habit of the person at this keyboard, not a
 property of the project.
 
 ### Opening and closing the bar

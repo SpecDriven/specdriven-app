@@ -14,7 +14,6 @@ import { Breadcrumbs, type Crumb } from "../Breadcrumbs";
 import { toast } from "../Toasts";
 import { Tooltip } from "../Tooltip";
 import { renderMarkdown } from "../markdown";
-import { useVimMode } from "../vimPref";
 import { filesApi } from "./api";
 import { CodeEditor } from "./CodeEditor";
 import { files, isDirty, type FilesState, type OpenFile } from "./filesStore";
@@ -98,7 +97,6 @@ export function FilesPane({
   links?: FilesLinks;
 }) {
   const state = useSyncExternalStore(files.subscribe, files.getState, files.getState);
-  const vim = useVimMode();
   const line = useRef(1);
   const [opening, setOpening] = useState(false);
   const [view, setView] = useState(markdownView);
@@ -234,7 +232,6 @@ export function FilesPane({
             <CodeEditor
               path={path}
               value={open.content}
-              vim={vim}
               onChange={(text) => files.edit(text)}
               onSave={() => void files.save()}
               onCaretLine={(n) => {

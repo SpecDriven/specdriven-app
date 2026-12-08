@@ -363,11 +363,11 @@ describe("the Files tab's editor", () => {
     root = undefined;
   });
 
-  async function mount(path: string, value: string, vim = false) {
+  async function mount(path: string, value: string) {
     root = createRoot(host!);
     const noop = () => {};
-    await act(async () => root!.render(<CodeEditor path={path} value={value} vim={vim} onChange={noop} onSave={noop} />));
-    // The grammar arrives after the editor does (and the editor after Vim's keys).
+    await act(async () => root!.render(<CodeEditor path={path} value={value} onChange={noop} onSave={noop} />));
+    // The grammar arrives after the editor does.
     const tick = () => act(async () => void (await new Promise((r) => setTimeout(r, 20))));
     const plain = () => host!.querySelector<HTMLElement>(".code-source")?.dataset.language === "text";
     await tick();
@@ -427,12 +427,5 @@ describe("the Files tab's editor", () => {
     const view = await mount("LICENSE", "def main():\n");
     expect(host!.querySelector<HTMLElement>(".code-source")!.dataset.language).toBe("text");
     expect(view.contentDOM.querySelectorAll("span").length).toBe(0);
-  });
-
-  test("a source file is painted with Vim's keys on too", async () => {
-    const view = await mount("db/schema.sql", "SELECT 1; -- one\n", true);
-    expect(host!.querySelector(".code-source.md-vim")).not.toBeNull();
-    expect(words(view, "--syntax-keyword")).toEqual(["SELECT"]);
-    expect(words(view, "--syntax-comment")).toEqual(["-- one"]);
   });
 });

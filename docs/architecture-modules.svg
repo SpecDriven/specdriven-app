@@ -42,7 +42,7 @@
 <text x="360" y="326" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="12" fill="#555">SelfFixPane, pages/PagesPane (1.4k)</text>
 <rect x="80" y="360" width="250" height="60" rx="6" ry="6" fill="#fff" stroke="#1e1e1e" stroke-width="1.5"/>
 <text x="90" y="382" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="14" font-weight="bold" fill="#1e1e1e">MarkdownEditor</text>
-<text x="90" y="399" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="12" fill="#555">CodeMirror 6, Vim mode, tables,</text>
+<text x="90" y="399" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="12" fill="#555">CodeMirror 6, tables,</text>
 <text x="90" y="416" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="12" fill="#555">images, syntax</text>
 <rect x="350" y="360" width="270" height="60" rx="6" ry="6" fill="#fff" stroke="#1e1e1e" stroke-width="1.5"/>
 <text x="360" y="382" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="14" font-weight="bold" fill="#1e1e1e">excalidraw/</text>

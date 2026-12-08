@@ -3,10 +3,9 @@
 // undo, Tab indenting and ⌘S — no Markdown toolbar, no styled spans, no
 // link marks (src/frontend/SourceEditor.tsx is the Markdown one). A file in
 // a language codeLanguage.ts knows is highlighted as that language; every
-// other file is plain text. Vim's keys follow the Settings switch, as in the
-// Markdown editor's Vim tab.
+// other file is plain text.
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { Compartment, EditorState } from "@codemirror/state";
 import {
   drawSelection,
@@ -19,8 +18,6 @@ import {
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
 import { languageOf, loadLanguage } from "./codeLanguage";
 import type { GoTo } from "./filesStore";
-
-type VimModule = typeof import("@replit/codemirror-vim");
 
 /**
  * Show a place in the text (specs/app/code-search.feature.md "A result opens
@@ -53,7 +50,6 @@ export function CodeEditor({
   onCaretLine,
   goto = null,
   onWentTo,
-  vim = false,
 }: {
   /** The file's path: a new file is a new editor, with its own undo history. */
   path: string;
@@ -67,22 +63,9 @@ export function CodeEditor({
   goto?: GoTo | null;
   /** The editor showed it. */
   onWentTo?: (seq: number) => void;
-  vim?: boolean;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
-  const [vimModule, setVimModule] = useState<VimModule | null>(null);
-  useEffect(() => {
-    if (!vim || vimModule) return;
-    let live = true;
-    void import("@replit/codemirror-vim").then((m) => {
-      if (live) setVimModule(m);
-    });
-    return () => {
-      live = false;
-    };
-  }, [vim, vimModule]);
-  const vimReady = vim ? vimModule : null;
   const latest = useRef({ onChange, onSave, onCaretLine, onWentTo, goto });
   latest.current = { onChange, onSave, onCaretLine, onWentTo, goto };
   // The last request answered: the editor's own start and the request's
@@ -97,7 +80,7 @@ export function CodeEditor({
 
   useEffect(() => {
     const parent = host.current;
-    if (!parent || (vim && !vimReady)) return;
+    if (!parent) return;
     // Empty until the file's grammar has loaded; the text shows meanwhile.
     const grammar = new Compartment();
     const v = new EditorView({
@@ -105,8 +88,6 @@ export function CodeEditor({
       state: EditorState.create({
         doc: value,
         extensions: [
-          // First, so Vim sees every key before the editing keymaps do.
-          vimReady ? vimReady.vim({ status: true }) : [],
           lineNumbers(),
           highlightActiveLineGutter(),
           highlightActiveLine(),
@@ -150,9 +131,9 @@ export function CodeEditor({
       v.destroy();
       view.current = null;
     };
-    // The text is synced below; a new file or a Vim switch makes a new editor.
+    // The text is synced below; a new file makes a new editor.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [path, vim, vimReady]);
+  }, [path]);
 
   // Controlled value: the file read again from disk lands as the smallest change.
   useEffect(() => {
@@ -170,16 +151,5 @@ export function CodeEditor({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gotoSeq]);
 
-  if (vim && !vimReady) return <div className="md-source code-source md-vim-loading">Loading Vim…</div>;
-  return (
-    <div
-      ref={host}
-      className={`md-source code-source${vim ? " md-vim" : ""}`}
-      data-path={path}
-      // Esc is how Vim leaves insert mode: it stays in the editor.
-      onKeyDown={(e) => {
-        if (e.key === "Escape" && vim) e.stopPropagation();
-      }}
-    />
-  );
+  return <div ref={host} className="md-source code-source" data-path={path} />;
 }

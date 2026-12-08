@@ -1,8 +1,8 @@
 import { useSyncExternalStore } from "react";
 
 // Whether the Pomodoro is part of this person's app at all, and whether its
-// bar is on screen (specs/app/pomodoro.feature.md). Like Vim mode
-// (src/frontend/vimPref.ts) and Excalidraw (src/frontend/excalidrawPref.ts)
+// bar is on screen (specs/app/pomodoro.feature.md). Like the theme
+// and Excalidraw (src/frontend/excalidrawPref.ts)
 // both choices live on this device (localStorage), not in the settings file —
 // they are a habit of the person at the keyboard, not a property of the
 // project.
