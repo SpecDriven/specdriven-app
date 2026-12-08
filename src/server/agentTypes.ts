@@ -58,6 +58,24 @@ export interface ChatAccount {
     the pane may send back with "Allow always"; its shape is the provider's. */
 export type PermissionSuggestion = Record<string, unknown>;
 
+/** A main branch with commits origin lacks (src/server/agentWorktree.ts):
+    what a worktree session's refusal tells the pane to warn about
+    (specs/agents/agent-plugins.feature.md "start session with branch that
+    is ahead its origin"). */
+export interface WorktreeAhead {
+  /** The branch worktree sessions start from, e.g. `main`. */
+  branch: string;
+  /** What it is compared with, e.g. `origin/main`. */
+  upstream: string;
+  /** Commits on the branch that the upstream does not have. */
+  ahead: number;
+  /** Commits on the upstream that the branch does not have. */
+  behind: number;
+  /** Origin's other branches that hold the branch's tip — a pull request's
+      branch not merged yet, say; empty when they are pushed nowhere. */
+  heldBy: string[];
+}
+
 /** A session's own git worktree (src/server/agentWorktree.ts): a checkout
     of the picked folder's repo on a new branch, where the agent works. */
 export interface ChatWorktree {
@@ -79,6 +97,9 @@ export interface ChatWorktree {
   /** The branch the folder had checked out ("HEAD" when detached) before it
       was switched to `base` so the worktree could start from it. */
   switchedFrom?: string;
+  /** Commits `base` had that origin lacks, when the session was started on
+      them anyway (agentWorktree.ts WorktreeAhead). */
+  ahead?: number;
 }
 
 // --- Context usage -------------------------------------------------------------

@@ -11,9 +11,12 @@
 // folder is switched to its main branch when it is on another, and that
 // branch is brought level with origin — fetched, and fast-forwarded when it
 // fell behind — before the worktree branches off it. What would lose or
-// carry work (uncommitted changes on another branch, commits origin lacks)
-// refuses the session and says why. The specifications folder is left
-// alone: the app keeps it level itself.
+// carry work (uncommitted changes on another branch) refuses the session and
+// says why. A main with commits origin lacks — a pull request not merged yet,
+// say — is refused with what the pane needs to warn about them, and starts
+// when the user says to start anyway (specs/agents/agent-plugins.feature.md
+// "start session with branch that is ahead its origin"). The specifications
+// folder is left alone: the app keeps it level itself.
 //
 // Worktrees go under <settings dir>/worktrees/<repo>/<name>, outside the
 // repo: a worktree inside it would show up to the repo's own tools, and to
@@ -27,9 +30,11 @@ import { mkdir } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { run, which } from "./run";
 import type { RunResult } from "./run";
-import type { ChatWorktree } from "./agentTypes";
+import type { ChatWorktree, WorktreeAhead } from "./agentTypes";
+export type { WorktreeAhead } from "./agentTypes";
 import { defaultBranch } from "./defaultBranch";
 import type { BranchGit } from "./defaultBranch";
+import { remoteBranchesHolding } from "./agentSource";
 
 /** The branch prefix a session's worktree branch starts with. */
 export const WORKTREE_BRANCH_PREFIX = "specdriven/";
@@ -45,6 +50,8 @@ export class WorktreeError extends Error {
   constructor(
     public readonly status: number,
     message: string,
+    /** Refused for commits origin lacks: the session starts when asked again with `startAhead`. */
+    public readonly ahead?: WorktreeAhead,
   ) {
     super(message);
   }
@@ -126,6 +133,8 @@ interface Levelled {
   switchedFrom?: string;
   /** The base branch the folder is on now, when it was switched to it. */
   base?: string;
+  /** Commits the base had that origin lacks, when the user started anyway. */
+  ahead?: number;
 }
 
 /**
@@ -136,12 +145,14 @@ interface Levelled {
  * lose or carry work throws instead, with the checkout left as it was:
  * uncommitted changes to tracked files while another branch is checked out
  * (they would ride along onto main), a detached HEAD whose commits are on no
- * branch, a main with commits origin lacks, or a switch or fast-forward git
- * refuses. The checkout is never rebased or reset. A remote that cannot be
+ * branch, a main with commits origin lacks unless `startAhead` says to
+ * start on them anyway — it is then not fast-forwarded, as it may have
+ * diverged — or a switch or fast-forward git refuses. The checkout is never
+ * rebased or reset. A remote that cannot be
  * reached does not stop the session: the check runs against the last fetch,
  * and the reason comes back for the pane to show.
  */
-async function levelWithOrigin(repo: string, branch: string | undefined): Promise<Levelled> {
+async function levelWithOrigin(repo: string, branch: string | undefined, startAhead = false): Promise<Levelled> {
   if (!(await hasRemote(repo))) return {};
   const fetched = await git(repo, ["fetch", "--quiet", REMOTE]);
   const base = await baseBranch(repo);
@@ -183,18 +194,22 @@ async function levelWithOrigin(repo: string, branch: string | undefined): Promis
   // A base branch with no local copy yet is made from origin's by the switch.
   const local = await git(repo, ["rev-parse", "--verify", "--quiet", `refs/heads/${base}`]);
   let behind = 0;
+  let ahead = 0;
   if (local.exitCode === 0) {
     const counted = await git(repo, ["rev-list", "--left-right", "--count", `${upstream}...refs/heads/${base}`]);
     if (counted.exitCode !== 0) {
       throw new WorktreeError(500, `Could not compare ${base} with ${upstream}: ${firstLine(counted)}`);
     }
-    const [b = 0, ahead = 0] = counted.stdout.trim().split(/\s+/).map((n) => Number.parseInt(n, 10) || 0);
+    const [b = 0, a = 0] = counted.stdout.trim().split(/\s+/).map((n) => Number.parseInt(n, 10) || 0);
     behind = b;
-    if (ahead > 0) {
+    ahead = a;
+    if (ahead > 0 && !startAhead) {
       const also = behind > 0 ? ` and is ${commits(behind)} behind it` : "";
+      const heldBy = await remoteBranchesHolding(git, repo, `refs/heads/${base}`, REMOTE, [upstream]);
       throw new WorktreeError(
         409,
-        `${base} has ${commits(ahead)} that ${upstream} does not${also} — push or remove ${ahead === 1 ? "it" : "them"} before starting a worktree session`,
+        `${base} has ${commits(ahead)} that ${upstream} does not${also} — push or remove ${ahead === 1 ? "it" : "them"}, or start anyway`,
+        { branch: base, upstream, ahead, behind, heldBy },
       );
     }
   }
@@ -207,7 +222,9 @@ async function levelWithOrigin(repo: string, branch: string | undefined): Promis
       );
     }
   }
-  if (behind > 0) {
+  // Started anyway on commits origin lacks: a main that also fell behind has
+  // diverged and cannot be fast-forwarded, so it is branched off as it is.
+  if (behind > 0 && ahead === 0) {
     const forwarded = await git(repo, ["merge", "--ff-only", "--quiet", upstream]);
     if (forwarded.exitCode !== 0) {
       const now = switching ? ` (${repo} is on ${base} now)` : "";
@@ -221,6 +238,7 @@ async function levelWithOrigin(repo: string, branch: string | undefined): Promis
   return {
     ...(unchecked ? { unchecked } : {}),
     ...(switching ? { switchedFrom: detached ? "HEAD" : branch, base } : {}),
+    ...(ahead > 0 ? { ahead } : {}),
   };
 }
 
@@ -274,6 +292,8 @@ export interface CreateWorktreeOptions {
   suffix?: string;
   /** The open specifications folder, which the app keeps level itself (FolderGitOptions). */
   synced?: string;
+  /** Start even though the base branch has commits origin lacks (WorktreeAhead). */
+  startAhead?: boolean;
 }
 
 /**
@@ -289,7 +309,7 @@ export async function createWorktree(opts: CreateWorktreeOptions): Promise<ChatW
   }
   const repo = info.repo;
   const synced = opts.synced !== undefined && within(repo, opts.synced);
-  const levelled: Levelled = synced ? {} : await levelWithOrigin(repo, info.branch);
+  const levelled: Levelled = synced ? {} : await levelWithOrigin(repo, info.branch, opts.startAhead === true);
   const from = levelled.base ?? info.branch;
   const suffix = opts.suffix ?? randomBytes(3).toString("hex");
   const leaf = `${worktreeSlug(opts.name)}-${suffix}`;
@@ -311,6 +331,7 @@ export async function createWorktree(opts: CreateWorktreeOptions): Promise<ChatW
     ...(from && from !== "HEAD" ? { base: from } : {}),
     ...(levelled.unchecked ? { unchecked: levelled.unchecked } : {}),
     ...(levelled.switchedFrom ? { switchedFrom: levelled.switchedFrom } : {}),
+    ...(levelled.ahead ? { ahead: levelled.ahead } : {}),
   };
 }
 

@@ -41,6 +41,7 @@ import type {
   PastSession,
   PermissionMode,
   SlashCommandInfo,
+  WorktreeAhead,
 } from "../server/agentTypes";
 import { byRank, canContinueSession, fallbackDescriptor, MAX_OPEN_SESSIONS } from "../server/agentTypes";
 import { toast } from "./Toasts";
@@ -60,6 +61,7 @@ export type {
   ContextDetail,
   ContextSlice,
   EffortLevel,
+  WorktreeAhead,
   McpCatalog,
   McpServerAction,
   McpServerDetail,
@@ -1254,7 +1256,9 @@ export function worktreeSwitchedNote(meta: Pick<ChatSessionMeta, "worktree">): s
   const wt = meta.worktree;
   if (!wt?.switchedFrom || !wt.base) return null;
   const from = wt.switchedFrom === "HEAD" ? "a detached HEAD" : wt.switchedFrom;
-  return `Switched ${wt.repo} from ${from} to ${wt.base}, level with origin, for the worktree`;
+  // Started anyway on commits origin lacks: it is not level, so not said to be.
+  const how = wt.ahead ? `, with its ${wt.ahead === 1 ? "commit" : `${wt.ahead} commits`} origin lacks` : ", level with origin";
+  return `Switched ${wt.repo} from ${from} to ${wt.base}${how}, for the worktree`;
 }
 
 /** What starting a session said about its worktree, for a toast; null says nothing. */
@@ -1288,6 +1292,8 @@ export interface SourceStatus {
   ahead: number;
   dirty: boolean;
   reason?: string;
+  /** With commits the upstream lacks: the remote's branches that hold them. */
+  heldBy?: string[];
 }
 
 /** What a refresh did (src/server/agentSource.ts RefreshResult). */
@@ -1428,14 +1434,46 @@ export function agentChatState(): AgentChatStore {
   return state;
 }
 
+/** A refused request: its message, and whatever else the server answered. */
+export class RequestError extends Error {
+  constructor(
+    message: string,
+    public readonly status: number,
+    public readonly data: Record<string, unknown>,
+  ) {
+    super(message);
+  }
+}
+
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(path, {
     ...init,
     headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) },
   });
   const data = (await res.json().catch(() => ({}))) as T & { error?: string };
-  if (!res.ok) throw new Error(data.error ?? `Request failed (${res.status})`);
+  if (!res.ok) {
+    throw new RequestError(data.error ?? `Request failed (${res.status})`, res.status, data as Record<string, unknown>);
+  }
   return data;
+}
+
+/**
+ * The commits origin lacks that refused a worktree session, when that is why
+ * it was refused (specs/agents/agent-plugins.feature.md "start session with
+ * branch that is ahead its origin"): the pane warns and offers to start
+ * anyway. Null for any other failure.
+ */
+export function worktreeAheadOf(e: unknown): WorktreeAhead | null {
+  if (!(e instanceof RequestError) || e.status !== 409) return null;
+  const a = e.data.ahead as Partial<WorktreeAhead> | undefined;
+  if (!a || typeof a.branch !== "string" || typeof a.upstream !== "string" || typeof a.ahead !== "number") return null;
+  return {
+    branch: a.branch,
+    upstream: a.upstream,
+    ahead: a.ahead,
+    behind: typeof a.behind === "number" ? a.behind : 0,
+    heldBy: Array.isArray(a.heldBy) ? a.heldBy.filter((n): n is string => typeof n === "string") : [],
+  };
 }
 
 /** Apply one event: transcript, and the bits of meta that events carry. */
@@ -1593,6 +1631,9 @@ export interface CreateSessionOptions {
   effort?: EffortLevel;
   /** Run in a git worktree of its own, on a new branch off the folder's. */
   worktree?: boolean;
+  /** With a worktree: start even off a main with commits origin lacks,
+      after the pane warned about them (worktreeAheadOf). */
+  startAhead?: boolean;
 }
 
 /** The pane is offered when an agent plugin is there, or one could be

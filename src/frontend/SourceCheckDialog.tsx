@@ -4,13 +4,41 @@
 // offers to refresh it — a merge or a rebase — or to start as it is. Offline,
 // or with no remote, it shows the local state and only asks whether to proceed.
 //
+// A branch ahead of its origin — commits pushed as a pull request that is not
+// merged yet, say — is warned about, and the session starts on them only when
+// the user says to (specs/agents/agent-plugins.feature.md "start session with
+// branch that is ahead its origin"): here for the checked-out branch, and in
+// WorktreeAheadDialog for the main branch a worktree session branches off.
+//
 // The summary and the button set are pure and exported so bun test can check
 // each state without a DOM (tests/sourceCheckDialog.test.tsx).
 
 import { useState } from "react";
+import type { ReactNode } from "react";
 import { backdropDismiss } from "./backdropDismiss";
 import { useFocusTrap } from "./useFocusTrap";
-import type { RefreshMode, SourceStatus } from "./agentChat";
+import type { RefreshMode, SourceStatus, WorktreeAhead } from "./agentChat";
+
+const commits = (n: number) => `${n} commit${n === 1 ? "" : "s"}`;
+
+/**
+ * The warning about commits a branch has that its origin lacks: where they
+ * are — on another branch of the remote, as a pull request's branch that is
+ * not merged yet would be, or pushed nowhere — and that a session started
+ * now builds on them.
+ */
+export function aheadWarning(ahead: number, heldBy: readonly string[] = []): string {
+  const they = ahead === 1 ? "That commit is" : "Those commits are";
+  const where = heldBy.length
+    ? `on ${heldBy.join(", ")} — perhaps a pull request that is not merged yet`
+    : "on no branch of the remote yet";
+  return `${they} ${where}. A session started now builds on ${ahead === 1 ? "it" : "them"}.`;
+}
+
+/** Whether the branch only has commits its upstream lacks: nothing to pull, something to warn about. */
+function onlyAhead(s: SourceStatus): boolean {
+  return s.hasRemote && !s.detached && s.ahead > 0 && s.behind === 0;
+}
 
 /** One line describing where the branch stands, for the dialog's body. */
 export function sourceSummary(s: SourceStatus): string {
@@ -26,9 +54,15 @@ export function sourceSummary(s: SourceStatus): string {
   return `${s.branch} is ${rel}${live}.${dirty}`;
 }
 
-/** Whether a refresh can run now: only when there is a remote and a clean tree. */
+/** Whether a refresh can run now: only when there is a remote and a clean
+    tree, and the branch is not merely ahead (a pull would bring nothing). */
 export function canRefresh(s: SourceStatus): boolean {
-  return s.hasRemote && !s.detached && !s.dirty && s.online;
+  return s.hasRemote && !s.detached && !s.dirty && s.online && !onlyAhead(s);
+}
+
+/** The dialog's heading: an ahead branch is named as such. */
+export function sourceHeading(s: SourceStatus): string {
+  return onlyAhead(s) ? "Branch ahead of its origin" : "Start from up-to-date source";
 }
 
 /** Why a refresh is off, when it is — shown under the actions. */
@@ -54,10 +88,16 @@ export interface SourceCheckDialogProps {
 export function SourceCheckFields({ status, onRefresh, onStartAnyway, onCancel, busy }: SourceCheckDialogProps) {
   const refreshable = canRefresh(status);
   const hint = refreshHint(status);
+  const ahead = status.hasRemote && !status.detached && status.ahead > 0;
   return (
     <>
-      <h3>Start from up-to-date source</h3>
+      <h3>{sourceHeading(status)}</h3>
       <p className="hint">{sourceSummary(status)}</p>
+      {ahead && (
+        <p className="hint source-ahead" role="note">
+          {aheadWarning(status.ahead, status.heldBy)}
+        </p>
+      )}
       {hint && <p className="hint start-off">{hint}</p>}
       <div className="dialog-actions">
         <button type="button" className="btn btn-secondary" onClick={onCancel} disabled={busy}>
@@ -90,7 +130,6 @@ export interface SourceCheckModalProps {
 }
 
 export function SourceCheckDialog({ status, onRefresh, onStartAnyway, onClose }: SourceCheckModalProps) {
-  const trapRef = useFocusTrap(true);
   const [busy, setBusy] = useState(false);
   const refresh = (mode: RefreshMode) => {
     setBusy(true);
@@ -98,6 +137,83 @@ export function SourceCheckDialog({ status, onRefresh, onStartAnyway, onClose }:
       if (!started) setBusy(false);
     });
   };
+  return (
+    <StartModal label={sourceHeading(status)} className="source-check-dialog" onClose={onClose}>
+      <SourceCheckFields
+        status={status}
+        busy={busy}
+        onRefresh={refresh}
+        onStartAnyway={onStartAnyway}
+        onCancel={onClose}
+      />
+    </StartModal>
+  );
+}
+
+/** What a worktree session's main branch has that origin lacks, in one paragraph. */
+export function worktreeAheadSummary(a: WorktreeAhead): string {
+  const also = a.behind > 0 ? ` and is ${commits(a.behind)} behind it` : "";
+  const level = a.behind > 0 ? ` Started anyway, ${a.branch} is not brought level with ${a.upstream} first.` : "";
+  return `Worktree sessions start from ${a.branch}, which has ${commits(a.ahead)} that ${a.upstream} does not${also}.${level}`;
+}
+
+export interface WorktreeAheadFieldsProps {
+  ahead: WorktreeAhead;
+  onStartAnyway: () => void;
+  onCancel: () => void;
+}
+
+/** The worktree warning's body — exported for tests. */
+export function WorktreeAheadFields({ ahead, onStartAnyway, onCancel }: WorktreeAheadFieldsProps) {
+  return (
+    <>
+      <h3>{`${ahead.branch} is ahead of its origin`}</h3>
+      <p className="hint">{worktreeAheadSummary(ahead)}</p>
+      <p className="hint source-ahead" role="note">
+        {aheadWarning(ahead.ahead, ahead.heldBy)}
+      </p>
+      <div className="dialog-actions">
+        <button type="button" className="btn btn-secondary" onClick={onCancel}>
+          Cancel
+        </button>
+        <button type="button" className="btn btn-primary" onClick={onStartAnyway}>
+          Start anyway
+        </button>
+      </div>
+    </>
+  );
+}
+
+/** Before a worktree session off a main with commits origin lacks: warn, and start only when told to. */
+export function WorktreeAheadDialog({
+  ahead,
+  onStartAnyway,
+  onClose,
+}: {
+  ahead: WorktreeAhead;
+  onStartAnyway: () => void;
+  onClose: () => void;
+}) {
+  return (
+    <StartModal label={`${ahead.branch} is ahead of its origin`} className="worktree-ahead-dialog" onClose={onClose}>
+      <WorktreeAheadFields ahead={ahead} onStartAnyway={onStartAnyway} onCancel={onClose} />
+    </StartModal>
+  );
+}
+
+/** The modal both start dialogs sit in: Escape and the backdrop cancel. */
+function StartModal({
+  label,
+  className,
+  onClose,
+  children,
+}: {
+  label: string;
+  className: string;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  const trapRef = useFocusTrap(true);
   return (
     <div
       className="dialog-backdrop"
@@ -111,20 +227,14 @@ export function SourceCheckDialog({ status, onRefresh, onStartAnyway, onClose }:
       }}
     >
       <div
-        className="dialog modal-dialog start-dialog source-check-dialog"
+        className={`dialog modal-dialog start-dialog ${className}`}
         role="dialog"
         aria-modal="true"
-        aria-label="Start from up-to-date source"
+        aria-label={label}
         ref={trapRef}
         onClick={(e) => e.stopPropagation()}
       >
-        <SourceCheckFields
-          status={status}
-          busy={busy}
-          onRefresh={refresh}
-          onStartAnyway={onStartAnyway}
-          onCancel={onClose}
-        />
+        {children}
       </div>
     </div>
   );

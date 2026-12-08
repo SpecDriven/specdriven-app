@@ -4105,7 +4105,7 @@ async function agentPanePlace(
 
 /** A ChatError carries its status; anything else is a 500 with its words. */
 function chatError(e: unknown): Response {
-  if (e instanceof ChatError) return json({ error: e.message }, e.status);
+  if (e instanceof ChatError) return json({ ...e.details, error: e.message }, e.status);
   return json({ error: (e as Error).message }, 500);
 }
 
@@ -4131,10 +4131,14 @@ const postAgentChat = withWorkFolder(async (folder, req) => {
     effort?: unknown;
     images?: unknown;
     worktree?: unknown;
+    startAhead?: unknown;
     refs?: unknown;
   };
   if (body.worktree !== undefined && typeof body.worktree !== "boolean") {
     return json({ error: "worktree must be true or false" }, 400);
+  }
+  if (body.startAhead !== undefined && typeof body.startAhead !== "boolean") {
+    return json({ error: "startAhead must be true or false" }, 400);
   }
   // Which agent drives the chat; absent is the first one whose CLI is there.
   let agent: ChatAgent | undefined;
@@ -4198,6 +4202,10 @@ const postAgentChat = withWorkFolder(async (folder, req) => {
       // A worktree of its own (src/server/agentWorktree.ts), beside the
       // session records and outside every repo.
       ...(body.worktree === true ? { worktreesDir: join(await settingsDirectory(getAppRoot()), WORKTREES_SUBDIR) } : {}),
+      // A main with commits origin lacks was warned about, and the user said
+      // to start anyway (specs/agents/agent-plugins.feature.md "start session
+      // with branch that is ahead its origin").
+      ...(body.startAhead === true ? { startAhead: true } : {}),
       // The specifications folder syncs on its own; a code repository's main
       // branch is brought level with origin before the worktree branches.
       ...(folder.kind === "specs" ? { syncedRepo: folder.dir } : {}),

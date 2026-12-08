@@ -41,7 +41,7 @@ import { AgentIcon } from "./AgentIcons";
 import { ModelPicker } from "./AgentModelPicker";
 import { Menu, type MenuItem } from "./Menu";
 import type { ConfirmOptions, PromptOptions } from "./ModalPrompts";
-import { SourceCheckDialog } from "./SourceCheckDialog";
+import { SourceCheckDialog, WorktreeAheadDialog } from "./SourceCheckDialog";
 import { McpServersDialog } from "./McpServersDialog";
 import { SessionHistoryDialog } from "./SessionHistoryDialog";
 import { PlanApprovalDialog, planModeOptions, planOf } from "./PlanApprovalDialog";
@@ -85,6 +85,7 @@ import {
   refreshSource,
   shouldFollow,
   sourceNeedsAttention,
+  worktreeAheadOf,
   tabOrder,
   takesMessages,
   usableAgents,
@@ -114,6 +115,7 @@ import {
   type RefreshMode,
   type SessionState,
   type SourceStatus,
+  type WorktreeAhead,
   type TranscriptItem,
   type TranscriptView,
   type ViewRow,
@@ -1215,6 +1217,10 @@ function EmptyState({
   const [worktree, setWorktree] = useState(readAgentWorktree);
   /** A start held while the source-check dialog is open; null when none is. */
   const [pending, setPending] = useState<{ status: SourceStatus; text: string; images: ImageUpload[]; refs: string[] } | null>(null);
+  /** A worktree start held while the ahead-of-origin warning is open. */
+  const [aheadHeld, setAheadHeld] = useState<{ ahead: WorktreeAhead; text: string; images: ImageUpload[]; refs: string[] } | null>(
+    null,
+  );
   const picked = pickedAgent(store.agents, agentId);
   const choices = useAgentChoices(picked?.id ?? null);
   const defaultDir = codeRepo ?? dataRepo;
@@ -1243,7 +1249,7 @@ function EmptyState({
   // sessions start on (the pick is the default, as it is mid-session).
   const saveDefault = (patch: { model?: string | null; effort?: EffortLevel | null }) =>
     void agentChat.saveDefaults(picked.id, patch).catch(fail);
-  const doStart = (text: string, images: ImageUpload[], sentRefs: string[] = []) =>
+  const doStart = (text: string, images: ImageUpload[], sentRefs: string[] = [], startAhead = false) =>
     agentChat.createSession({
       name: nameFromMessage(text) || defaultSessionName(),
       agent: picked.id,
@@ -1252,6 +1258,7 @@ function EmptyState({
       ...(sentRefs.length ? { refs: sentRefs } : {}),
       ...(folder && folder !== defaultDir ? { cwd: folder } : {}),
       ...(inWorktree ? { worktree: true } : {}),
+      ...(inWorktree && startAhead ? { startAhead: true } : {}),
       ...(hasModes(picked) ? { permissionMode: startMode } : {}),
       ...(choices?.model ? { model: choices.model } : {}),
       ...(choices?.effort && picked.capabilities.effort ? { effort: choices.effort } : {}),
@@ -1265,7 +1272,21 @@ function EmptyState({
   // repo syncs on its own, so it is not checked here; a repository open in
   // code repository mode is (specs/app/code-repo-mode.feature.md).
   const start = async (text: string, images: ImageUpload[], sentRefs: string[] = []) => {
-    if (workDir !== checkedRepo || !checkedRepo || inWorktree) {
+    if (inWorktree) {
+      // A main with commits origin lacks — a pull request not merged yet,
+      // say — is warned about, and the session starts on it only when the
+      // user says to (specs/agents/agent-plugins.feature.md "start session
+      // with branch that is ahead its origin").
+      try {
+        await doStart(text, images, sentRefs);
+      } catch (e) {
+        const ahead = worktreeAheadOf(e);
+        if (!ahead) throw e;
+        setAheadHeld({ ahead, text, images, refs: sentRefs });
+      }
+      return;
+    }
+    if (workDir !== checkedRepo || !checkedRepo) {
       await doStart(text, images, sentRefs);
       return;
     }
@@ -1365,6 +1386,17 @@ function EmptyState({
         imagesFrom={{ label: picked.label, canRead: picked.capabilities.images === true }}
         onSend={start}
       />
+      {aheadHeld && (
+        <WorktreeAheadDialog
+          ahead={aheadHeld.ahead}
+          onClose={() => setAheadHeld(null)}
+          onStartAnyway={() => {
+            const held = aheadHeld;
+            setAheadHeld(null);
+            void doStart(held.text, held.images, held.refs, true).catch(fail);
+          }}
+        />
+      )}
       {pending && checkedRepo && (
         <SourceCheckDialog
           status={pending.status}

@@ -454,3 +454,108 @@ test("in code repository mode a branch level with origin starts at once; a speci
     await agentChat.end("s1").catch(() => undefined);
   }
 });
+
+// A branch ahead of its origin (specs/agents/agent-plugins.feature.md "start
+// session with branch that is ahead its origin"): the session is held while a
+// warning says where the commits are, and starts on them only when asked.
+const AHEAD_REFUSAL = {
+  error: "main has 2 commits that origin/main does not — push or remove them, or start anyway",
+  ahead: { branch: "main", upstream: "origin/main", ahead: 2, behind: 0, heldBy: ["origin/fix-login"] },
+};
+
+const button = (root: Element, label: string) => [...root.querySelectorAll("button")].find((b) => b.textContent === label)!;
+
+test("a worktree session off a main ahead of origin is held behind a warning naming the pull request's branch, and Start anyway starts it", async () => {
+  const posts: Record<string, unknown>[] = [];
+  server(posts);
+  const serve = globalThis.fetch;
+  globalThis.fetch = (async (input: string | URL, init: RequestInit = {}) => {
+    if (String(input) === "/api/agent/chat" && init.method === "POST") {
+      const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+      posts.push(body);
+      if (body.startAhead !== true) return Response.json(AHEAD_REFUSAL, { status: 409 });
+      return Response.json({ ...META, worktree: { ...WORKTREE, ahead: 2 } });
+    }
+    return serve(input, init);
+  }) as unknown as typeof fetch;
+  const errors: string[] = [];
+  const realError = toast.error;
+  toast.error = (message: string) => {
+    errors.push(message);
+    return 0;
+  };
+  try {
+    localStorage.setItem("sd-agent-worktree", "1");
+    agentChat.setAgents([CLAUDE_AGENT]);
+    const { host, unmount } = mount(pane());
+    const dialog = () => host.querySelector('[aria-label="main is ahead of its origin"]');
+    await send(host, "Fix login");
+    expect(posts).toHaveLength(1);
+    expect(posts[0]).toMatchObject({ prompt: "Fix login", worktree: true });
+    expect(posts[0]).not.toHaveProperty("startAhead");
+    expect(dialog()!.textContent).toContain("which has 2 commits that origin/main does not");
+    expect(dialog()!.textContent).toContain("on origin/fix-login — perhaps a pull request that is not merged yet");
+    expect([...dialog()!.querySelectorAll("button")].map((b) => b.textContent)).toEqual(["Cancel", "Start anyway"]);
+    // A warning, not a failure: nothing is toasted.
+    expect(errors).toEqual([]);
+
+    // Cancel: nothing starts.
+    act(() => button(dialog()!, "Cancel").click());
+    expect(dialog()).toBeNull();
+    expect(posts).toHaveLength(1);
+
+    // Again, and Start anyway: the same message, with the go-ahead.
+    await send(host, "Fix login");
+    expect(posts).toHaveLength(2);
+    await act(async () => button(dialog()!, "Start anyway").click());
+    await settle();
+    expect(posts).toHaveLength(3);
+    expect(posts[2]).toMatchObject({ prompt: "Fix login", worktree: true, startAhead: true });
+    expect(dialog()).toBeNull();
+    expect(errors).toEqual([]);
+    unmount();
+  } finally {
+    toast.error = realError;
+    await agentChat.end("s1").catch(() => undefined);
+  }
+});
+
+test("in code repository mode a branch only ahead of origin is warned about with no pull offered, and Start anyway starts", async () => {
+  const posts: Record<string, unknown>[] = [];
+  server(posts);
+  const serve = globalThis.fetch;
+  globalThis.fetch = (async (input: string | URL, init: RequestInit = {}) => {
+    if (String(input).startsWith("/api/agent/source?")) {
+      return Response.json({
+        repo: "/w/code",
+        branch: "main",
+        upstream: "origin/main",
+        online: true,
+        hasRemote: true,
+        detached: false,
+        behind: 0,
+        ahead: 1,
+        dirty: false,
+        heldBy: ["origin/fix-login"],
+      });
+    }
+    return serve(input, init);
+  }) as unknown as typeof fetch;
+  try {
+    agentChat.setAgents([CLAUDE_AGENT]);
+    const { host, unmount } = mount(codeModePane());
+    await send(host, "Fix login");
+    const dialog = host.querySelector('[aria-label="Branch ahead of its origin"]')!;
+    expect(dialog.textContent).toContain("main is 1 ahead of origin/main");
+    expect(dialog.textContent).toContain("That commit is on origin/fix-login — perhaps a pull request that is not merged yet");
+    expect([...dialog.querySelectorAll("button")].map((b) => b.textContent)).toEqual(["Cancel", "Start anyway"]);
+    expect(posts).toEqual([]);
+    await act(async () => button(dialog, "Start anyway").click());
+    await settle();
+    expect(posts).toHaveLength(1);
+    expect(posts[0]).not.toHaveProperty("startAhead");
+    unmount();
+  } finally {
+    await agentChat.end("s1").catch(() => undefined);
+  }
+});

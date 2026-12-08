@@ -92,6 +92,8 @@ export class ChatError extends Error {
   constructor(
     public readonly status: number,
     message: string,
+    /** More for the pane than the message says, sent beside `error`. */
+    public readonly details?: Record<string, unknown>,
   ) {
     super(message);
   }
@@ -638,6 +640,9 @@ export interface CreateChatOptions {
   /** The open specifications folder: the app keeps it level with its remote
       itself, so a worktree of it is made as it stands (agentWorktree.ts). */
   syncedRepo?: string;
+  /** Make the worktree even off a main with commits origin lacks — the
+      user saw the warning and said to start anyway (agentWorktree.ts). */
+  startAhead?: boolean;
   id?: string;
   now?: Date;
 }
@@ -732,9 +737,10 @@ export async function createChatSession(opts: CreateChatOptions): Promise<ChatSe
         name: opts.name,
         worktreesDir: opts.worktreesDir,
         ...(opts.syncedRepo ? { synced: opts.syncedRepo } : {}),
+        ...(opts.startAhead ? { startAhead: true } : {}),
       });
     } catch (e) {
-      if (e instanceof WorktreeError) throw new ChatError(e.status, e.message);
+      if (e instanceof WorktreeError) throw new ChatError(e.status, e.message, e.ahead ? { ahead: e.ahead } : undefined);
       throw new ChatError(500, `Could not make a worktree: ${(e as Error).message}`);
     }
   }
