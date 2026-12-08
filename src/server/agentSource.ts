@@ -56,6 +56,9 @@ export interface SourceStatus {
   dirty: boolean;
   /** Why no live comparison was possible, for the dialog. */
   reason?: string;
+  /** With commits the upstream lacks: the remote's other branches that hold
+      them (a pull request's branch, say), so the pane can say where they are. */
+  heldBy?: string[];
 }
 
 /** What a refresh did, for the pane. */
@@ -93,6 +96,34 @@ function parseLeftRight(res: RunResult): { left: number; right: number } | null 
   const right = nums[1];
   if (!Number.isFinite(left) || !Number.isFinite(right)) return null;
   return { left: left as number, right: right as number };
+}
+
+/** Most remote branches named as holding commits. */
+const HELD_BY_MAX = 3;
+
+/**
+ * The branches of `remote` that hold `rev` — other than `except` and the
+ * remote's HEAD — so a branch ahead of its upstream can be told where its
+ * commits are (specs/agents/agent-plugins.feature.md "start session with
+ * branch that is ahead its origin"): commits pushed as a pull request's
+ * branch that is not merged yet show up here; commits pushed nowhere do not.
+ * Read from the remote-tracking refs as the last fetch left them; a git
+ * failure is no names, never an error.
+ */
+export async function remoteBranchesHolding(
+  runGit: SourceGit,
+  repo: string,
+  rev: string,
+  remote: string,
+  except: readonly string[] = [],
+): Promise<string[]> {
+  const res = await runGit(repo, ["for-each-ref", "--contains", rev, "--format=%(refname:short)", `refs/remotes/${remote}`]);
+  if (res.exitCode !== 0) return [];
+  return res.stdout
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((name) => name && name !== remote && name !== `${remote}/HEAD` && !except.includes(name))
+    .slice(0, HELD_BY_MAX);
 }
 
 /**
@@ -149,6 +180,7 @@ export async function sourceStatus(folder: string): Promise<SourceStatus> {
   );
   const behind = counts?.left ?? 0;
   const ahead = counts?.right ?? 0;
+  const heldBy = ahead > 0 ? await remoteBranchesHolding(git, folder, "HEAD", remote, [upstream]) : [];
 
   return {
     repo,
@@ -160,6 +192,7 @@ export async function sourceStatus(folder: string): Promise<SourceStatus> {
     behind,
     ahead,
     dirty,
+    ...(heldBy.length ? { heldBy } : {}),
     ...(online ? {} : { reason: `Could not reach ${remote} — showing the last known state` }),
   };
 }

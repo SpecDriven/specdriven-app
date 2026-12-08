@@ -112,6 +112,21 @@ test("a local commit the upstream lacks is reported ahead", async () => {
   expect(s.behind).toBe(0);
 });
 
+test("commits ahead that a pull request's branch holds are named by that branch, and unpushed ones by none", async () => {
+  await cloned();
+  await writeFile(join(work, "local.txt"), "local\n");
+  await git(work, "add", ".");
+  await git(work, "commit", "-q", "-m", "local work");
+  expect((await sourceStatus(work)).heldBy).toBeUndefined();
+  // Pushed for review as a branch of its own, not merged into origin's main.
+  await git(work, "push", "-q", "origin", "main:fix-login");
+  const s = await sourceStatus(work);
+  expect(s).toMatchObject({ ahead: 1, behind: 0, heldBy: ["origin/fix-login"] });
+  // Level again: nothing is ahead, so nothing is named.
+  await git(work, "push", "-q", "origin", "main");
+  expect((await sourceStatus(work)).heldBy).toBeUndefined();
+});
+
 test("an uncommitted change marks the tree dirty", async () => {
   await cloned();
   await writeFile(join(work, "README.md"), "changed\n");

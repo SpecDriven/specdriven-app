@@ -10884,6 +10884,13 @@ a.tests-title {
   color: var(--danger-fg);
 }
 
+/* Commits origin lacks: the warning a session would build on them
+   (specs/agents/agent-plugins.feature.md "start session with branch that is
+   ahead its origin"). */
+.start-dialog .hint.source-ahead {
+  color: var(--text-1);
+}
+
 /* Four buttons (Cancel, Start anyway, Rebase & start, Update & start) need
    more room than the start dialog's 28rem; on a narrow screen they wrap. */
 .dialog.start-dialog.source-check-dialog {

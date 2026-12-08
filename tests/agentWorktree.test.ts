@@ -357,7 +357,7 @@ test("what switching would lose or carry, and a main with commits origin lacks, 
   res = await refused({ cwd: code, worktree: true });
   expect(res.status).toBe(409);
   expect(res.error).toBe(
-    "main has 1 commit that origin/main does not — push or remove it before starting a worktree session",
+    "main has 1 commit that origin/main does not — push or remove it, or start anyway",
   );
   expect(await git(code, "rev-parse", "--abbrev-ref", "HEAD")).toBe("feature");
   // Diverged: both sides have moved.
@@ -372,6 +372,63 @@ test("what switching would lose or carry, and a main with commits origin lacks, 
   expect(await git(code, "branch", "--list", "specdriven/*")).toBe("");
   expect(await git(code, "log", "-1", "--format=%s", "main")).toBe("local");
   expect((await start({ cwd: code })).cwd).toBe(code);
+});
+
+test("a main ahead of origin is refused with what the pane warns about, naming the pull request's branch that holds its commits", async () => {
+  const fake = register();
+  await withOrigin(code, "code");
+  await writeFile(join(code, "login.ts"), "export {};\n");
+  await git(code, "add", ".");
+  await git(code, "commit", "-q", "-m", "fix login");
+  // Pushed for review as a branch of its own, not merged into origin's main.
+  await git(code, "push", "-q", "origin", "main:fix-login");
+  const res = await api("/api/agent/chat", "POST", { name: "Fix the login bug", agent: "fake", cwd: code, worktree: true });
+  expect(res.status).toBe(409);
+  expect(await res.json()).toEqual({
+    error: "main has 1 commit that origin/main does not — push or remove it, or start anyway",
+    ahead: { branch: "main", upstream: "origin/main", ahead: 1, behind: 0, heldBy: ["origin/fix-login"] },
+  });
+  // Committed but pushed nowhere: no branch is named.
+  await writeFile(join(code, "more.ts"), "export {};\n");
+  await git(code, "add", ".");
+  await git(code, "commit", "-q", "-m", "more");
+  const unpushed = (await (await api("/api/agent/chat", "POST", { name: "x", agent: "fake", cwd: code, worktree: true })).json()) as {
+    ahead: { heldBy: string[]; ahead: number };
+  };
+  expect(unpushed.ahead).toMatchObject({ ahead: 2, heldBy: [] });
+  expect(fake.sessions).toHaveLength(0);
+  expect(await exists(worktreesDir())).toBe(false);
+});
+
+test("started anyway, a worktree session branches off a main ahead of origin with its commits, and a diverged main is not moved", async () => {
+  register();
+  const other = await withOrigin(code, "code");
+  await git(code, "checkout", "-q", "-b", "feature");
+  await git(code, "checkout", "-q", "main");
+  await writeFile(join(code, "login.ts"), "export {};\n");
+  await git(code, "add", ".");
+  await git(code, "commit", "-q", "-m", "fix login");
+  const local = await git(code, "rev-parse", "main");
+  // From another branch: switched to main, and told it is not level.
+  await git(code, "checkout", "-q", "feature");
+  const meta = await start({ cwd: code, worktree: true, startAhead: true });
+  expect(meta.worktree).toMatchObject({ base: "main", switchedFrom: "feature", ahead: 1 });
+  expect(await git(code, "rev-parse", "--abbrev-ref", "HEAD")).toBe("main");
+  expect(await git(meta.worktree!.path, "rev-parse", "HEAD")).toBe(local);
+  expect(await exists(join(meta.worktree!.path, "login.ts"))).toBe(true);
+  // Diverged: origin moved on too. Main stays where it was, and the worktree has the local commit.
+  await advanceOrigin(other, "NEW.md", "new\n");
+  const diverged = await start({ cwd: code, worktree: true, startAhead: true });
+  expect(diverged.worktree).toMatchObject({ base: "main", ahead: 1 });
+  expect(await git(code, "rev-parse", "main")).toBe(local);
+  expect(await git(diverged.worktree!.path, "rev-parse", "HEAD")).toBe(local);
+  expect(await exists(join(diverged.worktree!.path, "NEW.md"))).toBe(false);
+  // A main level with origin is not marked, startAhead or not.
+  await git(code, "reset", "-q", "--hard", "origin/main");
+  const level = await start({ cwd: code, worktree: true, startAhead: true });
+  expect(level.worktree!.ahead).toBeUndefined();
+  // Only true or false is taken.
+  expect((await refused({ cwd: code, worktree: true, startAhead: "yes" })).status).toBe(400);
 });
 
 test("a main that cannot be fast-forwarded over uncommitted changes is refused, and the changes stay", async () => {
