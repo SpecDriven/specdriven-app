@@ -13,6 +13,7 @@ import { join } from "node:path";
 import { applyStartupState, handleApi, reloader, syncedOnStart } from "../src/server/api";
 import { setGitEngine } from "../src/server/git";
 import { writeState } from "../src/server/state";
+import { installFakeGh } from "./helpers/binPath";
 import { installFakeGit, type FakeGit } from "./helpers/fakeGit";
 
 let root: string;
@@ -121,4 +122,108 @@ test("a data folder that is not a git repo is still selectable", async () => {
   );
   expect(res!.status).toBe(200);
   expect(await listFeatureFiles()).toContain("specs/note.feature.md");
+});
+
+// specs/ui/app-start.feature.md "The first screen does not wait for the
+// push": what was saved in the folder goes up behind the page, not before it.
+test("the first read does not wait for the commit and push of what was saved", async () => {
+  const dir = join(root, "data");
+  await Bun.write(join(dir, "specs/seed.feature.md"), "# Seed\n");
+  await mkdir(join(dir, ".git"));
+  let pushed!: () => void;
+  const pushing = new Promise<void>((resolve) => {
+    pushed = resolve;
+  });
+  let pushEnded = false;
+  fakeGit = installFakeGit({
+    async syncSavedChanges() {
+      await pushing;
+      pushEnded = true;
+      return { pushed: true, message: "saved scenarios committed and pushed" };
+    },
+  });
+  await writeState({ dataRepo: dir, reloadFrequencySeconds: 0 }, root);
+  try {
+    await applyStartupState();
+
+    expect(await listFeatureFiles()).toContain("specs/seed.feature.md");
+    expect(pushEnded).toBe(false);
+  } finally {
+    pushed();
+  }
+  // The sync as a whole still ends with the push.
+  await syncedOnStart();
+  expect(pushEnded).toBe(true);
+});
+
+// specs/app/observability.feature.md "Opening a folder is logged with how
+// long it took".
+test("opening a folder is logged with its sync and how long the first read waited", async () => {
+  const logs = await mkdtemp(join(tmpdir(), "specdriven-start-logs-"));
+  const savedFile = process.env.SPECDRIVEN_LOG_FILE;
+  const savedDir = process.env.SPECDRIVEN_LOG_DIR;
+  delete process.env.SPECDRIVEN_LOG_FILE;
+  process.env.SPECDRIVEN_LOG_DIR = logs;
+  try {
+    const data = await cloneWithIncoming("specs/quote.feature.md", "# Quote Policy\n");
+    await writeState({ dataRepo: data, reloadFrequencySeconds: 0 }, root);
+    await applyStartupState();
+    await handleApi(new Request("http://localhost/api/state?boot=1"));
+    await listFeatureFiles();
+    await listFeatureFiles();
+    await syncedOnStart();
+
+    const lines = (await Bun.file(join(logs, "specdriven.log")).text()).trim().split("\n");
+    const open = lines.filter((line) => line.includes(" [open] "));
+    const number = (line: string, key: string) => Number(new RegExp(` ${key}=(\\d+)`).exec(line)?.[1]);
+
+    const state = open.find((line) => line.includes("[open] state read"))!;
+    expect(number(state, "duration_ms")).toBeGreaterThanOrEqual(number(state, "open\\.plugins_ms"));
+
+    // One line for the first read, none for the second.
+    const reads = open.filter((line) => line.includes("[open] first read"));
+    expect(reads).toHaveLength(1);
+    expect(reads[0]).toContain('http.path="/api/features"');
+    expect(reads[0]).toContain("open.sync_timed_out=false");
+    // It waited for the pull, which takes 100 ms here.
+    expect(number(reads[0]!, "open\\.waited_ms")).toBeGreaterThanOrEqual(50);
+
+    const synced = open.find((line) => line.includes("[open] folder synced"))!;
+    expect(synced).toContain(`specdriven.folder=${JSON.stringify(data)}`);
+    expect(synced).toContain('open.how="app start"');
+    expect(number(synced, "open\\.readable_ms")).toBeGreaterThanOrEqual(90);
+    expect(number(synced, "duration_ms")).toBeGreaterThanOrEqual(number(synced, "open\\.readable_ms"));
+  } finally {
+    if (savedFile === undefined) delete process.env.SPECDRIVEN_LOG_FILE;
+    else process.env.SPECDRIVEN_LOG_FILE = savedFile;
+    if (savedDir === undefined) delete process.env.SPECDRIVEN_LOG_DIR;
+    else process.env.SPECDRIVEN_LOG_DIR = savedDir;
+    await rm(logs, { recursive: true, force: true });
+  }
+});
+
+// The page's first settings read reports the GitHub CLI's account and hosts,
+// and gh answers both over the network: asked one after the other by that
+// read, they held the first screen for a second and more.
+test("the GitHub CLI is asked for its account and hosts as the app starts, not by the page", async () => {
+  const gh = installFakeGh({ enterpriseHosts: ["github.example.com"] });
+  try {
+    await writeState({ reloadFrequencySeconds: 0 }, root);
+    await applyStartupState();
+    const asked = (what: string) => gh.calls().some((call) => call.includes(what));
+    for (let i = 0; i < 200 && !(asked("api user") && asked("auth status")); i++) await Bun.sleep(10);
+    expect(asked("api user")).toBe(true);
+    expect(asked("auth status")).toBe(true);
+    const before = gh.calls().length;
+
+    const res = await handleApi(new Request("http://localhost/api/state?boot=1"));
+    const state = (await res!.json()) as { gh: { signedIn: boolean; login: string; hosts: string[] } };
+    expect(state.gh.signedIn).toBe(true);
+    expect(state.gh.login).toBe("octo");
+    expect(state.gh.hosts).toContain("github.example.com");
+    // The answers were there: the page's read asked gh nothing.
+    expect(gh.calls().length).toBe(before);
+  } finally {
+    gh.restore();
+  }
 });

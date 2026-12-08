@@ -328,9 +328,9 @@ import {
 } from "./automerge/repoSyncServer";
 import { setProjectionOptions } from "./automerge/project";
 import type { NetSync } from "./automerge/netsync";
-import { errorAttributes, getLogger, setLogVerbosity } from "./telemetry";
+import { elapsedMs, errorAttributes, getLogger, setLogVerbosity } from "./telemetry";
 import { getResourceDisk, getResourceMemory, postResourceCleanup } from "./resources";
-import { getLogSettings, getLogs, putLogSettings, savedVerbosity } from "./logs";
+import { getLogSettings, getLogs, postOpenTimings, putLogSettings, savedVerbosity } from "./logs";
 import { getDataDoc, getDataDocAt, getDataDocHistory, getDataTable, getDataTables } from "./dataViewer";
 import { version as appVersion } from "../../package.json";
 import { sourceUrl } from "./sourceUrl";
@@ -386,6 +386,10 @@ import {
 } from "../plugins/profile";
 
 const reloadLog = getLogger("reload");
+// How long opening a folder took, and where the time went
+// (specs/app/observability.feature.md "Opening a folder is logged with how
+// long it took").
+const openLog = getLogger("open");
 const netsyncLog = getLogger("netsync");
 const confluenceLog = getLogger("confluence");
 
@@ -428,6 +432,16 @@ let startupSync: Promise<void> = Promise.resolve();
  * folder's pull when the window opened, by workspace id.
  */
 const windowSyncs = new Map<string, Promise<void>>();
+/**
+ * What a read waits for (specs/ui/app-start.feature.md "The first screen does
+ * not wait for the push"): the same syncs, over as soon as the folder can be
+ * read — pulled, drift absorbed — while what was saved in it is still being
+ * committed and pushed.
+ */
+let startupReads: Promise<void> = Promise.resolve();
+const windowReads = new Map<string, Promise<void>>();
+/** The folders opened whose first read has yet to be logged, by workspace id ("" without one). */
+const unread = new Set<string>();
 /** The last sync of each folder a window left, while it runs. */
 const leavingSyncs = new Set<Promise<void>>();
 /** applyStartupState ran: a window opened from here on starts its own folder's work. */
@@ -458,11 +472,74 @@ export function syncedOnStart(): Promise<void> {
 }
 
 /**
+ * Wait until the folder can be read: the app-start sync as far as its pull
+ * and drift passes, not its commit and push — a page opening the folder
+ * shows what the pull brought, and what was saved goes up behind it. Bounded
+ * like syncedOnStart; false when the bound ended the wait.
+ */
+function readableOnStart(): Promise<boolean> {
+  const workspace = currentWorkspace();
+  const pending = workspace
+    ? (windowReads.get(workspace.id) ?? startupReads)
+    : Promise.all([startupReads, ...windowReads.values(), ...leavingSyncs]).then(() => undefined);
+  return Promise.race([pending.then(() => true), after(STARTUP_SYNC_WAIT_MS).then(() => false)]);
+}
+
+/**
+ * A folder's first sync, as the open of it: `reads` is over when the folder
+ * can be read, `whole` when the tick is — its commit and push included. One
+ * `[open]` line says how long each took.
+ */
+function openingSync(how: "app start" | "window opened"): { reads: Promise<void>; whole: Promise<void> } {
+  const began = performance.now();
+  let readableMs: number | null = null;
+  let readable!: () => void;
+  const reads = new Promise<void>((resolve) => {
+    readable = () => {
+      readableMs ??= elapsedMs(began);
+      resolve();
+    };
+  });
+  unread.add(currentWorkspace()?.id ?? "");
+  const whole = (async () => {
+    try {
+      await syncTick(() => reloadData(getAppRoot(), readable));
+    } finally {
+      // A tick that had nothing to sync — no folder, a code repository — never said so.
+      readable();
+    }
+    const state = await readState(getAppRoot()).catch(() => null);
+    if (!state || needsDataRepo(state)) return;
+    openLog.info("folder synced", {
+      "specdriven.folder": state.dataRepo ?? "",
+      "open.how": how,
+      "open.readable_ms": readableMs ?? elapsedMs(began),
+      duration_ms: elapsedMs(began),
+    });
+  })();
+  return { reads, whole };
+}
+
+/** The first read of an opened folder, logged once: how long it waited for the sync. */
+function noteFirstRead(req: Request, waitedMs: number, synced: boolean): void {
+  if (!unread.delete(currentWorkspace()?.id ?? "")) return;
+  openLog.info("first read", {
+    "http.path": new URL(req.url).pathname,
+    "open.waited_ms": waitedMs,
+    "open.sync_timed_out": !synced,
+  });
+}
+
+/**
  * Pull the folder a window opened with; its reads wait for this
  * (syncedOnStart). A window opened after the app's start has its folder's
  * plugins mounted first (`plugins`), so the pull runs their part of the tick.
  */
 function startWindowSync(workspace: Workspace, opts: { plugins?: boolean } = {}): Promise<void> {
+  let readable!: () => void;
+  const reads = new Promise<void>((resolve) => {
+    readable = resolve;
+  });
   const sync = runInWorkspace(workspace, async () => {
     if (opts.plugins) {
       try {
@@ -471,9 +548,12 @@ function startWindowSync(workspace: Workspace, opts: { plugins?: boolean } = {})
         reloadLog.error((e as Error).message, errorAttributes(e));
       }
     }
-    await syncTick(() => reloadData(getAppRoot()));
-  });
+    const opening = openingSync(opts.plugins ? "window opened" : "app start");
+    void opening.reads.then(readable);
+    await opening.whole;
+  }).finally(readable);
   windowSyncs.set(workspace.id, sync);
+  windowReads.set(workspace.id, reads);
   return sync;
 }
 
@@ -641,7 +721,11 @@ export function netSyncFolders(): string[] {
   const g = globalThis as Record<symbol, unknown>;
   (g[WATCH] as (() => void) | undefined)?.();
   g[WATCH] = onWorkspaceChange((change, workspace, before) => {
-    if (change === "closed") windowSyncs.delete(workspace.id);
+    if (change === "closed") {
+      windowSyncs.delete(workspace.id);
+      windowReads.delete(workspace.id);
+      unread.delete(workspace.id);
+    }
     if (!started) return;
     if (change === "opened") {
       void startWindowSync(workspace, { plugins: true });
@@ -724,6 +808,11 @@ export async function applyStartupState(): Promise<void> {
   setProjectionOptions({
     publishExternalLinks: normalizePublishExternalLinks(state.publishExternalLinks),
   });
+  // The accounts the page's first read reports (authFields), asked for now:
+  // gh answers over the network, and by the time the page asks, the answer
+  // is here or on its way (specs/app/observability.feature.md "Opening a
+  // folder is logged with how long it took" is how the wait was found).
+  void authFields().catch(() => {});
   // specs/ui/app-start.feature.md: pull the data repo on start. Not awaited
   // here — reads wait for it through syncedOnStart(); everything else starts
   // now.
@@ -731,10 +820,15 @@ export async function applyStartupState(): Promise<void> {
   // registered the folder is the one the settings file names.
   const open = workspaces();
   windowSyncs.clear();
-  startupSync =
-    open.length === 0
-      ? syncTick(() => reloadData(getAppRoot()))
-      : Promise.all(open.map((workspace) => startWindowSync(workspace))).then(() => undefined);
+  windowReads.clear();
+  if (open.length === 0) {
+    const opening = openingSync("app start");
+    startupSync = opening.whole;
+    startupReads = opening.reads;
+  } else {
+    startupSync = Promise.all(open.map((workspace) => startWindowSync(workspace))).then(() => undefined);
+    startupReads = Promise.all(windowReads.values()).then(() => undefined);
+  }
   started = true;
   // Not awaited: resolving the data repo may clone it, and startup must not
   // wait on the network for an optional accelerator.
@@ -946,20 +1040,29 @@ function gitEngineFields(state: SpecDrivenState) {
  * Settings dialog shows both, since either can be the one that authenticates.
  */
 async function authFields() {
-  const auth = await getAuth();
-  const gh = ghAvailable() ? await ghAccount() : null;
+  // gh answers each of these over the network the first time it is asked
+  // (src/server/git/gh.ts keeps the answers): asked together, not in a row,
+  // so the page's first read waits for the slowest of them and not their sum.
+  const [auth, gh, signedIn, inUse, hosts] = await Promise.all([
+    getAuth(),
+    ghAvailable() ? ghAccount() : null,
+    ghAvailable() ? ghSignedIn() : false,
+    ghAccountInUse(),
+    // Reported only for a gh that is signed in; asked either way, beside the rest.
+    ghAvailable() ? ghHosts() : [],
+  ]);
   return {
     auth: auth
       ? { signedIn: true, login: auth.login, name: auth.name, email: auth.email, host: auth.host }
       : { signedIn: false as const },
     gh: {
       available: ghAvailable(),
-      signedIn: ghAvailable() ? await ghSignedIn() : false,
+      signedIn,
       login: gh?.login ?? null,
       /** Whether gh's account is the one in use: the GitHub CLI is the Git access. */
-      inUse: await ghAccountInUse(),
+      inUse,
       /** The hosts gh is logged in to, GitHub Enterprise ones included. */
-      hosts: ghAvailable() && (await ghSignedIn()) ? await ghHosts() : [],
+      hosts: signedIn ? hosts : [],
     },
   };
 }
@@ -977,7 +1080,9 @@ function withDataDir(
   handler: (dir: string, req: Request, params: Params) => Response | Promise<Response>,
 ): Handler {
   return async (req, params) => {
-    await syncedOnStart();
+    const asked = performance.now();
+    const synced = await readableOnStart();
+    noteFirstRead(req, elapsedMs(asked), synced);
     const state = await readState(getAppRoot());
     if (needsDataRepo(state)) {
       // specs/app/code-repo-mode.feature.md "The app runs no git in a code
@@ -1289,7 +1394,9 @@ const getState: Handler = async (req) => {
   // Demo mode: the client's one boot-time state fetch carries ?boot=1, and a
   // page load is the demo's reset point — reseed the pristine dataset before
   // answering, so a browser refresh always opens on the default data.
-  if (isDemoMode() && new URL(req.url).searchParams.has("boot")) {
+  const began = performance.now();
+  const booting = new URL(req.url).searchParams.has("boot");
+  if (isDemoMode() && booting) {
     await reseedDemo();
   }
   // The desktop app's daily look at the releases page
@@ -1301,21 +1408,27 @@ const getState: Handler = async (req) => {
   // A demo reseed above rewrote the switches; the plugins follow them, and a
   // plugin folder that appeared meanwhile is picked up. The page is opening
   // the folder: its plugins are picked from its data, the first time.
+  const pluginsFrom = performance.now();
   await syncHostPlugins(state, { seed: true });
+  const pluginsMs = elapsedMs(pluginsFrom);
   // The folder this window was opened for and has yet to open
   // (src/server/workspace.ts PendingFolder), told to its page once, as it
   // boots: the page opens it as a folder picked by hand is opened.
   const pending = currentWorkspace()?.pending;
-  const tell = pending && !pending.told && new URL(req.url).searchParams.has("boot");
+  const tell = pending && !pending.told && booting;
   if (tell) pending.told = true;
-  return json({
+  const body = {
     ...(await stateFields(state)),
     ...(tell ? { pendingFolder: { path: pending.path, ...(pending.kind ? { kind: pending.kind } : {}) } } : {}),
     ...readOnlyFields(),
     // specs/user-info-settings.feature.md: the OS user by default, with
     // the git identity that authors data-repo commits.
     user: await getCurrentUser(),
-  });
+  };
+  // The page's first request as it opens: how long the settings took, and
+  // how much of that was mounting the folder's plugins.
+  if (booting) openLog.debug("state read", { duration_ms: elapsedMs(began), "open.plugins_ms": pluginsMs });
+  return json(body);
 };
 
 // "View settings file…" in the User info dialog
@@ -4987,6 +5100,7 @@ const coreRoutes: [method: string, pattern: string, handler: Handler][] = [
   ["POST", "/api/reload", postReload],
   // Observability (src/server/logs.ts): the app's own log, and its verbosity.
   ["GET", "/api/logs", getLogs],
+  ["POST", "/api/logs/open", postOpenTimings],
   ["GET", "/api/logs/settings", getLogSettings],
   ["PUT", "/api/logs/settings", putLogSettings],
   // Resources (src/server/resources.ts): memory and disk the app uses, and cleanups.

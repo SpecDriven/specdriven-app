@@ -30,10 +30,12 @@ import {
   hasPageDoc,
   listPageDocs,
   loadPageDoc,
+  pageDocChunks,
   pageDocDirRel,
   removePageDoc,
   savePageDoc,
 } from "./automerge/store";
+import { driftPrint, saveDriftCache, settle, settled } from "./automerge/driftCache";
 import { fileExists, readTextFile, writeTextFile } from "./fsx";
 import { commitAndPush, moveAndPush, removeAndPush } from "./git";
 import {
@@ -761,6 +763,12 @@ export async function importPageDrift(dataDir: string, kind: PageFolder): Promis
       for (const fileName of await pageFiles(dataDir, kind.folder)) {
         const text = await readTextFile(`${dataDir}/${fileName}`);
         if (text === null) continue;
+        // A page and a document that are both what they were when a pass
+        // last found them in agreement are not looked at again
+        // (automerge/driftCache.ts): the document is not loaded.
+        const chunks = await pageDocChunks(dataDir, fileName);
+        const print = driftPrint("page", text, chunks);
+        if (await settled(dataDir, fileName, print, chunks)) continue;
         const loaded = await loadPageDoc(dataDir, fileName);
         if (loaded === null) {
           const page = importPageDoc(parsePage(text));
@@ -781,7 +789,10 @@ export async function importPageDrift(dataDir: string, kind: PageFolder): Promis
           unarchived++;
           continue;
         }
-        if (isPageProjectionOf(text, loaded.doc)) continue;
+        if (isPageProjectionOf(text, loaded.doc)) {
+          await settle(dataDir, fileName, print);
+          continue;
+        }
         const next = reconcilePage(loaded.doc, parsePage(text));
         await savePageDoc(dataDir, fileName, next, loaded.heads);
         await writeTextFile(`${dataDir}/${fileName}`, projectPage(next));
@@ -792,10 +803,18 @@ export async function importPageDrift(dataDir: string, kind: PageFolder): Promis
         if (await fileExists(`${dataDir}/${fileName}`)) continue;
         // An archived page has no markdown by design: its document is the
         // only copy (specs/app/roadmap.feature.md "Archive a roadmap page").
-        if ((await loadPageDoc(dataDir, fileName))?.doc.archived) continue;
+        // One found archived stays so while its chunks are the same.
+        const chunks = await pageDocChunks(dataDir, fileName);
+        const print = driftPrint("archived page", "", chunks);
+        if (await settled(dataDir, fileName, print, chunks)) continue;
+        if ((await loadPageDoc(dataDir, fileName))?.doc.archived) {
+          await settle(dataDir, fileName, print);
+          continue;
+        }
         await removePageDoc(dataDir, fileName);
         removed++;
       }
+      await saveDriftCache(dataDir);
       span.setAttributes({
         "sync.pages_imported": imported,
         "sync.pages_absorbed": absorbed,

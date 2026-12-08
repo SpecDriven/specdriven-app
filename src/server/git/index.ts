@@ -9,7 +9,7 @@ import type { Attributes } from "@opentelemetry/api";
 import { rm } from "node:fs/promises";
 import { getAuth } from "../auth";
 import { isHostedMode } from "../hostedMode";
-import { getLogger, withSpan } from "../telemetry";
+import { elapsedMs, getLogger, withSpan } from "../telemetry";
 import type { GitBackend, PathMove, PullResult, SyncResult, WriteAccess } from "./backend";
 import { cliBackend, cliGitAvailable, remoteStop } from "./cli";
 import { ghAvailable, ghBackend, resetGhCache } from "./gh";
@@ -133,13 +133,20 @@ async function traced<T>(
   run: () => Promise<T>,
   outcome: (result: T) => Attributes,
 ): Promise<T> {
-  return withSpan(`git.${op}`, gitAttrs(repoDir), async (span) => {
-    const result = await run();
-    const attrs = outcome(result);
-    span.setAttributes(attrs);
-    log.debug(op, { "specdriven.dir": repoDir, ...attrs });
-    return result;
-  });
+  // Quiet: the line below says how long it took, whether slow or not.
+  return withSpan(
+    `git.${op}`,
+    gitAttrs(repoDir),
+    async (span) => {
+      const started = performance.now();
+      const result = await run();
+      const attrs = outcome(result);
+      span.setAttributes(attrs);
+      log.debug(op, { "specdriven.dir": repoDir, ...attrs, "git.duration_ms": elapsedMs(started) });
+      return result;
+    },
+    { quiet: true },
+  );
 }
 
 const syncOutcome = (result: SyncResult): Attributes => ({

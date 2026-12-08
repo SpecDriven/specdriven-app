@@ -782,6 +782,26 @@ export interface BootError {
 }
 
 /**
+ * Tell the server how long this page's start took, phase by phase, so the
+ * app's log says where an open spent its time
+ * (specs/app/observability.feature.md "Opening a folder is logged with how
+ * long it took"): the settings read, the feature list with the readme, the
+ * plugins' bundles, and the whole of it up to the first screen. Not waited
+ * for, and a failure is nobody's concern — the page is up either way.
+ */
+export function reportOpenTimings(
+  timings: { state_ms: number; features_ms: number; plugins_ms: number; total_ms: number },
+  fetchImpl: typeof fetch = fetch,
+): void {
+  const body = JSON.stringify(
+    Object.fromEntries(Object.entries(timings).map(([phase, ms]) => [phase, Math.round(ms)])),
+  );
+  void Promise.resolve()
+    .then(() => fetchImpl("/api/logs/open", { method: "POST", headers: { "Content-Type": "application/json" }, body }))
+    .catch(() => {});
+}
+
+/**
  * Read `/api/state?boot=1`, the page's first request, retrying the fetches
  * that threw. In the browser the API lives in a separate `bun run dev`
  * process; when that process is gone the fetch is refused, and an
@@ -1517,10 +1537,15 @@ export function App() {
     // The retry timer and the Retry button can both land here.
     if (booting.current) return;
     booting.current = true;
+    // How long the open takes, phase by phase, for the server's log
+    // (reportOpenTimings).
+    const began = performance.now();
+    const since = (from: number) => performance.now() - from;
     try {
       // boot=1 marks the page-load fetch: in demo mode the server reseeds the
       // pristine dataset on it, so a refresh reopens on the default data.
       const result = await fetchBootState();
+      const stateMs = since(began);
       if ("error" in result) {
         setBootError(result.error);
         return;
@@ -1623,19 +1648,35 @@ export function App() {
         if (!state.needsDataRepo && !tooNew) {
           // The README rides along: a start on the bare url opens on it
           // (app-startup.md).
+          const from = performance.now();
+          let featuresMs = 0;
+          let pluginsMs = 0;
           await Promise.all([
-            loadFeatures(),
-            loadReadme(),
+            Promise.all([loadFeatures(), loadReadme()]).then(() => {
+              featuresMs = since(from);
+            }),
             // So do the plugins — the special folders' pages, the Tests tab and
             // its plans — before the deep link below, which may name one of
             // their views. The demo's modules read but never write
             // (src/server/demo.ts).
-            syncClientPlugins(state.plugins, { demo: Boolean(state.demo), settings: state }),
+            syncClientPlugins(state.plugins, { demo: Boolean(state.demo), settings: state }).then(() => {
+              pluginsMs = since(from);
+            }),
           ]);
           setSettingsPayload(state);
           // Deep link (specs/ui/navigation.feature.md): the entry url picks the
           // view.
           await openFromLocation();
+          // Not from the demo or the read-only site: a visitor's page writes
+          // nothing to the server, and its log is not theirs to fill.
+          if (!state.demo && !state.readOnly) {
+            reportOpenTimings({
+              state_ms: stateMs,
+              features_ms: featuresMs,
+              plugins_ms: pluginsMs,
+              total_ms: since(began),
+            });
+          }
         } else if (state.codeRepoMode === true) {
           // A code repository (specs/app/code-repo-mode.feature.md): the
           // Files tab — mounted for it by the loader — and whatever installed

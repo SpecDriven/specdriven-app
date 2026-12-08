@@ -1,4 +1,4 @@
-import { test, expect, afterEach, describe } from "bun:test";
+import { test, expect, afterEach, beforeEach, describe } from "bun:test";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -301,6 +301,118 @@ describe("file sink", () => {
       expect(line).toContain(`span=${finished.spanContext().spanId}`);
     } finally {
       await rm(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+// specs/app/observability.feature.md "A slow step is logged with how long it
+// took": without a collector the log is the only place a duration can be read.
+describe("durations in the log", () => {
+  const SLOW = "SPECDRIVEN_SLOW_SPAN_MS";
+  const savedSlow = process.env[SLOW];
+  let dir: string;
+
+  beforeEach(async () => {
+    dir = await mkdtemp(join(tmpdir(), "specdriven-perf-logs-"));
+    delete process.env.SPECDRIVEN_LOG_FILE;
+    process.env.SPECDRIVEN_LOG_DIR = dir;
+  });
+
+  afterEach(async () => {
+    if (savedSlow === undefined) delete process.env[SLOW];
+    else process.env[SLOW] = savedSlow;
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  const lines = async (): Promise<string[]> => {
+    const file = Bun.file(join(dir, "specdriven.log"));
+    return (await file.exists()) ? (await file.text()).trim().split("\n") : [];
+  };
+  const number = (line: string, key: string): number => Number(new RegExp(` ${key.replace(".", "\\.")}=(\\d+)`).exec(line)?.[1]);
+
+  test("a span that ran long leaves a line with its duration and attributes", async () => {
+    process.env[SLOW] = "20";
+    await withSpan("demo.slow", { "specdriven.dir": "/data" }, async (span) => {
+      await Bun.sleep(40);
+      span.setAttributes({ "demo.files": 3 });
+    });
+    const [line] = await lines();
+    expect(line).toContain("DEBUG [perf] demo.slow duration_ms=");
+    expect(number(line!, "duration_ms")).toBeGreaterThanOrEqual(35);
+    expect(line).toContain('specdriven.dir="/data"');
+    expect(line).toContain("demo.files=3");
+  });
+
+  test("a span that was quick leaves none, and neither does a quiet one", async () => {
+    process.env[SLOW] = "500";
+    await withSpan("demo.quick", {}, () => 1);
+    process.env[SLOW] = "0";
+    await withSpan("demo.quiet", {}, () => Bun.sleep(5), { quiet: true });
+    expect(await lines()).toEqual([]);
+  });
+
+  test("a span that fails is timed all the same", async () => {
+    process.env[SLOW] = "0";
+    await expect(
+      withSpan("demo.failing", {}, () => {
+        throw new Error("no");
+      }),
+    ).rejects.toThrow("no");
+    expect((await lines())[0]).toContain("[perf] demo.failing duration_ms=");
+  });
+
+  test("a document store step that ran long is logged too", async () => {
+    process.env[SLOW] = "0";
+    const data = await mkdtemp(join(tmpdir(), "specdriven-perf-data-"));
+    try {
+      await mkdir(join(data, "specs"), { recursive: true });
+      await writeFile(join(data, "specs/a.feature.md"), "# A\n\n## S @v1\n\nbody\n");
+      await importDrift(data);
+      const logged = await lines();
+      expect(logged.some((l) => l.includes("[perf] automerge.create_doc duration_ms="))).toBe(true);
+      expect(logged.some((l) => l.includes("[perf] sync.import_drift duration_ms=") && l.includes("sync.imported=1"))).toBe(true);
+    } finally {
+      await rm(data, { recursive: true, force: true });
+    }
+  });
+
+  // "A sync tick is logged with where its time went": one line a tick, and
+  // each git step says how long it took.
+  test("a sync tick's line says where its time went", async () => {
+    const root = await mkdtemp(join(tmpdir(), "specdriven-perf-tick-"));
+    const fakeGit = installFakeGit({
+      async pull() {
+        await Bun.sleep(30);
+        return { ok: true, conflictedFiles: [], message: "Already up to date." };
+      },
+    });
+    try {
+      await Bun.write(join(root, "specs/seed.feature.md"), "# Seed\n\n## Story @v1 [proposed]\n\n- line\n");
+      await syncDataDir(root);
+      await syncDataDir(root);
+      await syncDataDir(root);
+      const logged = await lines();
+      const pull = logged.find((l) => l.includes("[git] pull "))!;
+      expect(number(pull, "git.duration_ms")).toBeGreaterThanOrEqual(25);
+      const ticks = logged.filter((l) => l.includes("DEBUG [reload] tick "));
+      expect(ticks).toHaveLength(3);
+      for (const key of ["waited", "pull", "prepare", "drift", "pages", "plugins", "push", "total"]) {
+        expect(ticks[0]).toContain(` sync.${key}_ms=`);
+      }
+      expect(number(ticks[0]!, "sync.pull_ms")).toBeGreaterThanOrEqual(25);
+      expect(number(ticks[0]!, "sync.total_ms")).toBeGreaterThanOrEqual(number(ticks[0]!, "sync.pull_ms"));
+      // The first tick imports the seed, the second finds it settled, the
+      // third does not load it at all (automerge/driftCache.ts).
+      expect(ticks.map((l) => [number(l, "sync.docs_loaded"), number(l, "sync.docs_skipped")])).toEqual([
+        [1, 0],
+        [1, 0],
+        [0, 1],
+      ]);
+      // The tick's own line stands for its span: no second one.
+      expect(logged.some((l) => l.includes("[perf] sync.tick"))).toBe(false);
+    } finally {
+      fakeGit.restore();
+      await rm(root, { recursive: true, force: true });
     }
   });
 });

@@ -81,6 +81,19 @@ export async function hasFileDoc(dataDir: string, fileName: string): Promise<boo
   return run(DocStore.use((store) => store.has(dataDir, "docs", fileName)));
 }
 
+/**
+ * The names of a feature document's chunk files, sorted — what the document
+ * holds, told without loading it (driftCache.ts).
+ */
+export async function featureDocChunks(dataDir: string, fileName: string): Promise<string[]> {
+  return run(DocStore.use((store) => store.chunks(dataDir, "features", fileName)));
+}
+
+/** The same for a page's or a plugin file's document. */
+export async function pageDocChunks(dataDir: string, fileName: string): Promise<string[]> {
+  return run(DocStore.use((store) => store.chunks(dataDir, "docs", fileName)));
+}
+
 /** True once the data repo holds the test management document. */
 export async function hasTestingDoc(dataDir: string): Promise<boolean> {
   return run(DocStore.use((store) => store.has(dataDir, "testing", TESTING_DOC_NAME)));

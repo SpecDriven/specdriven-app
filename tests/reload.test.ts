@@ -16,6 +16,7 @@ import { writeState } from "../src/server/state";
 import { installFakeGh } from "./helpers/binPath";
 import type { FakeGh } from "./helpers/binPath";
 import { gitEngines } from "./helpers/engines";
+import { installFakeGit } from "./helpers/fakeGit";
 import { git, stopServers, twoClones } from "./helpers/fixtures";
 
 let dir: string;
@@ -210,6 +211,90 @@ for (const engine of gitEngines()) {
     });
   });
 }
+
+// specs/ui/app-start.feature.md "The first screen does not wait for the
+// push": whoever opens the folder is told it can be read once the pull and
+// the drift passes are through, while the commit and the push still run.
+test("a tick says the folder can be read before it commits and pushes", async () => {
+  const data = join(dir, "data");
+  await Bun.write(join(data, "specs/seed.feature.md"), "# Seed\n\n## Story @v1 [proposed]\n\n- line\n");
+  const order: string[] = [];
+  let pushed!: () => void;
+  const pushing = new Promise<void>((resolve) => {
+    pushed = resolve;
+  });
+  const fakeGit = installFakeGit({
+    async pull() {
+      order.push("pull");
+      return { ok: true, conflictedFiles: [], message: "Already up to date." };
+    },
+    async syncSavedChanges() {
+      order.push("push begins");
+      await pushing;
+      order.push("push ends");
+      return { pushed: true, message: "saved scenarios committed and pushed" };
+    },
+  });
+  try {
+    let readable!: () => void;
+    const canRead = new Promise<void>((resolve) => {
+      readable = resolve;
+    });
+    const tick = syncDataDir(data, () => {
+      order.push("readable");
+      readable();
+    });
+    await canRead;
+    // The document the drift pass made is there to read; the push is not over.
+    expect(await Bun.file(join(data, ".specdriven/automerge/specs/seed.feature.md/docid")).exists()).toBe(true);
+    expect(order).toEqual(["pull", "readable", "push begins"]);
+    pushed();
+    expect(await tick).toContain("saved scenarios committed and pushed");
+    expect(order).toEqual(["pull", "readable", "push begins", "push ends"]);
+  } finally {
+    pushed();
+    fakeGit.restore();
+  }
+});
+
+test("a reader who asks while a tick waits its turn is told by that tick, once", async () => {
+  const data = join(dir, "data");
+  await Bun.write(join(data, "specs/seed.feature.md"), "# Seed\n");
+  const fakeGit = installFakeGit();
+  try {
+    let first = 0;
+    let second = 0;
+    // One tick runs; the next two asked for are one tick, waiting its turn.
+    const running = syncDataDir(data);
+    const waiting = syncDataDir(data, () => first++);
+    const same = syncDataDir(data, () => second++);
+    expect(same).toBe(waiting);
+    await running;
+    expect([first, second]).toEqual([0, 0]);
+    await waiting;
+    expect([first, second]).toEqual([1, 1]);
+  } finally {
+    fakeGit.restore();
+  }
+});
+
+test("a tick that fails still lets its reader go", async () => {
+  const data = join(dir, "data");
+  await Bun.write(join(data, "specs/seed.feature.md"), "# Seed\n");
+  const fakeGit = installFakeGit({
+    async pull() {
+      throw new Error("git fell over");
+    },
+  });
+  try {
+    let told = 0;
+    await expect(syncDataDir(data, () => told++)).rejects.toThrow("git fell over");
+    await Bun.sleep(0);
+    expect(told).toBe(1);
+  } finally {
+    fakeGit.restore();
+  }
+});
 
 // specs/ui/navigation.feature.md "a link opens on synced data": a link
 // followed behind a failed pull words its miss by the pull, so the tick
