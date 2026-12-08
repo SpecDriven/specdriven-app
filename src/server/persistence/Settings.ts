@@ -21,6 +21,7 @@ import {
   legacyPath,
   normalizeDataRepo,
   normalizeRecentFolders,
+  SETTINGS_VERSION,
   STATE_FILE,
   statePath,
   upgradeSettings,
@@ -137,8 +138,13 @@ const make = Effect.gen(function* () {
   const saveSettings = (yamlPath: string, state: SpecDrivenState): Effect.Effect<void, FileIoError> =>
     Effect.gen(function* () {
       const hadYaml = yield* isFile(yamlPath);
+      // Settings the app made from nothing — a first run has no file to read
+      // a version from — are in this app's format, and the file says so: a
+      // file without a version is one from before versions, and the next
+      // start would upgrade it as such (settingsUpgrade.ts).
+      const stamped = state.settingsVersion === undefined ? { ...state, settingsVersion: SETTINGS_VERSION } : state;
       // In one step: requests read the file while others write it.
-      yield* onFs(Files.replaceText(yamlPath, serializeSettings(state)));
+      yield* onFs(Files.replaceText(yamlPath, serializeSettings(stamped)));
       if (hadYaml) return;
       const json = jsonStatePath(yamlPath);
       if (yield* isFile(json)) yield* onFs(Files.rename(json, jsonBackupPath(json)));

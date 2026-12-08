@@ -25,7 +25,7 @@ import { readTextFile, writeTextFile } from "../fsx";
 import { GITHUB_HOST, webBase } from "../github";
 import { isHostedMode } from "../hostedMode";
 import { usesGithubApp } from "../hostedToken";
-import { currentGitAccess } from "./access";
+import { currentGitAccess, usesAppSignIn } from "./access";
 import { run, which } from "../run";
 import { getLogger } from "../telemetry";
 import type { RunOptions, RunResult } from "../run";
@@ -45,8 +45,10 @@ export function cliGitAvailable(): boolean {
 
 /**
  * What a failed operation says when git had no usable GitHub credential: the
- * way in that Settings → Git & GitHub's Git access names. The GitHub CLI's
- * is `gh auth login`; a personal access token is pasted in Settings; the
+ * way in that Settings → Git & GitHub's Git access names. Git on this
+ * computer is given its credentials outside the app, so that hint also
+ * names the way in the app does offer, a token; the GitHub CLI's is
+ * `gh auth login`; a personal access token is pasted in Settings; the
  * browser or device-code sign-in, only offered while the "GitHub account"
  * switch is on, is never named otherwise (specs/app/user-info-settings.feature.md).
  * A hosted worker's GitHub comes from the gateway's account page, not
@@ -60,6 +62,8 @@ export function signInHint(): string {
       : "authentication required — add a GitHub token that can read and write it on your account page";
   }
   switch (currentGitAccess()) {
+    case "git":
+      return "authentication required — git on this computer has no credentials for this repository; set them up for git, or add a GitHub personal access token in Settings";
     case "gh":
       return "authentication required — sign the GitHub CLI in with `gh auth login`, or pick another Git access in Settings";
     case "account":
@@ -106,14 +110,25 @@ export function identityConfig(name: string, email: string): string[] {
 }
 
 /**
+ * The app's own GitHub sign-in, when it is the one in use
+ * (src/server/git/access.ts): the token's or the account sign-in's. Null
+ * under git on this computer and under the GitHub CLI, whatever the app
+ * still holds — those accesses are exclusive — and null when signed out.
+ */
+export async function appAuth(): Promise<Awaited<ReturnType<typeof getAuth>>> {
+  return usesAppSignIn() ? getAuth() : null;
+}
+
+/**
  * Context for the plain-git engine: signed in, remotes on the sign-in's
  * GitHub host are rewritten to https, the token is echoed by the only
  * credential helper for that host, and the account authors the commits. The
  * empty helper entry resets the host's helpers inherited from the machine's
- * config; every other host keeps its own. Signed out, git is left alone.
+ * config; every other host keeps its own. Signed out — and with git on this
+ * computer as the Git access, signed in or not — git is left alone.
  */
 export async function appContext(): Promise<GitContext> {
-  const auth = await getAuth();
+  const auth = await appAuth();
   if (!auth) return { config: [], env: {} };
   const name = auth.name ?? auth.login;
   const email = auth.email ?? `${auth.login}@users.noreply.github.com`;

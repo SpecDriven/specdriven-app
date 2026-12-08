@@ -1,5 +1,4 @@
 import { userInfo } from "node:os";
-import { getAuth } from "./auth";
 import { DEMO_USER, isDemoMode } from "./demoMode";
 import { isHostedMode } from "./hostedMode";
 import { getAppRoot } from "./paths";
@@ -12,6 +11,7 @@ import {
   isRepoRoot,
   signsCommitsIn,
 } from "./git";
+import { appAuth } from "./git/cli";
 import { dataRepoDir } from "./repo";
 import { run } from "./run";
 import { readState } from "./state";
@@ -78,12 +78,14 @@ export async function getCurrentUser(): Promise<CurrentUser> {
   // the gateway signed in (src/gateway/workers.ts).
   const username = (isHostedMode() && process.env.SPECDRIVEN_ACCOUNT_EMAIL) || userInfo().username;
   // The Git access in effect names the account (src/server/git/access.ts):
-  // the GitHub CLI's when that is the access, else the app's own sign-in.
+  // the GitHub CLI's when that is the access, the app's own sign-in under
+  // the token or the account sign-in, and none under git on this computer —
+  // there the identity is git's own, below.
   const gh = (await ghAccountInUse()) ? await ghAccount() : null;
   if (gh) {
     return { username, login: gh.login, ...(await commitAuthor(gh.name ?? gh.login, gh.email)) };
   }
-  const auth = currentEngine() === "gh" ? null : await getAuth();
+  const auth = await appAuth();
   if (auth) {
     return { username, login: auth.login, ...(await commitAuthor(auth.name ?? auth.login, auth.email)) };
   }

@@ -1416,9 +1416,10 @@ export function App() {
   const [settingsSyncDraft, setSettingsSyncDraft] = useState(DEFAULT_SYNC_SERVER_URL);
   /** The Settings switch: off saves an empty url, which turns live sync off. */
   const [settingsSyncOnDraft, setSettingsSyncOnDraft] = useState(false);
-  // Git access (specs/app/user-info-settings.feature.md "Git access"): the
-  // GitHub CLI (the default wherever gh is installed), a personal access
-  // token, or the GitHub account sign-in — the server picks the engine.
+  // Git access (specs/app/user-info-settings.feature.md "Git access"): git
+  // on this computer (the default wherever git is installed), the GitHub
+  // CLI, a personal access token, or the GitHub account sign-in — the
+  // server picks the engine.
   const [gitAccess, setGitAccess] = useState<string | null>(null);
   const [cliGitAvailable, setCliGitAvailable] = useState(false);
   const [gh, setGh] = useState<GhInfo | null>(null);
@@ -3527,8 +3528,12 @@ export function App() {
   };
 
   // A token pasted in Settings or the user menu's dialog is the sign-in now.
-  const signedInWithToken = (signedIn: AuthInfo) => {
-    setAuth(signedIn);
+  // Pasted while git on this computer was the Git access, it is the access
+  // too: the server says which one is in effect now.
+  const signedInWithToken = (signedIn: AuthInfo & { gitAccess?: string }) => {
+    const { gitAccess: accessNow, ...account } = signedIn;
+    setAuth(account);
+    if (typeof accessNow === "string") setGitAccess(accessNow);
     setAuthStatus(null);
     void refreshUser();
   };
@@ -3952,7 +3957,7 @@ export function App() {
   };
 
   /** The Git access the radios show; the account sign-in only while its switch is on. */
-  const settingsAccessShown = accessShown(gitAccess, Boolean(gh?.available), settingsGithubAccountDraft);
+  const settingsAccessShown = accessShown(gitAccess, cliGitAvailable, settingsGithubAccountDraft);
   const pickGitAccess = async (access: GitAccess) => {
     const prev = gitAccess;
     setGitAccess(access);
@@ -5337,15 +5342,26 @@ export function App() {
         hint="Where git gets its GitHub credentials for syncing and publishing."
       >
         {/* Git access (specs/app/user-info-settings.feature.md "Git
-            access"): the GitHub CLI, a personal access token, or — behind
-            the GitHub account switch below — the account sign-in; the panel
-            under the radios is the chosen one's. */}
+            access"): git on this computer, the GitHub CLI, a personal
+            access token, or — behind the GitHub account switch below — the
+            account sign-in; the panel under the radios is the chosen one's. */}
         <GitAccessChoice
           value={settingsAccessShown}
+          gitInstalled={cliGitAvailable}
           ghInstalled={Boolean(gh?.available)}
           accountOffered={settingsGithubAccountDraft}
           onPick={(access) => void pickGitAccess(access)}
         />
+        {settingsAccessShown === "git" && (
+          <div className="settings-row auth-section">
+            <span className="auth-title">Git on this computer</span>
+            <p className="hint">
+              The app runs git as it is set up here and adds no credentials of its own. Commits
+              are authored by git's <code>user.name</code>. The app holds no GitHub sign-in this
+              way, so the Issues tab reads public repositories only.
+            </p>
+          </div>
+        )}
         {settingsAccessShown === "gh" && (
           <div className="settings-row auth-section">
             <span className="auth-title">GitHub CLI</span>
@@ -5399,8 +5415,8 @@ export function App() {
           )}
           {authStatus && <p className="error">{authStatus}</p>}
           <p className="hint">
-            Git uses this token on github.com or the host it was made for; without one,
-            git's own credentials on this computer. Local folders work without either.
+            Git uses this token on github.com or the host it was made for. Local folders work
+            without one.
           </p>
         </div>
         )}

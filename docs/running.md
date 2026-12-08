@@ -8,8 +8,10 @@ and desktop installers in [building.md](building.md).
 
 - [Bun](https://bun.sh) 1.3 or later (the only build tool).
 - `git` on PATH: the data repo is a git repository, and every save is a
-  commit. The GitHub CLI (`gh`) is optional; without it the app signs in to
-  GitHub itself.
+  commit. By default the app runs git with the credentials it already has
+  on this computer (a credential helper, an SSH key). The GitHub CLI (`gh`)
+  is optional: Settings → Git & GitHub offers it, and a personal access
+  token, as other ways to sign in.
 
 ```sh
 bun install
@@ -61,9 +63,9 @@ Besides the data repo, the file holds the reload interval, the editor
 autosave interval, the scenario preview length, the git engine, the
 test-links toggle and the external-links toggle (whether Jira/Linear ticket
 links are written into the `.feature.md` files). All of them are editable
-from the Settings dialog, which also reports what the GitHub CLI is signed in
-as and holds the app's own GitHub sign-in (device flow) for machines without
-`gh`.
+from the Settings page, whose Git access picks where git's GitHub credentials
+come from: git on this computer (the default), the GitHub CLI — it reports
+what `gh` is signed in as — or a personal access token pasted into the app.
 
 ### A throwaway profile
 

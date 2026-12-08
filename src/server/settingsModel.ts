@@ -63,9 +63,10 @@ export interface SpecDrivenState {
   autosaveIntervalSeconds?: number;
   /**
    * Git engine (git-operations.md): "gh" authenticates through
-   * the GitHub CLI, "cli" through the app's own sign-in, "js" is the
-   * bundled JavaScript git; absent means the default — gh when it is
-   * installed, then cli, then js on a machine with no git at all.
+   * the GitHub CLI, "cli" is the system git — with its own credentials or
+   * the app's sign-in, as gitAccess says — and "js" is the bundled
+   * JavaScript git; absent means the default — cli where git is installed,
+   * js on a machine with no git at all. Never gh unasked.
    */
   gitEngine?: GitEngine;
   /**
@@ -75,12 +76,14 @@ export interface SpecDrivenState {
    */
   useGhAccount?: boolean;
   /**
-   * Which of the app's sign-ins the system git and built-in engines use
-   * (specs/app/user-info-settings.feature.md "Git access"): "account" for
-   * the browser or device-code sign-in, absent for the personal access
-   * token. The GitHub CLI access is `gitEngine: "gh"`.
+   * What the system git and built-in engines sign in with
+   * (specs/app/user-info-settings.feature.md "Git access"): "git" for the
+   * credentials git on this computer already has, "token" for a personal
+   * access token pasted into the app, "account" for the browser or
+   * device-code sign-in. Absent means "git" where git is installed, else
+   * "token". The GitHub CLI access is `gitEngine: "gh"`.
    */
-  gitAccess?: "token" | "account";
+  gitAccess?: "git" | "token" | "account";
   /**
    * The GitHub urls whose commits the app signs
    * (specs/app/user-info-settings.feature.md "Signed commits"): a
@@ -572,7 +575,14 @@ export function needsFolder(state: SpecDrivenState): boolean {
 // app finds its version unchanged.
 
 /** The settings file format this app reads and writes. */
-export const SETTINGS_VERSION = 1;
+export const SETTINGS_VERSION = 2;
+
+/**
+ * The version from which a file that names no Git access means git on this
+ * computer (src/server/git/access.ts). Before it, such a file meant the
+ * GitHub CLI wherever gh was installed, else the app's token.
+ */
+export const GIT_ACCESS_SETTINGS_VERSION = 2;
 
 /** One upgrade step: rewrites a file of version - 1 into `version`. */
 export interface SettingsUpgrade {
@@ -588,6 +598,16 @@ export const SETTINGS_UPGRADES: readonly SettingsUpgrade[] = [
     version: 1,
     summary: "recentDataRepos, recentCodeRepos and recentFolderOpenedAt become one recentFolders list",
     upgrade: (state) => void migrateRecentFolders(state),
+  },
+  {
+    // Nothing a file holds changes shape here: what changes is what a file
+    // that names no Git access means. Which access an older file was on
+    // depends on this computer — whether gh is installed and signed in,
+    // whether the app holds a token — so it is written into the file where
+    // that is known, on start (upgradeSettingsFile's settleGitAccess).
+    version: GIT_ACCESS_SETTINGS_VERSION,
+    summary: "a file that names no Git access means git on this computer",
+    upgrade: () => {},
   },
 ];
 
