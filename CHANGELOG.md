@@ -4,6 +4,10 @@ What changed in each release of SpecDriven, newest first. `bun run bump` writes
 each version's section from the pull requests merged since the version before
 it ([docs/releasing.md](docs/releasing.md)).
 
+## v0.1.320 — 2026-12-08
+
+- Opening a folder: a sync tick skips unchanged documents, reads do not wait for the push, and the log has durations ([#557](https://github.com/SpecDriven/specdriven-app/pull/557))
+
 ## v0.1.319 — 2026-12-08
 
 - Find in the text: ⌘F opens a find bar in every Markdown editor and the Files tab ([#556](https://github.com/SpecDriven/specdriven-app/pull/556))
