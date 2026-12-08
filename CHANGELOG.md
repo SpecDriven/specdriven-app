@@ -4,6 +4,10 @@ What changed in each release of SpecDriven, newest first. `bun run bump` writes
 each version's section from the pull requests merged since the version before
 it ([docs/releasing.md](docs/releasing.md)).
 
+## v0.1.318 — 2026-12-08
+
+- Agent pane: a branch ahead of its origin is warned about, and the session starts anyway when asked ([#554](https://github.com/SpecDriven/specdriven-app/pull/554))
+
 ## v0.1.317 — 2026-12-08
 
 - Git access: git on this computer is a choice of its own, and the default ([#553](https://github.com/SpecDriven/specdriven-app/pull/553))
