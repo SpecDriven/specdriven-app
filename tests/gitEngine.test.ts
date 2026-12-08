@@ -48,10 +48,10 @@ afterEach(async () => {
   await rm(root, { recursive: true, force: true });
 });
 
-/** Put a stub gh on PATH and let the engine layer notice it. */
+/** Put a stub gh on PATH and pick the GitHub CLI, as its Git access does in Settings. */
 function withGh(options?: Parameters<typeof installFakeGh>[0]): FakeGh {
   gh = installFakeGh(options);
-  setGitEngine(null); // drops what gh reported before this one existed
+  setGitEngine("gh"); // also drops what gh reported before this one existed
   return gh;
 }
 
@@ -63,21 +63,22 @@ test("normalizeGitEngine accepts the three engine names only", () => {
   expect(normalizeGitEngine(undefined)).toBeNull();
 });
 
-// Scenario: the GitHub CLI is the default when it is installed.
-test("the default engine follows what is installed; the setting overrides it", () => {
+// Scenario: system git is the default where git is installed.
+test("the default engine is system git, never the GitHub CLI unasked; the setting overrides it", () => {
   expect(ghAvailable()).toBe(false); // the preloaded PATH hides the real gh
   expect(currentEngine()).toBe("cli");
 
-  withGh();
+  gh = installFakeGh();
+  setGitEngine(null);
   expect(ghAvailable()).toBe(true);
-  expect(currentEngine()).toBe("gh");
-
-  setGitEngine("cli");
   expect(currentEngine()).toBe("cli");
+
+  setGitEngine("gh");
+  expect(currentEngine()).toBe("gh");
   setGitEngine("js");
   expect(currentEngine()).toBe("js");
   setGitEngine(null);
-  expect(currentEngine()).toBe("gh");
+  expect(currentEngine()).toBe("cli");
 });
 
 // Scenario: the bundled engine is the default when no git is installed.

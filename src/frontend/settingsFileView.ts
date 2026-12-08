@@ -221,7 +221,7 @@ const KNOWN: Record<string, Known> = {
   gitAccess: {
     section: "Git & GitHub",
     label: "Git access",
-    format: words({ token: "Personal access token", account: "GitHub account sign-in" }),
+    format: words({ git: "Git on this computer", token: "Personal access token", account: "GitHub account sign-in" }),
   },
   githubAccount: { section: "Git & GitHub", label: "GitHub account" },
   signedCommitRepos: { section: "Git & GitHub", label: "Signed commits" },

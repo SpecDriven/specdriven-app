@@ -19,6 +19,8 @@ export interface TokenSignIn {
   email?: string | null;
   /** Absent for github.com. */
   host?: string;
+  /** The Git access in effect once the token is in: a token pasted under git on this computer becomes it. */
+  gitAccess?: string;
 }
 
 /**

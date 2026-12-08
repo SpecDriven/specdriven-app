@@ -81,8 +81,17 @@ test("settings are saved as YAML, in settings.yaml", async () => {
   // The file's name says which format it holds.
   expect([isYamlPath(yaml), isYamlPath(json), isYamlPath(`${yaml}.v0.bak`)]).toEqual([true, false, false]);
   await writeState({ dataRepo: "/specs/a", ghostty: true, recentFolders: [{ path: "/specs/a", kind: "spec" }] }, root);
+  // Settings saved with no version are in this app's format: the file says so.
   expect(await text(yaml)).toBe(
-    ["dataRepo: /specs/a", "ghostty: true", "recentFolders:", "  - path: /specs/a", "    kind: spec", ""].join("\n"),
+    [
+      "dataRepo: /specs/a",
+      "ghostty: true",
+      "recentFolders:",
+      "  - path: /specs/a",
+      "    kind: spec",
+      `settingsVersion: ${SETTINGS_VERSION}`,
+      "",
+    ].join("\n"),
   );
   expect(await files(join(root, ".specdriven"))).toEqual(["settings.yaml"]);
 });

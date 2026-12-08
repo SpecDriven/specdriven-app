@@ -20,6 +20,7 @@
 
 import { getAuth } from "./auth";
 import { DEMO_ISSUES_REPO, isDemoMode } from "./demoMode";
+import { appAuth } from "./git/cli";
 import { ghAccountInUse, ghToken } from "./git/gh";
 import { originUrl } from "./git/origin";
 import { GITHUB_HOST, apiBase, sameHost, webBase } from "./github";
@@ -142,13 +143,15 @@ export async function readIssuesRepo(dataDir: string): Promise<GitHubRepo | null
 /**
  * The token a request to `host` carries, from the Git access in effect
  * (src/server/git/access.ts): with the GitHub CLI, gh's token for that host;
- * otherwise the app's own sign-in when it was made on that host; else none.
+ * under the token or the account sign-in, the app's own sign-in when it was
+ * made on that host; else none — as under git on this computer, where the
+ * app holds no sign-in to send.
  * gh's is asked for on every call rather than cached — `gh auth logout` must
  * take effect without a restart.
  */
 export async function issuesToken(host: string = GITHUB_HOST): Promise<string | null> {
   if (await ghAccountInUse()) return ghToken(sameHost(undefined, host) ? undefined : host);
-  const auth = await getAuth();
+  const auth = await appAuth();
   if (auth && sameHost(auth.host, host)) return auth.token;
   return null;
 }

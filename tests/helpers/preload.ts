@@ -2,10 +2,12 @@
 // own gh installation cannot change which git engine the suite runs on
 // (tests/helpers/binPath.ts).
 
+import { beforeEach } from "bun:test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setPermanentMarketplacesForTests } from "../../src/plugins/marketplace";
+import { setAppSignIn } from "../../src/server/git/access";
 import { isolatePath } from "./binPath";
 
 isolatePath();
@@ -43,3 +45,11 @@ process.env.SPECDRIVEN_NO_AUTO_INSTALL ??= "1";
 // withDefaultMarketplaces), so a test naming a local marketplace would clone
 // it from GitHub as well. Off here; the tests of the default turn it back on.
 setPermanentMarketplacesForTests([]);
+
+// What the system git and built-in engines sign in with is applied from the
+// settings file (src/server/git/access.ts) and outlives the test that
+// applied it: a start on a file that names no access leaves git on this
+// computer in effect, under which a token the next test file saves would be
+// left out. Every test starts from the module's own default, the token; the
+// tests of another access apply it themselves.
+beforeEach(() => setAppSignIn("token"));

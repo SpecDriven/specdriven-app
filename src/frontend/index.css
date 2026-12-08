@@ -13097,13 +13097,6 @@ aside.rail .rail-btn.pomodoro-chip.flash {
   color: var(--text-1);
 }
 
-.git-access-note {
-  margin: 0 0 0.2rem;
-  font-size: 0.6875rem;
-  line-height: 1.45;
-  color: var(--text-2);
-}
-
 .git-access-option {
   display: flex;
   align-items: flex-start;
@@ -13141,16 +13134,6 @@ aside.rail .rail-btn.pomodoro-chip.flash {
   font-size: 0.6875rem;
   line-height: 1.45;
   color: var(--text-2);
-}
-
-.git-access-badge {
-  margin-left: 0.35rem;
-  padding: 0.05rem 0.4rem;
-  border-radius: var(--radius-sm);
-  background: var(--accent-soft, var(--surface-2, transparent));
-  color: var(--accent);
-  font-size: 0.6875rem;
-  font-weight: 500;
 }
 
 .git-access + .settings-row {

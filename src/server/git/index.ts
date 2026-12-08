@@ -22,8 +22,8 @@ export { cliGitAvailable } from "./cli";
 export { ghAccount, ghAccountInUse, ghAvailable, ghHosts, ghSignedIn } from "./gh";
 export type { GhAccount } from "./gh";
 export { jsGitAvailable } from "./js";
-export { currentGitAccess, effectiveGitAccess, normalizeGitAccess, setAppSignIn } from "./access";
-export type { GitAccess } from "./access";
+export { currentGitAccess, effectiveGitAccess, normalizeGitAccess, setAppSignIn, usesAppSignIn } from "./access";
+export type { GitAccess, NonGhAccess } from "./access";
 export { isRepoRoot } from "./repoRoot";
 export {
   normalizeSignedCommitRepos,
@@ -60,16 +60,16 @@ export function setGitEngine(engine: GitEngine | null): void {
 }
 
 /**
- * The engine in effect: the Settings choice, else the best of what this
- * machine has — the GitHub CLI, then the system git it builds on, and
- * failing both the bundled engine, which needs neither.
+ * The engine in effect: the Settings choice, else the system git where this
+ * machine has one, and failing that the bundled engine, which needs
+ * nothing. The GitHub CLI is never picked unasked: it is a Git access the
+ * user chooses (src/server/git/access.ts).
  */
 export function currentEngine(): GitEngine {
   // A hosted worker (src/server/hostedMode.ts) never uses gh: its
   // credentials would be the container's, not the signed-in user's.
   if (isHostedMode()) return chosen === "js" || !cliGitAvailable() ? "js" : "cli";
   if (chosen) return chosen;
-  if (ghAvailable()) return "gh";
   return cliGitAvailable() ? "cli" : "js";
 }
 

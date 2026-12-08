@@ -86,7 +86,8 @@ echo ${GH_TOKEN}
 `,
   );
   process.env.PATH = bin;
-  resetGhCache();
+  // The GitHub CLI is the Git access only when picked; that also drops what gh reported before.
+  setGitEngine("gh");
 }
 
 let github: string;

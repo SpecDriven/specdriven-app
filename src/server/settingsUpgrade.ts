@@ -17,6 +17,7 @@ import { basename, dirname, join } from "node:path";
 import { replaceTextFile } from "./fsx";
 import { parseSettingsText, serializeSettings } from "./settingsFormat";
 import {
+  GIT_ACCESS_SETTINGS_VERSION,
   jsonBackupPath,
   LEGACY_JSON_STATE_FILE,
   readState,
@@ -25,6 +26,7 @@ import {
   upgradeSettings,
   writeState,
   type SettingsUpgradeResult,
+  type SpecDrivenState,
 } from "./state";
 import { getLogger } from "./telemetry";
 
@@ -89,8 +91,16 @@ export interface SettingsFileUpgrade extends SettingsUpgradeResult {
  * saved. A file a newer app wrote is left untouched and logged. Null when
  * there is no settings file, or it does not parse — readState treats that as
  * empty state, and nothing is gained by rewriting it.
+ *
+ * `settleGitAccess` is the part of the step to version 2 that needs to know
+ * this computer (SETTINGS_UPGRADES): given a file from before it, it writes
+ * the Git access the file was running on into it and says what it wrote. It
+ * runs before the one save, so no file is left at version 2 half settled.
  */
-export async function upgradeSettingsFile(rootDir: string): Promise<SettingsFileUpgrade | null> {
+export async function upgradeSettingsFile(
+  rootDir: string,
+  settleGitAccess?: (state: SpecDrivenState) => Promise<string | null>,
+): Promise<SettingsFileUpgrade | null> {
   const converted = (await convertSettingsFile(rootDir)) ?? undefined;
   const path = await settingsFile(rootDir);
   if (!path) return null;
@@ -118,7 +128,16 @@ export async function upgradeSettingsFile(rootDir: string): Promise<SettingsFile
   }
   // readState runs the same steps and the usual clean-up; writeState puts
   // the result where the user keeps settings (moving an old-layout file).
-  await writeState(await readState(rootDir), rootDir);
-  log.info("settings file upgraded", { path, from: result.from, to: result.to, backup, steps: result.steps });
-  return { ...result, path, backup, converted };
+  const state = await readState(rootDir);
+  const steps = [...result.steps];
+  if (settleGitAccess && result.from < GIT_ACCESS_SETTINGS_VERSION) {
+    const settled = await settleGitAccess(state).catch((e: unknown) => {
+      log.warn("could not tell which Git access the settings file was on", { error: (e as Error).message });
+      return null;
+    });
+    if (settled) steps.push(settled);
+  }
+  await writeState(state, rootDir);
+  log.info("settings file upgraded", { path, from: result.from, to: result.to, backup, steps });
+  return { ...result, steps, path, backup, converted };
 }

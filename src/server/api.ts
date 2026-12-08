@@ -90,6 +90,8 @@ import {
   signingPassphrase,
   signingReason,
   writeAccessOf,
+  type GitAccess,
+  type NonGhAccess,
 } from "./git";
 import {
   getAuth,
@@ -690,16 +692,16 @@ export async function applyStartupState(): Promise<void> {
   // A settings file an older app wrote is brought to this app's format
   // once, before anything reads it (specs/ui/app-start.feature.md
   // "Settings file"); the file as it was is kept beside it.
-  await upgradeSettingsFile(getAppRoot()).catch((e: unknown) =>
+  await upgradeSettingsFile(getAppRoot(), settleGitAccess).catch((e: unknown) =>
     getLogger("settings").warn("settings file upgrade failed; reading it as it is", { error: (e as Error).message }),
   );
   const state = await readState(getAppRoot());
   // Log verbosity saved from the Observability page, before anything below logs.
   setLogVerbosity(savedVerbosity(state));
   reloader.set(normalizeReloadSeconds(state.reloadFrequencySeconds));
-  // Git engine (git-operations.md): the GitHub CLI when this
-  // machine has one, or whichever engine Settings names — decided before the
-  // sync below, which is the first thing to use it.
+  // Git engine (git-operations.md): whichever engine Settings names, else
+  // the system git when this machine has one — decided before the sync
+  // below, which is the first thing to use it.
   setGitEngine(normalizeGitEngine(state.gitEngine));
   applyAppSignIn(state);
   // The repositories whose commits are signed (src/server/git/signing.ts),
@@ -863,13 +865,59 @@ let switchInstall: Promise<void> = Promise.resolve();
 
 
 /**
- * Apply which of the app's sign-ins the system git and built-in engines stand
- * for (src/server/git/access.ts): the GitHub account sign-in only while its
- * switch is on, else the personal access token.
+ * What the system git and built-in engines stand for under a settings file
+ * (src/server/git/access.ts): git on this computer where the file names no
+ * access and git is installed, the GitHub account sign-in only while its
+ * switch is on, else the personal access token. A hosted worker's is always
+ * the token: its GitHub comes from the gateway (src/server/hostedMode.ts),
+ * never from the container's own git.
  */
+function nonGhAccess(state: SpecDrivenState): NonGhAccess {
+  if (isHostedMode()) return "token";
+  const engine = currentEngine();
+  const access = effectiveGitAccess(
+    engine === "gh" ? (cliGitAvailable() ? "cli" : "js") : engine,
+    state.gitAccess,
+    normalizeGithubAccount(state.githubAccount),
+  );
+  return access === "gh" ? "token" : access;
+}
+
+/** Apply it: called once the engine is set, on start and whenever Settings change either. */
 function applyAppSignIn(state: SpecDrivenState): void {
-  const access = effectiveGitAccess("cli", state.gitAccess, normalizeGithubAccount(state.githubAccount));
-  setAppSignIn(access === "account" ? "account" : "token");
+  setAppSignIn(nonGhAccess(state));
+}
+
+/** The Git access a settings file gives, with the engine in effect. */
+function gitAccessOf(state: SpecDrivenState): GitAccess {
+  return currentEngine() === "gh" && !isHostedMode() ? "gh" : nonGhAccess(state);
+}
+
+/**
+ * The Git access an older settings file was running on, written into it
+ * once (specs/app/user-info-settings.feature.md "Git access"). Before
+ * settings version 2 a file that named no engine got the GitHub CLI wherever
+ * gh was installed, and one that named no access used the app's token; now
+ * both get git on this computer. So an upgrade does not change who signs a
+ * working sync in: a file that was on gh — installed and signed in — says
+ * so from here on, and one whose app holds a token says the token. Anything
+ * else behaved as git on this computer does already.
+ */
+export async function settleGitAccess(state: SpecDrivenState): Promise<string | null> {
+  if (isHostedMode() || isDemoMode() || isReadOnlyMode()) return null;
+  if (state.gitEngine === "gh") return null;
+  if (state.gitEngine === undefined && ghAvailable()) {
+    // Signed out, gh left every command to git's own credentials — which is
+    // git on this computer, and the app's token was not used there either.
+    if (!cliGitAvailable() || !(await ghSignedIn())) return null;
+    state.gitEngine = "gh";
+    return "the GitHub CLI stays the Git access";
+  }
+  if (state.gitAccess === undefined && (await getAuth().catch(() => null))) {
+    state.gitAccess = "token";
+    return "the personal access token stays the Git access";
+  }
+  return null;
 }
 
 /**
@@ -880,7 +928,7 @@ function applyAppSignIn(state: SpecDrivenState): void {
  */
 function gitEngineFields(state: SpecDrivenState) {
   return {
-    gitAccess: effectiveGitAccess(currentEngine(), state.gitAccess, normalizeGithubAccount(state.githubAccount)),
+    gitAccess: gitAccessOf(state),
     // Signed commits (specs/app/user-info-settings.feature.md): the GitHub
     // urls whose commits the app signs.
     signedCommitRepos: normalizeSignedCommitRepos(state.signedCommitRepos),
@@ -1560,26 +1608,30 @@ const putState: Handler = async (req) => {
     else delete state.gitEngine;
     setGitEngine(engine);
   }
-  // Git access (specs/app/user-info-settings.feature.md "Git access"): the
-  // GitHub CLI is the gh engine; a personal access token or the GitHub
-  // account sign-in run on system git, or the built-in engine where git is
-  // not installed. Only "account" is stored — the token is the default for
-  // the non-gh engines — and it needs the GitHub account switch on.
+  // Git access (specs/app/user-info-settings.feature.md "Git access"): git
+  // on this computer is system git with its own credentials; the GitHub CLI
+  // is the gh engine; a personal access token or the GitHub account sign-in
+  // run on system git, or the built-in engine where git is not installed.
+  // Each is stored under its name — a file that names none gets git on this
+  // computer — and the account sign-in needs the GitHub account switch on.
   if (body.gitAccess !== undefined) {
     const access = normalizeGitAccess(body.gitAccess);
-    if (access === null) return json({ error: "gitAccess must be gh, token or account" }, 400);
+    if (access === null) return json({ error: "gitAccess must be git, gh, token or account" }, 400);
     if (access === "gh") {
       if (!ghAvailable()) return json({ error: "the GitHub CLI access needs gh installed" }, 400);
       state.gitEngine = "gh";
       delete state.gitAccess;
+    } else if (access === "git") {
+      if (!cliGitAvailable()) return json({ error: "git on this computer needs git installed" }, 400);
+      state.gitEngine = "cli";
+      state.gitAccess = "git";
     } else {
       const accountOn = normalizeGithubAccount(body.githubAccount ?? state.githubAccount);
       if (access === "account" && !accountOn) {
         return json({ error: "GitHub account sign-in needs the GitHub account switch on" }, 400);
       }
       state.gitEngine = cliGitAvailable() ? "cli" : "js";
-      if (access === "account") state.gitAccess = "account";
-      else delete state.gitAccess;
+      state.gitAccess = access;
     }
     setGitEngine(state.gitEngine);
   }
@@ -2155,12 +2207,30 @@ const postAuthToken: Handler = async (req) => {
   }
   const host = normalizeGitHubHost(body.host);
   if (!host) return json({ error: "host must be a GitHub host name, like github.com or github.acme.com" }, 400);
+  let identity: Awaited<ReturnType<typeof signInWithToken>>;
   try {
-    const identity = await signInWithToken(body.token, host);
-    return json({ signedIn: true, login: identity.login, name: identity.name, email: identity.email, host });
+    identity = await signInWithToken(body.token, host);
   } catch {
     return json({ error: "GitHub did not accept this token — check it and its expiry" }, 400);
   }
+  // A token pasted while git on this computer is the Git access is the user
+  // saying what to sign in with: the token becomes the access, or the clone
+  // that asked for it would go on without it
+  // (specs/app/user-info-settings.feature.md "Git access").
+  const state = await readState(getAppRoot());
+  if (gitAccessOf(state) === "git") {
+    state.gitAccess = "token";
+    await writeState(state, getAppRoot());
+    applyAppSignIn(state);
+  }
+  return json({
+    signedIn: true,
+    login: identity.login,
+    name: identity.name,
+    email: identity.email,
+    host,
+    gitAccess: gitAccessOf(state),
+  });
 };
 
 /** The open folder, when it is a git repository of its own: where the app's commits are made. */
