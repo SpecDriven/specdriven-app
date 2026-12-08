@@ -2274,6 +2274,101 @@ button.link:disabled {
   font-size: 0.6875rem;
 }
 
+/* The find bar (specs/editor/common-editor.feature.md "Find in the text"):
+   a row under the toolbar, its field at the right under the tools, then the
+   count and the steps. The toolbar's Find button stays lit while it shows. */
+.md-tools button[aria-pressed="true"] {
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+
+.find-bar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.15rem;
+  padding: 0.25rem 0.4rem;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-1);
+}
+
+.find-field {
+  flex: 0 1 16rem;
+  min-width: 6rem;
+  display: flex;
+  align-items: center;
+  gap: 0.15rem;
+  padding: 0 0.15rem 0 0.4rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-0);
+  color: var(--text-3);
+}
+
+.find-field:focus-within {
+  border-color: var(--border-strong);
+  box-shadow: 0 0 0 3px var(--ring);
+}
+
+.find-field input {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0.2rem 0.25rem;
+  border: none;
+  outline: none;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-1);
+  font: inherit;
+  font-size: 0.75rem;
+}
+
+.find-count {
+  min-width: 4.5rem;
+  padding: 0 0.3rem;
+  color: var(--text-3);
+  font-size: 0.6875rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.find-count.none {
+  color: var(--danger-fg);
+}
+
+.find-bar button {
+  min-width: 1.5rem;
+  padding: 0.2rem 0.25rem;
+  border: none;
+  border-radius: var(--radius-sm);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: none;
+  color: var(--text-2);
+}
+
+.find-bar button:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--text-1);
+}
+
+.find-bar button:disabled {
+  opacity: 0.4;
+}
+
+/* The matches in a source pane; the rendered preview's are painted over its
+   text by src/frontend/find/findDom.ts, in the same two colours. */
+.md-source .find-match {
+  border-radius: 2px;
+  background: var(--accent-mark);
+}
+
+.md-source .find-match-current {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
 /* Search marks in the preview (specs/search.feature.md); the source pane
    paints its own (.md-source-mark below). */
 .md-editor .md-preview mark {

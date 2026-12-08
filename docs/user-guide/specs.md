@@ -571,6 +571,7 @@ tab:
 | `⌘Enter` | Publish all, Propose, or Publish, depending on where you are |
 | `⌘⇧C` | Copy link to this page |
 | `⌘B`, `⌘I`, `⌘K` | Bold, italic, insert a link (in a text editor) |
+| `⌘F` | Find in the text (in a text editor); `Enter` / `⇧Enter` or `⌘G` / `⇧⌘G` step through the matches, `Esc` closes |
 | `⌘`-click | Open the web link under the pointer (in a text editor) |
 | `←`, `→` | Resize the sidebar (with the divider focused) |
 

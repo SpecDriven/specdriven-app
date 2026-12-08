@@ -16,6 +16,8 @@ import {
   lineNumbers,
 } from "@codemirror/view";
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
+import { findExtension, showFind } from "../find/findSource";
+import type { FindRequest } from "../find/findSource";
 import { languageOf, loadLanguage } from "./codeLanguage";
 import type { GoTo } from "./filesStore";
 
@@ -33,6 +35,12 @@ function showPlace(view: EditorView, place: Pick<GoTo, "line" | "col" | "length"
   view.dispatch({ selection: { anchor, head }, effects: EditorView.scrollIntoView(anchor, { y: "center" }) });
 }
 
+/**
+ * The editing keys, less the Mac's Ctrl-F (a character forward): Ctrl+F
+ * opens the find bar on every platform, as ⌘F does.
+ */
+const editingKeymap = defaultKeymap.filter((b) => b.mac !== "Ctrl-f");
+
 /** The smallest change that turns `from` into `to`, so the caret keeps its place. */
 function minimalChange(from: string, to: string) {
   let start = 0;
@@ -48,8 +56,10 @@ export function CodeEditor({
   onChange,
   onSave,
   onCaretLine,
+  caret,
   goto = null,
   onWentTo,
+  find = null,
 }: {
   /** The file's path: a new file is a new editor, with its own undo history. */
   path: string;
@@ -59,15 +69,22 @@ export function CodeEditor({
   onSave: () => void;
   /** The 1-based line the caret is on, as it moves. */
   onCaretLine?: (line: number) => void;
+  /** Kept at the caret's offset in the text, for whoever needs it when asked. */
+  caret?: { current: number };
   /** A place to show: a search result's line. */
   goto?: GoTo | null;
   /** The editor showed it. */
   onWentTo?: (seq: number) => void;
+  /**
+   * What the pane's find bar is looking for (specs/editor/common-editor
+   * .feature.md "Find in the text"): marked, the current match shown.
+   */
+  find?: FindRequest | null;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
-  const latest = useRef({ onChange, onSave, onCaretLine, onWentTo, goto });
-  latest.current = { onChange, onSave, onCaretLine, onWentTo, goto };
+  const latest = useRef({ onChange, onSave, onCaretLine, onWentTo, goto, caret });
+  latest.current = { onChange, onSave, onCaretLine, onWentTo, goto, caret };
   // The last request answered: the editor's own start and the request's
   // arrival both look, and a request is answered once.
   const went = useRef(0);
@@ -94,6 +111,7 @@ export function CodeEditor({
           history(),
           drawSelection(),
           grammar.of([]),
+          findExtension,
           keymap.of([
             {
               key: "Mod-s",
@@ -104,13 +122,15 @@ export function CodeEditor({
               },
             },
             indentWithTab,
-            ...defaultKeymap,
+            ...editingKeymap,
             ...historyKeymap,
           ]),
           EditorView.updateListener.of((u) => {
             if (u.docChanged) latest.current.onChange(u.state.doc.toString());
             if (u.docChanged || u.selectionSet) {
-              latest.current.onCaretLine?.(u.state.doc.lineAt(u.state.selection.main.head).number);
+              const head = u.state.selection.main.head;
+              if (latest.current.caret) latest.current.caret.current = head;
+              latest.current.onCaretLine?.(u.state.doc.lineAt(head).number);
             }
           }),
         ],
@@ -142,6 +162,16 @@ export function CodeEditor({
     const current = v.state.doc.toString();
     if (current !== value) v.dispatch({ changes: minimalChange(current, value) });
   }, [value]);
+
+  // The find bar's query and step — when the bar asks, and in an editor
+  // made anew under an open bar; never because the text was typed in.
+  const findQuery = find?.query ?? null;
+  const findIndex = find?.index ?? 0;
+  useEffect(() => {
+    const v = view.current;
+    if (v) showFind(v, findQuery === null ? null : { query: findQuery, index: findIndex });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [findQuery, findIndex, path]);
 
   // A place asked for in the file already showing.
   const gotoSeq = goto?.seq;

@@ -25,6 +25,8 @@ import { styledSpans } from "./markdown";
 import { spanStyleDeclarations } from "./markdownSyntax";
 import { isOpenLinkClick, webLinkAt, webLinks } from "./weblinks";
 import { spellCheckContentAttributes, useSpellCheck } from "./spellCheckPref";
+import { findExtension, showFind } from "./find/findSource";
+import type { FindRequest } from "./find/findSource";
 
 // The Markdown editor's source pane (specs/editor/common-editor.feature.md):
 // a CodeMirror 6 editor behind the Write tab. It takes the toolbar and
@@ -70,7 +72,19 @@ interface SourceEditorProps {
    * "web links are clickable").
    */
   onOpenLink?: (url: string) => void;
+  /**
+   * What the editor's find bar is looking for (specs/editor/common-editor
+   * .feature.md "Find in the text"): its matches are marked, and the current
+   * one is selected and scrolled into view.
+   */
+  find?: FindRequest | null;
 }
+
+/**
+ * The editing keys, less the Mac's Ctrl-F (a character forward): Ctrl+F
+ * opens the find bar on every platform, as ⌘F does.
+ */
+const editingKeymap = defaultKeymap.filter((b) => b.mac !== "Ctrl-f");
 
 /** Marks every occurrence of the terms in the visible text. */
 function highlightTerms(terms: string[]) {
@@ -224,6 +238,7 @@ export const SourceEditor = forwardRef<TextSurface, SourceEditorProps>(function 
     onCaretMove,
     completions,
     onOpenLink,
+    find = null,
   },
   ref,
 ) {
@@ -351,7 +366,8 @@ export const SourceEditor = forwardRef<TextSurface, SourceEditorProps>(function 
           placeholder ? placeholderExt(placeholder) : [],
           terms ? highlightTerms(terms) : [],
           webLinkMarks,
-          keymap.of([...defaultKeymap, ...historyKeymap]),
+          findExtension,
+          keymap.of([...editingKeymap, ...historyKeymap]),
           // Nothing else binds Tab, so these are reached at default
           // precedence: an `@` run's completion first, then a list item's indent.
           readOnly
@@ -421,6 +437,17 @@ export const SourceEditor = forwardRef<TextSurface, SourceEditorProps>(function 
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [termsKey, placeholder, readOnly]);
+
+  // The find bar's query and step: the matches are marked and the current
+  // one shown — when the bar asks, and in an editor made anew under an open
+  // bar (a tab switched to), never because the text was typed in.
+  const findQuery = find?.query ?? null;
+  const findIndex = find?.index ?? 0;
+  useEffect(() => {
+    const v = view.current;
+    if (v) showFind(v, findQuery === null ? null : { query: findQuery, index: findIndex });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [findQuery, findIndex, termsKey, placeholder, readOnly]);
 
   useEffect(() => {
     view.current?.dispatch({
