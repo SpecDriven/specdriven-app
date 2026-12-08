@@ -15,7 +15,7 @@
 import { context as otelContext, SpanStatusCode, trace } from "@opentelemetry/api";
 import type { Attributes, Context as OtelContext, Span } from "@opentelemetry/api";
 import { Cause, Context, Effect, Exit } from "effect";
-import { tracer } from "../telemetry";
+import { timeSpan, tracer } from "../telemetry";
 import type { Throwable } from "./bridge";
 
 /** The OpenTelemetry context the running fiber's spans and log lines belong to. */
@@ -35,10 +35,14 @@ export const traced = <A, E, R>(
 ): Effect.Effect<A, E, R> =>
   Effect.flatMap(Effect.service(SpanContext), (parent) => {
     const span = tracer().startSpan(name, { attributes }, parent);
+    const within = trace.setSpan(parent, span);
+    // The slow-span line (telemetry.ts timeSpan), as under withSpan.
+    const timed = timeSpan(name, attributes, span);
     return body(span).pipe(
-      Effect.provideService(SpanContext, trace.setSpan(parent, span)),
+      Effect.provideService(SpanContext, within),
       Effect.onExit((exit) =>
         Effect.sync(() => {
+          otelContext.with(within, timed);
           if (Exit.isFailure(exit)) {
             // The error a Promise caller would see — the errno exception, not its wrapper.
             const squashed = Cause.squash(exit.cause) as Partial<Throwable> | null;

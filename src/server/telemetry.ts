@@ -227,8 +227,10 @@ export async function withSpan<T>(
   name: string,
   attributes: Attributes,
   fn: (span: Span) => Promise<T> | T,
+  options: SpanOptions = {},
 ): Promise<T> {
   return tracer().startActiveSpan(name, { attributes }, async (span) => {
+    const timed = options.quiet ? null : timeSpan(name, attributes, span);
     try {
       return await fn(span);
     } catch (e) {
@@ -236,9 +238,65 @@ export async function withSpan<T>(
       span.setStatus({ code: SpanStatusCode.ERROR, message: (e as Error).message });
       throw e;
     } finally {
+      // Before the span ends, so the line carries its ids.
+      timed?.();
       span.end();
     }
   });
+}
+
+export interface SpanOptions {
+  /** No slow-span line: the caller writes its own line with the duration. */
+  quiet?: boolean;
+}
+
+// ---------------------------------------------------------------------------
+// How long things took, in the log. A span's duration otherwise reaches only
+// an OTLP collector, and without one nothing says where a slow sync tick or
+// a slow folder open spent its time (specs/app/observability.feature.md "A
+// slow step is logged with how long it took"). Every span that ran for the
+// threshold or longer leaves one `[perf]` line: its name, `duration_ms` and
+// the attributes it was given or set.
+
+const DEFAULT_SLOW_SPAN_MS = 100;
+
+/** The duration from which a span is logged: SPECDRIVEN_SLOW_SPAN_MS, else 100 ms; 0 logs every span. */
+export function slowSpanMs(): number {
+  const raw = (process.env.SPECDRIVEN_SLOW_SPAN_MS ?? "").trim();
+  const n = raw === "" ? Number.NaN : Number(raw);
+  return Number.isFinite(n) && n >= 0 ? n : DEFAULT_SLOW_SPAN_MS;
+}
+
+/** Milliseconds since `since` (a performance.now() reading), whole. */
+export function elapsedMs(since: number): number {
+  return Math.round(performance.now() - since);
+}
+
+/**
+ * Start the clock on a span; the function returned stops it, and writes the
+ * span's `[perf]` line when it ran long enough. The attributes the body sets
+ * on the span are on the line too — the counts are what explain a duration.
+ */
+export function timeSpan(name: string, attributes: Attributes, span: Span): () => void {
+  const seen: Attributes = { ...attributes };
+  const setAttributes = span.setAttributes.bind(span);
+  const setAttribute = span.setAttribute.bind(span);
+  span.setAttributes = (more) => {
+    Object.assign(seen, more);
+    setAttributes(more);
+    return span;
+  };
+  span.setAttribute = (key, value) => {
+    seen[key] = value;
+    setAttribute(key, value);
+    return span;
+  };
+  const started = performance.now();
+  return () => {
+    const ms = elapsedMs(started);
+    if (ms < slowSpanMs()) return;
+    getLogger("perf").debug(name, { duration_ms: ms, ...seen });
+  };
 }
 
 /** Standard exception attributes for a caught error, for logs and spans. */

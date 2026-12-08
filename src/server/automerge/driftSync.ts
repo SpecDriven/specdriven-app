@@ -21,7 +21,7 @@
 //   different from its recorded published body (schema.ts publishedBody), so
 //   that artifact is never mistaken for tampering and never reaches a file.
 
-import type * as A from "@automerge/automerge";
+import * as A from "@automerge/automerge";
 import { readdir } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { fileExists, readTextFile, writeTextFile } from "../fsx";
@@ -39,6 +39,7 @@ import { isPageOrderFile, mergeOrder } from "../pageOrder";
 import { CUSTOM_ATTRIBUTES_FILE } from "../customAttributes";
 import { mergeText, threeWayFeature, threeWayPage } from "./merge";
 import { docToPage, projectPage, reconcilePage } from "./page";
+import { driftPrint, saveDriftCache, settle, settled } from "./driftCache";
 import { docToFeature, isProjectionOf, projectFeature, projectionFor } from "./project";
 import { healPublished, importFeatureDoc, reconcile } from "./reconcile";
 import type { FeatureDoc } from "./schema";
@@ -46,6 +47,7 @@ import {
   AUTOMERGE_ROOT,
   createFeatureDoc,
   docDirRel,
+  featureDocChunks,
   featureFileOfDocidPath,
   listFeatureDocs,
   loadFeatureDoc,
@@ -339,8 +341,15 @@ export async function importDrift(dataDir: string): Promise<string> {
     let healed = 0;
     for (const fileName of files) {
       const text = await readTextFile(`${dataDir}/${fileName}`);
-      // Unreadable or malformed markdown never reaches the document.
-      if (text === null || featureTextError(text) !== null) continue;
+      if (text === null) continue;
+      // A file and a document that are both what they were when a pass last
+      // found them in agreement need no second look (driftCache.ts): the
+      // document is not loaded.
+      const chunks = await featureDocChunks(dataDir, fileName);
+      const print = driftPrint("feature", text, chunks);
+      if (await settled(dataDir, fileName, print, chunks)) continue;
+      // Malformed markdown never reaches the document.
+      if (featureTextError(text) !== null) continue;
       const loaded = await loadFeatureDoc(dataDir, fileName);
       if (loaded === null) {
         const created = await createFeatureDoc(dataDir, fileName, importFeatureDoc(parseFeature(text)));
@@ -370,6 +379,9 @@ export async function importDrift(dataDir: string): Promise<string> {
       // peer whose setting differs — is not drift (project.ts).
       if (isProjectionOf(text, doc)) {
         await saveFeatureDoc(dataDir, fileName, doc, loaded.heads);
+        // Settled only when that save had nothing to write — no heal, no
+        // schema migration: the chunks are then the ones fingerprinted.
+        if (sameHeads(A.getHeads(doc), loaded.heads)) await settle(dataDir, fileName, print);
         continue;
       }
       const drift = absorbDrift(doc, text);
@@ -395,6 +407,7 @@ export async function importDrift(dataDir: string): Promise<string> {
         log.debug(`dropped document for deleted ${fileName}`);
       }
     }
+    await saveDriftCache(dataDir);
     span.setAttributes({
       "sync.imported": imported,
       "sync.absorbed": absorbed,
@@ -410,6 +423,11 @@ export async function importDrift(dataDir: string): Promise<string> {
     if (removed > 0) parts.push(`dropped ${removed} document(s) for deleted features`);
     return parts.join("; ");
   });
+}
+
+/** True when two sets of heads name the same point in a document's history. */
+export function sameHeads(a: A.Heads, b: A.Heads): boolean {
+  return a.length === b.length && a.every((head) => b.includes(head));
 }
 
 /**

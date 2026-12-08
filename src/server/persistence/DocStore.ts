@@ -52,6 +52,12 @@ export interface LoadOptions<T> {
 export interface DocStoreShape {
   /** True when the document's directory holds at least one chunk. */
   readonly has: (dataDir: string, kind: DocKind, fileName: string) => Effect.Effect<boolean>;
+  /**
+   * The names of a document's chunk files, sorted. A chunk is named after
+   * the hash of its bytes, so the list says what the document holds without
+   * loading it (automerge/driftCache.ts).
+   */
+  readonly chunks: (dataDir: string, kind: DocKind, fileName: string) => Effect.Effect<string[]>;
   /** Load a document by merging every chunk in its directory, or null when there is none yet. */
   readonly load: <T>(
     dataDir: string,
@@ -378,6 +384,13 @@ const make = Effect.gen(function* () {
 
   return DocStore.of({
     has: (dataDir, kind, fileName) => onFs(has(dataDir, kind, fileName)),
+    chunks: (dataDir, kind, fileName) =>
+      onFs(
+        Effect.map(chunkFiles(kindDir(dataDir, kind, fileName)), ({ snapshots, changes }) => [
+          ...snapshots,
+          ...changes,
+        ]),
+      ),
     load: (dataDir, kind, fileName, options) => onFs(load(dataDir, kind, fileName, options)),
     loadRaw: (dataDir, dirRel) => onFs(loadRaw(dataDir, dirRel)),
     create: (dataDir, kind, fileName, doc) => onFs(create(dataDir, kind, fileName, doc)),

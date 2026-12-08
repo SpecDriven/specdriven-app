@@ -5,7 +5,7 @@
 // fetches that threw and reports a failure instead of throwing, so the page
 // can say the server is unreachable and keep trying.
 import { describe, expect, test } from "bun:test";
-import { LOAD_RETRIES, fetchBootState } from "../src/frontend/App";
+import { LOAD_RETRIES, fetchBootState, reportOpenTimings } from "../src/frontend/App";
 
 type Reply = () => Response | Error;
 
@@ -85,5 +85,43 @@ describe("fetchBootState", () => {
     const { fn } = stubFetch([() => new Response("Bad Gateway", { status: 502 })]);
     const result = await fetchBootState(fn, noSleep);
     expect(result).toEqual({ error: { message: "The server answered 502", unreachable: false } });
+  });
+});
+
+// specs/app/observability.feature.md "Opening a folder is logged with how
+// long it took": the page tells the server what only it can time.
+describe("reportOpenTimings", () => {
+  const TIMINGS = { state_ms: 120.4, features_ms: 2300.5, plugins_ms: 85, total_ms: 2600.6 };
+
+  test("posts the phases in whole milliseconds", async () => {
+    const sent: { url: string; init: RequestInit }[] = [];
+    const fn = ((url: string, init: RequestInit) => {
+      sent.push({ url, init });
+      return Promise.resolve(new Response("{}"));
+    }) as unknown as typeof fetch;
+
+    reportOpenTimings(TIMINGS, fn);
+    await Promise.resolve();
+
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.url).toBe("/api/logs/open");
+    expect(sent[0]!.init.method).toBe("POST");
+    expect(JSON.parse(String(sent[0]!.init.body))).toEqual({
+      state_ms: 120,
+      features_ms: 2301,
+      plugins_ms: 85,
+      total_ms: 2601,
+    });
+  });
+
+  test("a server that cannot be told is nobody's concern", async () => {
+    const refuses = (() => Promise.reject(new TypeError("Failed to fetch"))) as unknown as typeof fetch;
+    const throws = (() => {
+      throw new Error("no fetch here");
+    }) as unknown as typeof fetch;
+
+    expect(() => reportOpenTimings(TIMINGS, refuses)).not.toThrow();
+    expect(() => reportOpenTimings(TIMINGS, throws)).not.toThrow();
+    await Bun.sleep(0);
   });
 });

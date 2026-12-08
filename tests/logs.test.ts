@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readSettings } from "./helpers/settingsFile";
 import { matchApi } from "../src/server/api";
-import { getLogs, getLogSettings, parseLogLine, putLogSettings, queryLogs } from "../src/server/logs";
+import { getLogs, getLogSettings, parseLogLine, postOpenTimings, putLogSettings, queryLogs } from "../src/server/logs";
 import {
   effectiveLogLevel,
   getLogger,
@@ -228,8 +228,44 @@ describe("routes", () => {
     expect(logVerbosity()).toEqual({ level: "debug", components: {} });
   });
 
+  // specs/app/observability.feature.md "Opening a folder is logged with how
+  // long it took": the page reports the part only it can time.
+  test("POST /api/logs/open writes the page's timings as one line, numbers only", async () => {
+    expect(matchApi("POST", "/api/logs/open")).not.toBeNull();
+    const post = (body: unknown) =>
+      postOpenTimings(req("/api/logs/open", { method: "POST", body: JSON.stringify(body) }), {});
+    const ok = await post({
+      state_ms: 120.4,
+      features_ms: 2300,
+      plugins_ms: 85,
+      total_ms: 2600.6,
+      note: "anything else is dropped",
+    });
+    expect(ok.status).toBe(200);
+    const { entries } = await queryLogs({ components: ["open"] });
+    expect(entries).toHaveLength(1);
+    expect(entries[0]!.message).toBe("page ready");
+    expect(entries[0]!.attributes).toEqual({
+      "open.state_ms": "120",
+      "open.features_ms": "2300",
+      "open.plugins_ms": "85",
+      "open.total_ms": "2601",
+    });
+
+    // A phase that is not a sensible number is left out; without a total there is no line.
+    expect((await post({ total_ms: 10, state_ms: "fast", features_ms: -1, plugins_ms: 1e12 })).status).toBe(200);
+    expect((await queryLogs({ components: ["open"] })).entries[0]!.attributes).toEqual({ "open.total_ms": "10" });
+    expect((await post({ state_ms: 5 })).status).toBe(400);
+    expect((await post({ total_ms: "soon" })).status).toBe(400);
+    expect((await queryLogs({ components: ["open"] })).entries).toHaveLength(2);
+  });
+
   test("the demo refuses them all", async () => {
     process.env.DEMO_MODE = "1";
+    expect(
+      (await postOpenTimings(req("/api/logs/open", { method: "POST", body: JSON.stringify({ total_ms: 1 }) }), {}))
+        .status,
+    ).toBe(403);
     expect((await getLogs(req("/api/logs"), {})).status).toBe(403);
     expect((await getLogSettings(req("/api/logs/settings"), {})).status).toBe(403);
     const put = await putLogSettings(

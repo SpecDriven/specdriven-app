@@ -15,6 +15,7 @@ import { getAppRoot } from "./paths";
 import { readState, writeState } from "./state";
 import {
   LOG_LEVELS,
+  getLogger,
   isLogLevel,
   logComponents,
   logSource,
@@ -210,6 +211,40 @@ export const getLogs: Handler = async (req) => {
     if (e instanceof SyntaxError) return json({ error: `Invalid regular expression: ${e.message}` }, 400);
     throw e;
   }
+};
+
+/** The phases of a page's start it may report, in the order they run. */
+const OPEN_PHASES = ["state_ms", "features_ms", "plugins_ms", "total_ms"] as const;
+/** No page start takes longer than this; a larger number is not a measurement. */
+const MAX_OPEN_MS = 10 * 60 * 1000;
+
+/**
+ * POST /api/logs/open — the page says how long its start took
+ * (specs/app/observability.feature.md "Opening a folder is logged with how
+ * long it took"): the settings read, the feature list with the readme, the
+ * plugins' bundles, and all of it, in milliseconds. The server cannot see
+ * these — the wait is in the browser — so the page reports them once, when
+ * its first screen is up, and they are written as one `[open]` line.
+ * Numbers only: anything else in the body is dropped, not logged.
+ */
+export const postOpenTimings: Handler = async (req) => {
+  if (isDemoMode()) return json(DEMO_REFUSAL, 403);
+  let body: Record<string, unknown>;
+  try {
+    body = await bodyOf(req);
+  } catch (e) {
+    return json({ error: (e as Error).message }, 400);
+  }
+  const timings: Record<string, number> = {};
+  for (const phase of OPEN_PHASES) {
+    const ms = body[phase];
+    if (typeof ms === "number" && Number.isFinite(ms) && ms >= 0 && ms <= MAX_OPEN_MS) {
+      timings[`open.${phase}`] = Math.round(ms);
+    }
+  }
+  if (timings["open.total_ms"] === undefined) return json({ error: "total_ms must be a number of milliseconds" }, 400);
+  getLogger("open").info("page ready", timings);
+  return json({ ok: true });
 };
 
 export const getLogSettings: Handler = () =>
