@@ -4,6 +4,11 @@ What changed in each release of SpecDriven, newest first. `bun run bump` writes
 each version's section from the pull requests merged since the version before
 it ([docs/releasing.md](docs/releasing.md)).
 
+## v0.1.319 — 2026-12-08
+
+- Find in the text: ⌘F opens a find bar in every Markdown editor and the Files tab ([#556](https://github.com/SpecDriven/specdriven-app/pull/556))
+- Remove Vim mode until someone asks for it ([#555](https://github.com/SpecDriven/specdriven-app/pull/555))
+
 ## v0.1.318 — 2026-12-08
 
 - Agent pane: a branch ahead of its origin is warned about, and the session starts anyway when asked ([#554](https://github.com/SpecDriven/specdriven-app/pull/554))
