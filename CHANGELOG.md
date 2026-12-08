@@ -4,6 +4,10 @@ What changed in each release of SpecDriven, newest first. `bun run bump` writes
 each version's section from the pull requests merged since the version before
 it ([docs/releasing.md](docs/releasing.md)).
 
+## v0.1.317 — 2026-12-08
+
+- Git access: git on this computer is a choice of its own, and the default ([#553](https://github.com/SpecDriven/specdriven-app/pull/553))
+
 ## v0.1.316 — 2026-12-07
 
 - Editor: Tab indents a list item, and nested lists show nested ([#552](https://github.com/SpecDriven/specdriven-app/pull/552))
