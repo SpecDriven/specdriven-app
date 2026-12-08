@@ -8,12 +8,15 @@
 // file has a Preview").
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import type { MouseEvent } from "react";
+import type { MouseEvent, RefObject } from "react";
 import { ExternalLink } from "lucide-react";
 import { Breadcrumbs, type Crumb } from "../Breadcrumbs";
 import { toast } from "../Toasts";
 import { Tooltip } from "../Tooltip";
 import { renderMarkdown } from "../markdown";
+import { FindBar } from "../find/FindBar";
+import { findMatches, firstFrom } from "../find/findText";
+import { useFind, useFindInDom } from "../find/useFind";
 import { filesApi } from "./api";
 import { CodeEditor } from "./CodeEditor";
 import { files, isDirty, type FilesState, type OpenFile } from "./filesStore";
@@ -111,6 +114,32 @@ export function FilesPane({
     if (gotoHere !== null) setView("write");
   }, [gotoHere]);
 
+  // Find in the file (specs/editor/common-editor.feature.md "Find in the
+  // text"): ⌘F opens the bar over the editor, or over a markdown file's
+  // Preview. A new query starts on the first match at or after the caret.
+  const shownFile = state.open?.path === path && state.open.status === "ready" ? state.open : null;
+  const text = shownFile?.content ?? "";
+  const inPreview = path !== null && isMarkdownPath(path) && view === "preview";
+  const editorRoot = useRef<HTMLDivElement>(null);
+  const previewPane = useRef<HTMLDivElement>(null);
+  const caret = useRef(0);
+  const find = useFind(editorRoot, (query) =>
+    inPreview ? 0 : firstFrom(findMatches(text.replaceAll("\r\n", "\n"), query), caret.current),
+  );
+  const finding = find.state;
+  const sourceQuery = inPreview ? "" : (finding?.query ?? "");
+  const sourceMatches = useMemo(
+    () => (sourceQuery ? findMatches(text.replaceAll("\r\n", "\n"), sourceQuery).length : 0),
+    [sourceQuery, text],
+  );
+  const previewMatches = useFindInDom(previewPane, inPreview ? finding : null, text);
+  // Another file is another text: the bar does not follow.
+  const closeFind = find.close;
+  useEffect(() => {
+    caret.current = 0;
+    closeFind();
+  }, [path, closeFind]);
+
   // The file the view names: opened (saving the one it replaces), its
   // folders opened in the tree; and saved when the view leaves it.
   const shown = useRef(path);
@@ -154,6 +183,11 @@ export function FilesPane({
     if (error) toast.error(error);
   };
   const status = open ? saveStatus(open) : "";
+  // Closing the find bar hands the focus back to the text being edited.
+  const closeFindToText = () => {
+    find.close();
+    if (!previewing) editorRoot.current?.querySelector<HTMLElement>(".cm-content")?.focus();
+  };
 
   return (
     <>
@@ -201,7 +235,18 @@ export function FilesPane({
           {(open.errorStatus === 413 || open.errorStatus === 415) && canOpenInIdea && " — it can still be opened in IntelliJ."}
         </p>
       ) : (
-        <div className="md-editor files-editor">
+        <div
+          ref={editorRoot}
+          className="md-editor files-editor"
+          // Esc in the text closes an open find bar before anything else hears it.
+          onKeyDownCapture={(e) => {
+            if (e.key !== "Escape" || !finding) return;
+            if (!(e.target instanceof Element) || !e.target.closest(".md-source, .md-preview")) return;
+            e.preventDefault();
+            e.stopPropagation();
+            closeFindToText();
+          }}
+        >
           {markdown && (
             <div className="md-toolbar">
               <div className="md-tabs" role="tablist">
@@ -226,8 +271,13 @@ export function FilesPane({
               </div>
             </div>
           )}
+          <FindBar
+            find={find}
+            count={previewing ? previewMatches : sourceMatches}
+            onClose={closeFindToText}
+          />
           {previewing ? (
-            <MarkdownPreview path={path} text={open.content} links={links} />
+            <MarkdownPreview path={path} text={open.content} links={links} pane={previewPane} />
           ) : (
             <CodeEditor
               path={path}
@@ -237,6 +287,8 @@ export function FilesPane({
               onCaretLine={(n) => {
                 line.current = n;
               }}
+              caret={caret}
+              find={finding}
               goto={state.goto?.path === path ? state.goto : null}
               onWentTo={(seq) => files.wentTo(seq)}
             />
@@ -252,7 +304,18 @@ export function FilesPane({
  * image naming another file of the repository is that file: a link opens it
  * on the tab, an image is loaded from the repository.
  */
-function MarkdownPreview({ path, text, links }: { path: string; text: string; links?: FilesLinks }) {
+function MarkdownPreview({
+  path,
+  text,
+  links,
+  pane,
+}: {
+  path: string;
+  text: string;
+  links?: FilesLinks;
+  /** The rendered text's element, for the find bar to search. */
+  pane?: RefObject<HTMLDivElement | null>;
+}) {
   const hrefOf = links?.hrefOf;
   const rendered = useMemo(
     () =>
@@ -292,7 +355,7 @@ function MarkdownPreview({ path, text, links }: { path: string; text: string; li
     links.open(target);
   };
   return (
-    <div className="md-preview files-preview" onClick={follow}>
+    <div ref={pane} className="md-preview files-preview" onClick={follow}>
       {rendered ?? <p className="md-empty">Nothing to preview.</p>}
     </div>
   );

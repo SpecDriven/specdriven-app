@@ -4273,8 +4273,9 @@ export function App() {
   const viewCreate = pluginView && activeTab?.create?.inView ? activeTab.create.inView(pluginView.view) : null;
   const shownCreate = barTabs.find((tab) => tab.id === shownTab)?.create;
   const allShortcuts: Shortcut[] = [
-    // mod+k and `/` open the palette; the browser's own Find (mod+f) is
-    // left alone, since the in-sidebar field it used to focus is gone.
+    // mod+k and `/` open the palette. mod+f is an editor's own: it opens
+    // the find bar of the editor on the page (src/frontend/find/useFind.ts),
+    // and stays the browser's Find where there is none.
     {
       id: "search",
       keys: ["mod+k", "/"],
@@ -4549,6 +4550,22 @@ export function App() {
       id: "md-link",
       keys: "mod+k",
       label: "Insert a link (in a text editor)",
+      group: "Editor",
+      displayOnly: true,
+      run: () => false,
+    },
+    {
+      id: "md-find",
+      keys: "mod+f",
+      label: "Find in the text (in a text editor)",
+      group: "Editor",
+      displayOnly: true,
+      run: () => false,
+    },
+    {
+      id: "md-find-next",
+      keys: ["mod+g", "mod+shift+g"],
+      label: "Next or previous match (while finding)",
       group: "Editor",
       displayOnly: true,
       run: () => false,

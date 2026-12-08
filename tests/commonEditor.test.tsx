@@ -413,7 +413,7 @@ describe("font size", () => {
     expect(scale()).toBe("1.15");
   });
 
-  test("the Preview tab and a read-only body offer the font size, and nothing else", async () => {
+  test("the Preview tab and a read-only body offer Find and the font size, and nothing else", async () => {
     await mount(
       <>
         <Editor initialTab="preview" />
@@ -421,7 +421,7 @@ describe("font size", () => {
       </>,
     );
     for (const editor of editors()) {
-      expect(labels(editor)).toEqual(["Decrease font size (100%)", "Increase font size (100%)"]);
+      expect(labels(editor)).toEqual(["Find", "Decrease font size (100%)", "Increase font size (100%)"]);
     }
   });
 });

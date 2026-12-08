@@ -18,6 +18,7 @@ import {
   PencilRuler,
   Quote,
   Redo2,
+  Search,
   SquarePen,
   Table,
   Undo2,
@@ -58,6 +59,9 @@ import { useExcalidrawEnabled } from "./excalidrawPref";
 import { SourceEditor } from "./SourceEditor";
 import type { TextSurface } from "./SourceEditor";
 import { isOpenLinkClick, openWebLink, webLinkAt } from "./weblinks";
+import { FindBar } from "./find/FindBar";
+import { findMatches, firstFrom } from "./find/findText";
+import { useFind, useFindInDom } from "./find/useFind";
 
 // Excalidraw (specs/editor/excalidraw-support.feature.md) is loaded lazily,
 // so a bundler that splits can keep it out of the main bundle: the pane, and
@@ -214,6 +218,30 @@ export function MarkdownEditor({
   // The pane being edited: the toolbar and shortcuts read the selection
   // from it and put it back after an edit.
   const surface = (): TextSurface | null => editorRef.current;
+
+  // Find in the text (specs/editor/common-editor.feature.md "Find in the
+  // text"): ⌘F opens a bar under the toolbar, on whichever tab is showing.
+  // The source pane marks its own matches and a new query starts on the
+  // first at or after the caret; the preview's are found in the rendered
+  // text, from the top.
+  const rootRef = useRef<HTMLDivElement>(null);
+  const find = useFind(rootRef, (query) => {
+    const s = editing ? surface() : null;
+    if (!s) return 0;
+    const { text, start } = s.get();
+    return firstFrom(findMatches(text, query), start);
+  });
+  const finding = find.state;
+  const sourceQuery = editing ? (finding?.query ?? "") : "";
+  const sourceMatches = useMemo(
+    () => (sourceQuery ? findMatches(value.replaceAll("\r\n", "\n"), sourceQuery).length : 0),
+    [sourceQuery, value],
+  );
+  const previewMatches = useFindInDom(previewRef, tab === "preview" ? finding : null, value);
+  const closeFind = () => {
+    find.close();
+    if (editing) surface()?.focus();
+  };
 
   const apply = (edit: (text: string, start: number, end: number) => Edit) => {
     const s = surface();
@@ -529,6 +557,15 @@ export function MarkdownEditor({
     { icon: <Undo2 size={size} />, title: "Undo", keys: "⌘Z", run: () => surface()?.undo() },
     { icon: <Redo2 size={size} />, title: "Redo", keys: "⇧⌘Z", run: () => surface()?.redo() },
   ];
+  // Find, on every tab like the font size: it reads the text, and changes
+  // none of it.
+  const findTool: Tool = {
+    id: "find",
+    icon: <Search size={size} />,
+    title: "Find",
+    keys: "⌘F",
+    run: () => (finding ? closeFind() : find.open()),
+  };
   const tools: Tool[] = [
     { icon: <Heading size={size} />, title: "Heading", run: () => apply((t, s, e) => toggleHeading(t, s, e)) },
     { icon: <Bold size={size} />, title: "Bold", keys: "⌘B", run: () => apply((t, s, e) => toggleInline(t, s, e, "**")) },
@@ -626,8 +663,17 @@ export function MarkdownEditor({
 
   return (
     <div
+      ref={rootRef}
       className="md-editor"
       style={fontScale === 1 ? undefined : ({ "--md-font-scale": fontScale } as CSSProperties)}
+      // Esc in the text closes an open find bar before anything else hears it.
+      onKeyDownCapture={(e) => {
+        if (e.key !== "Escape" || !finding) return;
+        if (!(e.target instanceof Element) || !e.target.closest(".md-source, .md-preview")) return;
+        e.preventDefault();
+        e.stopPropagation();
+        closeFind();
+      }}
     >
       <div className="md-toolbar">
         <div className="md-tabs" role="tablist">
@@ -654,6 +700,8 @@ export function MarkdownEditor({
           {uploadError && <span className="md-upload-error">{uploadError}</span>}
           {uploading > 0 && <span className="md-upload-status">Uploading…</span>}
           {[
+            // First, so a narrow pane that cuts the row short still shows it.
+            findTool,
             ...(!readOnly && editing ? historyTools : []),
             ...fontTools,
             ...(!readOnly && editing ? tools : []),
@@ -664,6 +712,7 @@ export function MarkdownEditor({
                   type="button"
                   aria-label={t.title}
                   aria-haspopup={t.menu !== undefined ? "menu" : undefined}
+                  aria-pressed={t.id === "find" ? finding !== null : undefined}
                   disabled={t.disabled}
                   onClick={t.run}
                 >
@@ -686,6 +735,7 @@ export function MarkdownEditor({
           })}
         </div>
       </div>
+      <FindBar find={find} count={editing ? sourceMatches : previewMatches} onClose={closeFind} />
       {!readOnly && (
         <input
           ref={fileRef}
@@ -764,6 +814,7 @@ export function MarkdownEditor({
           onCaretMove={setCaret}
           onOpenLink={openWebLink}
           completions={readOnly ? undefined : fields}
+          find={finding}
         />
       ) : (
         <div ref={previewRef} className="md-preview">
