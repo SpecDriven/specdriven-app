@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 
 // Spell check (specs/editor/common-editor.feature.md "Spell check"): every
-// place the user writes prose — the Markdown editor's Write and Vim tabs,
+// place the user writes prose — the Markdown editor's Write tab,
 // the merge-conflict draft, the agent's message box, a bug report, an issue
 // title, a test note, a proposal — gets the browser's own spell checker: a
 // wavy underline under a misspelt word, and the usual right-click
@@ -11,7 +11,7 @@ import { useSyncExternalStore } from "react";
 // red underline would only be noise.
 //
 // On by default. A switch in Settings turns it off for people who find the
-// underlines distracting, and like Vim mode (src/frontend/vimPref.ts) the
+// underlines distracting, and like the theme the
 // choice lives on this device (localStorage): it is a habit of the person at
 // the keyboard, not a property of the project.
 
@@ -42,8 +42,7 @@ export function applySpellCheckPref(on: boolean): void {
 /**
  * The attributes CodeMirror's editable element needs. CodeMirror sets
  * `spellcheck="false"` on it by default (so the browser leaves code alone),
- * and this overrides that for the Vim tab, whose text is prose like the Write
- * tab's. `EditorView.contentAttributes.of(spellCheckContentAttributes(on))`
+ * and this overrides that for the Write tab, whose text is prose. `EditorView.contentAttributes.of(spellCheckContentAttributes(on))`
  * — the facet's values win over the defaults.
  */
 export function spellCheckContentAttributes(on: boolean): Record<string, string> {

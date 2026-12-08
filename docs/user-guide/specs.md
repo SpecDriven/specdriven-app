@@ -264,7 +264,7 @@ Below, in one scrolling column:
   bottom-right corner to size it (the arrow keys nudge it once the handle has
   focus), and double-click the handle for the natural size. The width is
   kept in the body as `<img src="…" alt="…" width="…">`, which any markdown
-  viewer honours. With **Vim mode** on, a **Vim** tab appears as well.
+  viewer honours.
   A web link typed as is — `https://abc.com` — is a link: click it in
   **Preview**, or `⌘`-click it while writing (a plain click there places
   the caret, so the url stays editable). With the caret in a link, the
@@ -279,8 +279,7 @@ Below, in one scrolling column:
   entities share the name. Keep typing to narrow the list, `↑`/`↓` to move,
   `Enter` or `Tab` to insert, `Esc` to close; any other `Tab` moves focus on
   as usual. Fields are read from plain Java classes and records (test
-  folders are skipped) and from SAP CDS entities, projections included. In
-  the **Vim** tab the same works in insert mode.
+  folders are skipped) and from SAP CDS entities, projections included.
 - **Scenario table**: a grid over the last markdown table in the body. Add
   and remove columns and rows here rather than editing the table by hand;
   writing `{name}` in the body creates a column of that name. **+ Add
@@ -492,7 +491,6 @@ Open Settings with `⌘,` or `g s`.
 | Setting | Effect |
 | --- | --- |
 | **Appearance** | System, Light or Dark. `⌘⇧L` cycles it. |
-| **Vim mode** | Adds a Vim tab to every markdown editor. Remembered per device. Hidden in the public demo, which keeps it off. |
 | **Autosync** and **Autosync frequency (seconds)** | Whether and how often the data folder is pulled and pushed on its own. |
 | **Autosave interval (seconds)** | How often open editors are written to disk. Minimum 3. |
 | **Scenario preview lines** | How many body lines a scenario card shows. |

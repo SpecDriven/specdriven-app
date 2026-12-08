@@ -3,7 +3,7 @@ import { useSyncExternalStore } from "react";
 // Editor font size (specs/editor/common-editor.feature.md "Increase and
 // decrease font size"): two buttons next to the Heading button in every
 // Markdown editor's toolbar step the text up and down. One size for every
-// editor — feature, scenario, page, test — and, like Vim mode, kept on this
+// editor — feature, scenario, page, test — and, like the theme, kept on this
 // device (localStorage): it is about the eyes at the screen, not the project.
 
 const KEY = "sd-editor-font";

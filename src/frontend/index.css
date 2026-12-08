@@ -2155,7 +2155,7 @@ button.link:disabled {
   flex: 1 0 auto;
   min-height: 40vh;
   /* room under the editor for the grab strip, so it never sits on the
-     editor's own bottom edge (the Vim status line) */
+     editor's own bottom edge */
   padding-bottom: 0.45rem;
 }
 
@@ -2284,8 +2284,7 @@ button.link:disabled {
 }
 
 /* The source pane (src/frontend/SourceEditor.tsx): a CodeMirror editor behind
-   the Write tab and, running the vim extension, the Vim tab — the app's font,
-   padding and colours, the block cursor and status line in the accent.
+   the Write tab — the app's font, padding and colours.
    CodeMirror's own theme classes are generated, so these rules win on
    specificity alone. */
 .md-source {
@@ -2293,13 +2292,6 @@ button.link:disabled {
   min-height: 0;
   display: flex;
   flex-direction: column;
-}
-
-.md-vim-loading {
-  flex: 1;
-  padding: 0.6rem 0.75rem;
-  font-size: 0.75rem;
-  color: var(--text-3);
 }
 
 .md-source .cm-editor {
@@ -2340,19 +2332,6 @@ button.link:disabled {
 .md-source .cm-editor .cm-cursor,
 .md-source .cm-editor .cm-dropCursor {
   border-left-color: var(--text-1);
-}
-
-/* Normal mode's block cursor. */
-.md-source .cm-editor .cm-fat-cursor {
-  background: var(--accent);
-  color: var(--on-accent);
-  outline: none;
-}
-
-.md-source .cm-editor:not(.cm-focused) .cm-fat-cursor {
-  background: transparent;
-  color: inherit;
-  outline: 1px solid var(--accent);
 }
 
 .md-source .cm-editor .cm-selectionBackground,
@@ -2432,32 +2411,6 @@ button.link:disabled {
   opacity: 0.7;
 }
 
-/* The vim status line: the mode, and the : command line while one is typed. */
-.md-source .cm-editor .cm-panels {
-  background: var(--surface-1);
-  color: var(--text-2);
-  border-color: var(--border);
-}
-
-.md-source .cm-editor .cm-vim-panel {
-  padding: 0.15rem 0.75rem;
-  min-height: 1.4rem;
-  font-family: var(--font-mono);
-  font-size: 0.6875rem;
-  line-height: 1.4;
-  color: var(--text-2);
-}
-
-.md-source .cm-editor .cm-vim-panel input {
-  border: none;
-  outline: none;
-  background: transparent;
-  color: var(--text-1);
-  font: inherit;
-  padding: 0;
-  box-shadow: none;
-}
-
 /* Typography below is shared by every rendered-markdown surface (the editor's
    Preview tab and the scenario cards); this block is the editor pane itself. */
 .md-editor .md-preview {
@@ -2469,7 +2422,7 @@ button.link:disabled {
 
 /* Editor font size (specs/editor/common-editor.feature.md "Increase and
    decrease font size"): the toolbar's buttons set --md-font-scale on the
-   editor, and every tab's text — the Write and Vim sources, the Preview with
+   editor, and every tab's text — the Write source, the Preview with
    its headings — scales by it alike. Unset, it is 1 and the editor reads as
    it always has. */
 .md-editor .md-preview {

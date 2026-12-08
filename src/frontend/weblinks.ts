@@ -1,7 +1,7 @@
 // Web links in the editor (specs/editor/common-editor.feature.md "web links
 // are clickable"): a bare `https://abc.com` typed into any markdown editor is
 // a link. The Preview tab renders it as one (src/frontend/markdown.tsx); in
-// the Write and Vim tabs, where a plain click has to keep placing the caret,
+// the Write tab, where a plain click has to keep placing the caret,
 // ⌘-click (Ctrl-click off the Mac) opens it, and the toolbar offers to open
 // the one the caret is in (src/frontend/MarkdownEditor.tsx,
 // src/frontend/SourceEditor.tsx). One finder for all three, so they agree on

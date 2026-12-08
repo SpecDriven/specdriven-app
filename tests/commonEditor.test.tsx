@@ -847,21 +847,4 @@ describe("lists", () => {
     expect(press(v, "Tab")).toBe(false);
     expect(text).toBe("- one\n- two");
   });
-
-  test("in the Vim tab, Tab indents while typing and is left alone in normal mode", async () => {
-    let text = "- one\n- two";
-    root = createRoot(host!);
-    await act(async () => root!.render(<SourceEditor value={text} onChange={(t) => (text = t)} vim />));
-    // The vim extension loads on first use; the editor mounts once it has.
-    for (let i = 0; i < 100 && !host!.querySelector(".cm-editor"); i++) {
-      await act(async () => new Promise((r) => setTimeout(r, 10)));
-    }
-    const v = view();
-    caretAt(v, "two");
-    expect(press(v, "Tab")).toBe(false);
-    expect(text).toBe("- one\n- two");
-    press(v, "i");
-    expect(press(v, "Tab")).toBe(true);
-    expect(text).toBe("- one\n  - two");
-  });
 });

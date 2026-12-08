@@ -1,8 +1,8 @@
 // specs/editor/common-editor.feature.md "Spell check": every field that
 // holds prose has the browser's spell checker on, a switch in Settings turns
 // it off for this device, and fields that hold urls, names and code keep it
-// off either way. The switch is device-local like Vim mode
-// (src/frontend/spellCheckPref.ts); the Vim tab's CodeMirror editor, which
+// off either way. The switch is device-local like the theme
+// (src/frontend/spellCheckPref.ts); the Write tab's CodeMirror editor, which
 // disables the checker itself, is turned back on through its content
 // attributes.
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
@@ -72,7 +72,7 @@ describe("the spell check preference", () => {
     expect(() => applySpellCheckPref(false)).not.toThrow();
   });
 
-  test("tells the browser to check prose in the Vim tab, which CodeMirror turns off", () => {
+  test("tells the browser to check prose in the Write tab, which CodeMirror turns off", () => {
     // CodeMirror sets spellcheck="false" on its editable element; the facet
     // value overrides it, so "true" is the whole override.
     expect(spellCheckContentAttributes(true)).toEqual({ spellcheck: "true" });

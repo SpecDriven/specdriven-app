@@ -83,7 +83,6 @@ import type { RepoReadOnly } from "./repoReadOnly";
 import { ReadOnlyRepoDialog } from "./ReadOnlyRepoDialog";
 import { IS_MAC, ShortcutSheet, isTypingTarget, useShortcuts, type Shortcut } from "./shortcuts";
 import { MarkdownEditor } from "./MarkdownEditor";
-import { applyVimPref, setVimDemoMode, useVimMode } from "./vimPref";
 import { applySpellCheckPref, useSpellCheck } from "./spellCheckPref";
 import {
   applyExcalidrawPref,
@@ -1433,9 +1432,6 @@ export function App() {
   const [webConnecting, setWebConnecting] = useState(false);
   const [authStatus, setAuthStatus] = useState<string | null>(null);
   const [theme, setTheme] = useState<ThemePref>(readThemePref);
-  // Vim mode (specs/ui/ui.feature.md "Settings"): device-local like the theme;
-  // every open Markdown editor follows the switch (src/frontend/vimPref.ts).
-  const vimMode = useVimMode();
   // Excalidraw support (specs/editor/excalidraw-support.feature.md): device-
   // local too; every Markdown editor's toolbar follows the switch.
   const excalidrawOn = useExcalidrawEnabled();
@@ -1614,9 +1610,6 @@ export function App() {
         }
         setHosted(Boolean(state.hosted));
         setHostedGithubApp(Boolean(state.hostedGithubApp));
-        // The demo pins Vim mode off (src/frontend/vimPref.ts): any editor open
-        // when this lands drops its Vim tab, and the Settings row hides.
-        setVimDemoMode(Boolean(state.demo));
         setAppVersion(typeof state.version === "string" ? state.version : null);
         applyUpdateAvailable(state);
         setSourceUrl(typeof state.sourceUrl === "string" ? state.sourceUrl : null);
@@ -5198,31 +5191,6 @@ export function App() {
             <option value="dark">Dark</option>
           </select>
         </label>
-        {/* Vim mode: adds a Vim tab to every Markdown editor, remembered
-            on this device like the theme (src/frontend/SourceEditor.tsx).
-            Hidden in the demo, which pins it off — modal editing is a
-            trap for a visitor who did not ask for it. */}
-        {!demo && (
-        <label className="settings-row">
-          <span className="settings-row-label">
-            Vim mode
-            <span className="settings-row-hint">
-              Adds a Vim tab to every Markdown editor: modal editing with Vim&apos;s
-              keys and a status line for : commands. Esc stays inside the editor.
-              Remembered on this device.
-            </span>
-          </span>
-          <span className="switch">
-            <input
-              type="checkbox"
-              role="switch"
-              checked={vimMode}
-              onChange={(e) => applyVimPref(e.target.checked)}
-            />
-            <span className="switch-track" aria-hidden="true" />
-          </span>
-        </label>
-        )}
         {/* Spell check (specs/editor/common-editor.feature.md "Spell check"):
             the browser's checker in every prose field, on by default and
             remembered on this device (src/frontend/spellCheckPref.ts). */}
