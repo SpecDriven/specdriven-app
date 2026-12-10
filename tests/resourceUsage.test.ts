@@ -81,6 +81,8 @@ describe("grouping", () => {
     row(140, 100, 5, "/usr/bin/git", "git status --porcelain"),
     row(500, 1, 999, "/Applications/Other.app/Other"),
   ];
+  const SPECS = "/Applications/SpecDriven.app/Contents/MacOS/SpecDriven /Applications/SpecDriven.app/Contents/Resources/app.asar/dist/electron/mcp/specs.js /Users/me/specs-confluence";
+
 
   test("the app and its helpers, one branch per agent with its children, MCP servers, and the rest", () => {
     const groups = groupProcesses(rows, 100, [], true);
@@ -92,6 +94,18 @@ describe("grouping", () => {
       ["other", 5, [["git", 5, [140]]]],
     ]);
     expect(groups.flatMap((g) => g.branches.flatMap((b) => b.processes)).some((p) => p.pid === 500)).toBe(false);
+  });
+
+  test("the specs server is named Specs whatever its spec folder is called", () => {
+    const groups = groupProcesses([...rows, row(131, 100, 70, "/Applications/SpecDriven.app/Contents/MacOS/SpecDriven", SPECS)], 100, [], true);
+    const mcp = groups.find((g) => g.id === "mcp")!;
+    expect(mcp.branches.map((b) => [b.label, b.bytes / MB, b.processes.map((p) => p.pid)])).toEqual([
+      ["Confluence", 90, [130]],
+      ["Specs", 70, [131]],
+    ]);
+    // From a checkout it runs as bun on the source file.
+    const dev = groupProcesses([row(1, 0, 1, "launchd"), row(100, 1, 90, "bun"), row(132, 100, 40, "bun", "bun /repo/src/mcp/specs.ts /Users/me/specs-acme")], 100);
+    expect(dev.find((g) => g.id === "mcp")!.branches.map((b) => b.label)).toEqual(["Specs"]);
   });
 
   test("Electron's report names its processes and its figure wins over ps", () => {

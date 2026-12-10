@@ -675,7 +675,7 @@ async function startAgent(
 ): Promise<AgentSession> {
   const m = session.meta;
   // The MCP servers the session should have (src/server/agentMcp.ts).
-  const mcpServers = await agentMcpServers();
+  const mcpServers = await agentMcpServers(m.dataRepo);
   return session.provider.start({
     sessionId: m.id,
     name: m.name,
@@ -1381,7 +1381,7 @@ async function mcpAdmin(agent: ChatAgent, place: AgentMcpPlace): Promise<McpAdmi
   if (!can || !provider.mcp) {
     throw new ChatError(409, `${provider.label} does not manage its MCP servers before a session`);
   }
-  const mcpServers = await agentMcpServers();
+  const mcpServers = await agentMcpServers(place.dataRepo);
   return {
     provider,
     mcp: provider.mcp,

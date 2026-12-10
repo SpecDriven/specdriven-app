@@ -27,7 +27,7 @@ import {
 } from "../src/server/agentTypes";
 import { AgentError, agents } from "../src/plugins/host/agents";
 import type { Disposer } from "../src/plugins/kernel";
-import { writeState } from "../src/server/state";
+import { readState, writeState } from "../src/server/state";
 import { createConfluenceFileBackend, saveConfluenceToken, setConfluenceTokenBackend } from "../src/server/confluenceTokens";
 import { fakeProvider, type FakeProviderOptions, type FakeSession } from "./helpers/fakeAgent";
 
@@ -1127,4 +1127,88 @@ test("a file picked in the session's folder goes with a message, told relative t
   // Another folder's file is still refused.
   const other = await api(`/api/agent/chat/${id}/message`, "POST", { text: "x", refs: [join(root, "elsewhere", "a.ts")] });
   expect(other.status).toBe(400);
+});
+
+// specs/agents/mcp-server-for-specs.feature.md "An agent session gets the
+// specs server": a session started while a spec folder is open is handed the
+// server over that folder, wherever the agent itself works.
+// (Imported here, not at the top: the specs link to this file's tests by line.)
+import { mkdir } from "node:fs/promises";
+import { setSpecsMcpReadOnly } from "../src/server/agentMcp";
+
+test("a session started in a spec folder is handed the specs MCP server over that folder", async () => {
+  // The folder as the app keeps it once opened: its own `.specdriven` beside `specs`.
+  await mkdir(join(data, ".specdriven"), { recursive: true });
+  await writeState({ dataRepo: data, specsMcp: true }, root);
+  setSpecsMcpReadOnly(async () => false);
+  try {
+    const fake = register();
+    const { session } = await ready(fake);
+    expect(session.opts.mcpServers).toHaveLength(1);
+    const [specs] = session.opts.mcpServers!;
+    expect(specs).toMatchObject({ name: "specdriven-specs", command: process.execPath, env: {} });
+    expect(specs!.args.at(-1)).toBe(data);
+    expect(specs!.args[0]).toEndWith(join("src", "mcp", "specs.ts"));
+
+    // An agent working in a code folder reads the same spec folder.
+    const code = join(root, "code");
+    await Bun.write(join(code, "src", "a.ts"), "");
+    const elsewhere = await ready(fake, { cwd: code });
+    expect(elsewhere.session.opts.cwd).toBe(code);
+    expect(elsewhere.session.opts.mcpServers!.map((s) => [s.name, s.args.at(-1)])).toEqual([["specdriven-specs", data]]);
+
+    // A folder the user cannot push to: the server is told so when the session starts.
+    setSpecsMcpReadOnly(async () => true);
+    expect((await ready(fake)).session.opts.mcpServers![0]!.env).toEqual({ SPECDRIVEN_SPECS_READONLY: "1" });
+  } finally {
+    setSpecsMcpReadOnly(null);
+  }
+});
+
+test("the specs MCP server is switched on and off in Settings, for the sessions started after", async () => {
+  await mkdir(join(data, ".specdriven"), { recursive: true });
+  setSpecsMcpReadOnly(async () => false);
+  try {
+    const fake = register();
+    // Off by default: the setting is absent and the state says so.
+    expect(((await (await api("/api/state")).json()) as { specsMcp: boolean }).specsMcp).toBe(false);
+    expect((await ready(fake)).session.opts.mcpServers).toBeUndefined();
+
+    const on = await api("/api/state", "PUT", { specsMcp: true });
+    expect(on.status).toBe(200);
+    expect(((await on.json()) as { specsMcp: boolean }).specsMcp).toBe(true);
+    expect((await readState(root)).specsMcp).toBe(true);
+    const running = await ready(fake);
+    expect(running.session.opts.mcpServers!.map((s) => s.name)).toEqual(["specdriven-specs"]);
+
+    // Off again: stored as an absent key, and the next session gets none.
+    const off = await api("/api/state", "PUT", { specsMcp: false });
+    expect(((await off.json()) as { specsMcp: boolean }).specsMcp).toBe(false);
+    expect((await readState(root)).specsMcp).toBeUndefined();
+    expect((await ready(fake)).session.opts.mcpServers).toBeUndefined();
+    // The session started while it was on keeps the server it started with.
+    expect(running.session.opts.mcpServers!.map((s) => s.name)).toEqual(["specdriven-specs"]);
+
+    const bad = await api("/api/state", "PUT", { specsMcp: "on" });
+    expect(bad.status).toBe(400);
+    expect(((await bad.json()) as { error: string }).error).toContain("specsMcp must be a boolean");
+  } finally {
+    setSpecsMcpReadOnly(null);
+  }
+});
+
+test("the demo and the hosted app cannot switch the specs MCP server on", async () => {
+  process.env.DEMO_MODE = "1";
+  try {
+    expect((await api("/api/state", "PUT", { specsMcp: true })).status).toBe(403);
+  } finally {
+    delete process.env.DEMO_MODE;
+  }
+  process.env.SPECDRIVEN_HOSTED = "1";
+  try {
+    expect((await api("/api/state", "PUT", { specsMcp: true })).status).toBe(403);
+  } finally {
+    delete process.env.SPECDRIVEN_HOSTED;
+  }
+  expect((await readState(root)).specsMcp).toBeUndefined();
 });

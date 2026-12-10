@@ -65,7 +65,7 @@ import {
 import { shutdown } from "../server/shutdown";
 import { initTelemetry } from "../server/telemetry";
 import { setTokenBackend } from "../server/tokenStore";
-import { setConfluenceMcpLauncher, setConfluenceMcpTokensFile } from "../server/agentMcp";
+import { setConfluenceMcpLauncher, setConfluenceMcpTokensFile, setSpecsMcpLauncher } from "../server/agentMcp";
 import { setDesktopResources } from "../server/resourceUsage";
 import { exportConfluenceTokens, onConfluenceTokensChanged, setConfluenceTokenBackend } from "../server/confluenceTokens";
 import { setJiraTokenBackend } from "../server/jiraTokens";
@@ -948,6 +948,13 @@ if (!app.requestSingleInstanceLock()) {
       env: { ELECTRON_RUN_AS_NODE: "1" },
     }));
     setConfluenceMcpTokensFile(() => exportConfluenceTokens(mcpTokensFile));
+    // The specs MCP server (specs/agents/mcp-server-for-specs.feature.md):
+    // this bundle's copy run as node, on the spec folder the session names.
+    setSpecsMcpLauncher(() => ({
+      command: process.execPath,
+      args: [fileURLToPath(new URL("./mcp/specs.js", import.meta.url))],
+      env: { ELECTRON_RUN_AS_NODE: "1" },
+    }));
     // Resources (src/server/resourceUsage.ts): Electron's own figure for
     // each of its processes, where its app data lives, and its cache.
     setDesktopResources({

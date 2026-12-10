@@ -14,7 +14,8 @@
 // The Confluence MCP server (src/mcp) is a bundle of its own that the
 // desktop app starts beside every agent session. It reads a token file and
 // calls the wiki; it has no use for the storage core, so it stays clear of
-// it too.
+// it too. So does the specs MCP server (src/mcp/specs.ts), which reads the
+// spec folder's files with the app's own parser and nothing of its storage.
 
 import { expect, test } from "bun:test";
 import { join } from "node:path";
@@ -58,4 +59,18 @@ test("the Confluence MCP server reaches neither Effect nor the storage core", ()
   expect(reached.cameFrom.has(join(ROOT, "src/server/siteTokenModel.ts"))).toBe(true);
   expect(reached.cameFrom.has(join(ROOT, "src/server/confluence.ts"))).toBe(true);
   expect(effectReached(reached)).toEqual([]);
+});
+
+test("the specs MCP server reaches neither Effect nor the storage core", () => {
+  const reached = reachableFrom(join(ROOT, "src/mcp/specs.ts"));
+  // The walk really followed the server: it parses feature files and searches them as the app does.
+  expect(reached.cameFrom.has(join(ROOT, "src/server/parser.ts"))).toBe(true);
+  expect(reached.cameFrom.has(join(ROOT, "src/server/searchText.ts"))).toBe(true);
+  expect(reached.cameFrom.has(join(ROOT, "src/mcp/specsStore.ts"))).toBe(true);
+  expect(effectReached(reached)).toEqual([]);
+  // Nothing that opens the folder's documents: the app beside it owns them.
+  const core = ["fsx.ts", "features.ts", "members.ts", "search.ts", "pages.ts", "agentsFile.ts", "state.ts"].filter((f) =>
+    reached.cameFrom.has(join(ROOT, "src/server", f)),
+  );
+  expect(core).toEqual([]);
 });
