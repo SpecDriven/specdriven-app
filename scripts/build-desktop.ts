@@ -327,6 +327,9 @@ export async function bundleElectron(outdir: string, opts: { production: boolean
   // The Confluence MCP server (src/mcp/confluence.ts), which main.js runs
   // as node beside an agent session (src/server/agentMcp.ts).
   await bundle("src/mcp/confluence.ts", join(outdir, "mcp"), opts.production, []);
+  // The specs MCP server (src/mcp/specs.ts), run the same way on the spec
+  // folder a session was started in.
+  await bundle("src/mcp/specs.ts", join(outdir, "mcp"), opts.production, []);
   await copyBundleAssets(outdir, sources);
 
   const baked = bakedPaths(await Bun.file(join(outdir, "main.js")).text());

@@ -15,6 +15,9 @@ import { walk } from "./walk";
 import { readTextFile } from "./fsx";
 import { formatAttribute, parseFeature, parsePage, titleFromFileName, type SpecAttribute } from "./parser";
 import { PAGE_FOLDERS, pageFiles, pageFolderNamed, type PageFolder } from "./pages";
+import { SEARCH_FIELDS, SEARCH_OPTIONS, snippetOf } from "./searchText";
+
+export { makeSnippet } from "./searchText";
 
 /**
  * A search scope a plugin adds (src/plugins/host/services.ts SearchScopes):
@@ -91,9 +94,9 @@ export interface SearchResultItem {
 
 function newIndex(): MiniSearch<SearchDoc> {
   return new MiniSearch<SearchDoc>({
-    fields: ["name", "text", "attrs"],
+    fields: [...SEARCH_FIELDS],
     storeFields: ["kind", "fileName", "featureName", "scenarioName", "version", "text", "attrs"],
-    searchOptions: { boost: { name: 3, attrs: 2 }, prefix: true, fuzzy: 0.2 },
+    searchOptions: SEARCH_OPTIONS,
   });
 }
 
@@ -231,37 +234,6 @@ async function getIndex(dataDir: string, scope: SearchScope): Promise<MiniSearch
   return index;
 }
 
-const SNIPPET_LEN = 180;
-
-/**
- * A ~180-char window of `text` around the first occurrence of any matched
- * term, whitespace-collapsed, ellipsized on cut edges, with the left edge
- * snapped forward to a word start. When no term occurs in the text (the
- * match was on the name field), the head of the text serves as context.
- */
-export function makeSnippet(text: string, terms: string[]): string {
-  const collapsed = text.replace(/\s+/g, " ").trim();
-  if (!collapsed) return "";
-  const lower = collapsed.toLowerCase();
-  let hit = -1;
-  for (const term of terms) {
-    const at = lower.indexOf(term.toLowerCase());
-    if (at !== -1 && (hit === -1 || at < hit)) hit = at;
-  }
-  if (hit === -1) {
-    return collapsed.length <= SNIPPET_LEN ? collapsed : `${collapsed.slice(0, SNIPPET_LEN)}…`;
-  }
-  let start = Math.max(0, hit - Math.floor(SNIPPET_LEN / 3));
-  if (start > 0) {
-    const space = collapsed.indexOf(" ", start);
-    if (space !== -1 && space < hit) start = space + 1;
-  }
-  const end = Math.min(collapsed.length, start + SNIPPET_LEN);
-  const head = start > 0 ? "…" : "";
-  const tail = end < collapsed.length ? "…" : "";
-  return `${head}${collapsed.slice(start, end).trim()}${tail}`;
-}
-
 /**
  * Ranked full-text hits for `query`, best first — MiniSearch TF-IDF with
  * name matches boosted 3×, prefix expansion and light fuzziness (0.2).
@@ -314,17 +286,4 @@ async function search(
     terms: r.terms,
     snippet: snippetOf(r.text as string, r.attrs as string | undefined, r.terms),
   }));
-}
-
-/**
- * The snippet around the first match in the text; a hit only its attributes
- * matched shows their line instead, so the result says why it is there.
- */
-function snippetOf(text: string, attrs: string | undefined, terms: string[]): string {
-  const lower = text.toLowerCase();
-  if (attrs && !terms.some((t) => lower.includes(t.toLowerCase()))) {
-    const inAttrs = attrs.toLowerCase();
-    if (terms.some((t) => inAttrs.includes(t.toLowerCase()))) return makeSnippet(attrs, terms);
-  }
-  return makeSnippet(text, terms);
 }

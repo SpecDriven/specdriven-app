@@ -1289,6 +1289,46 @@ function matchScenario(line: string): HeadingMatch | null {
   };
 }
 
+/** A scenario heading as a text holds it, and the line it stands on. */
+export interface ScenarioHeading {
+  /** 1-based. */
+  line: number;
+  /** The `S<n>:` prefix as written, when there is one. */
+  number?: number;
+  name: string;
+  version: number;
+  status: ScenarioStatus;
+  /** Whether the status was written as a chip; without one the heading is a draft. */
+  explicit: boolean;
+}
+
+/**
+ * Every scenario heading of a text in the order written, by the rules
+ * parseFeature reads them with — a heading inside a code fence is content.
+ * For whoever must say where a scenario is in its file
+ * (specs/agents/mcp-server-for-specs.feature.md "Every answer says where it
+ * came from").
+ */
+export function scenarioHeadings(text: string): ScenarioHeading[] {
+  const found: ScenarioHeading[] = [];
+  let inFence = false;
+  text.split("\n").forEach((line, i) => {
+    if (FENCE_RE.test(line)) {
+      inFence = !inFence;
+      return;
+    }
+    if (inFence) return;
+    const m = matchScenario(line);
+    if (m) found.push({ line: i + 1, ...m });
+  });
+  return found;
+}
+
+/** Whether a line opens or closes a code fence, as parseFeature reads it. */
+export function isFenceLine(line: string): boolean {
+  return FENCE_RE.test(line);
+}
+
 /**
  * The legacy canonical order (specs/ui/ui.feature.md): by name, then by
  * version. Scenarios keep the order of their file now, numbered by position

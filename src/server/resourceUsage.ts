@@ -200,7 +200,9 @@ function classify(row: ProcessRow, metric: DesktopProcessMetric | undefined): { 
   const name = exeName(row.name);
   for (const [pattern, label] of AGENTS) if (pattern.test(name)) return { group: "agents", label };
   if (/mcp/i.test(row.args) || /mcp/i.test(name)) {
-    return { group: "mcp", label: /confluence/i.test(row.args) ? "Confluence" : name };
+    // The specs server first: its command ends with a spec folder, which may have any name.
+    const ours = /mcp[\\/]specs\.[jt]s\b/i.test(row.args) ? "Specs" : /confluence/i.test(row.args) ? "Confluence" : null;
+    return { group: "mcp", label: ours ?? name };
   }
   return { group: "other", label: name };
 }
