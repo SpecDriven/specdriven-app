@@ -1241,6 +1241,10 @@ export function App() {
   const [ghosttyOn, setGhosttyOn] = useState(false);
   /** Whether Ghostty is installed where the server runs. */
   const [canOpenGhostty, setCanOpenGhostty] = useState(false);
+  // The specs MCP server (specs/agents/mcp-server-for-specs.feature.md "The
+  // specs server is switched on in Settings"): new agent sessions in a spec
+  // folder get it once switched on; default OFF.
+  const [specsMcpOn, setSpecsMcpOn] = useState(false);
   // Which of the Specs tab's dialogs is open — imports, publishing,
   // extracting, linking tests — is in a store their openers set
   // (src/frontend/specs/dialogs.ts); they are still rendered here.
@@ -1415,6 +1419,7 @@ export function App() {
   const [settingsTestLinksDraft, setSettingsTestLinksDraft] = useState(true);
   const [settingsOpenInIdeaDraft, setSettingsOpenInIdeaDraft] = useState(false);
   const [settingsGhosttyDraft, setSettingsGhosttyDraft] = useState(false);
+  const [settingsSpecsMcpDraft, setSettingsSpecsMcpDraft] = useState(false);
   const [settingsProjectManagementDraft, setSettingsProjectManagementDraft] = useState(true);
   /** The tool name being typed/picked in Settings; saved when it is usable. */
   const [settingsToolDraft, setSettingsToolDraft] = useState(DEFAULT_PROJECT_MANAGEMENT_TOOL);
@@ -1571,6 +1576,7 @@ export function App() {
         setOpenTestsInIdea(state.openTestsInIdea === true);
         setCanOpenInIdea(Boolean(state.canOpenInIdea));
         setGhosttyOn(state.ghostty === true);
+        setSpecsMcpOn(state.specsMcp === true);
         setCanOpenGhostty(Boolean(state.canOpenGhostty));
         if (typeof state.publishExternalLinks === "boolean") {
           setPublishExternalLinks(state.publishExternalLinks);
@@ -3470,6 +3476,7 @@ export function App() {
     setSettingsTestLinksDraft(showTestLinks);
     setSettingsOpenInIdeaDraft(openTestsInIdea);
     setSettingsGhosttyDraft(ghosttyOn);
+    setSettingsSpecsMcpDraft(specsMcpOn);
     setSettingsProjectManagementDraft(projectManagement);
     setSettingsToolDraft(projectManagementTool);
     setSettingsPublishLinksDraft(publishExternalLinks);
@@ -3664,6 +3671,7 @@ export function App() {
     setOpenTestsInIdea(data.openTestsInIdea === true);
     setCanOpenInIdea(Boolean(data.canOpenInIdea));
     setGhosttyOn(data.ghostty === true);
+    setSpecsMcpOn(data.specsMcp === true);
     setCanOpenGhostty(Boolean(data.canOpenGhostty));
     setPublishExternalLinks(data.publishExternalLinks !== false);
     setProjectManagement(data.projectManagement !== false);
@@ -3785,6 +3793,11 @@ export function App() {
   const toggleGhostty = async (on: boolean) => {
     setSettingsGhosttyDraft(on);
     if (!(await patchSettings({ ghostty: on }))) setSettingsGhosttyDraft(!on);
+  };
+
+  const toggleSpecsMcp = async (on: boolean) => {
+    setSettingsSpecsMcpDraft(on);
+    if (!(await patchSettings({ specsMcp: on }))) setSettingsSpecsMcpDraft(!on);
   };
 
   // With the setting on, a click on any test link — the card's table, the
@@ -6146,6 +6159,34 @@ export function App() {
               role="switch"
               checked={settingsGhosttyDraft}
               onChange={(e) => void toggleGhostty(e.target.checked)}
+            />
+            <span className="switch-track" aria-hidden="true" />
+          </span>
+        </label>
+        )}
+        {/* The specs MCP server (specs/agents/mcp-server-for-specs.feature.md
+            "The specs server is switched on in Settings"): opt-in. On, a
+            coding-agent session started in a spec folder gets the
+            specdriven-specs MCP server over that folder; sessions already
+            running keep what they started with. Hidden in the demo and
+            the hosted app, which hand agents no MCP server. */}
+        {!demo && !hosted && (
+        <label className="settings-row">
+          <span className="settings-row-label">
+            Specs MCP server for agent sessions
+            <span className="settings-row-hint">
+              {settingsSpecsMcpDraft
+                ? "Each new coding-agent session started in a spec folder gets the specdriven-specs MCP server: it searches and reads the folder's specs, and proposes scenarios and test links. Sessions already running are not changed."
+                : "The specs MCP server is off: agent sessions get no specdriven-specs server and read the spec files themselves."}
+            </span>
+          </span>
+          <span className="switch">
+            <input
+              type="checkbox"
+              role="switch"
+              aria-label="Specs MCP server for agent sessions"
+              checked={settingsSpecsMcpDraft}
+              onChange={(e) => void toggleSpecsMcp(e.target.checked)}
             />
             <span className="switch-track" aria-hidden="true" />
           </span>

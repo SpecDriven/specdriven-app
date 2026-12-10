@@ -254,6 +254,7 @@ const KNOWN: Record<string, Known> = {
   codeGen: { section: "Agents", label: "Code generation" },
   codeGenTarget: { section: "Agents", label: "Start sessions in", format: codeGenTarget },
   ghostty: { section: "Agents", label: "Open worktrees in Ghostty" },
+  specsMcp: { section: "Agents", label: "Specs MCP server for agent sessions" },
 
   plugins: { section: "Plugins", label: "Plugin profile", format: pluginProfile },
   pluginSettings: { section: "Plugins", label: "Plugin settings", format: rawKeyed },

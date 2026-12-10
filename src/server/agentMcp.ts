@@ -1,7 +1,8 @@
 // The MCP servers the core asks an agent to start beside itself
 // (specs/agents/agent-plugins.feature.md): the specs server (src/mcp/specs.ts,
 // specs/agents/mcp-server-for-specs.feature.md "An agent session gets the
-// specs server"), for a session started in a spec folder, and the
+// specs server"), for a session started in a spec folder once it is
+// switched on in Settings, and the
 // Confluence server (src/mcp/confluence.ts, specs/external-links/confluence-
 // wiki.feature.md "An agent session can read the wiki"), offered while
 // Confluence is switched on in Settings and a wiki token is saved. The
@@ -22,7 +23,7 @@ import { readOnlyReason, writeAccessOf } from "./git";
 import { isHostedMode } from "./hostedMode";
 import { getAppRoot } from "./paths";
 import { isReadOnlyMode } from "./readOnlyMode";
-import { normalizeConfluenceEnabled, readState } from "./state";
+import { normalizeConfluenceEnabled, normalizeSpecsMcp, readState } from "./state";
 import { CONFLUENCE_MCP_SERVER, CONFLUENCE_TOKENS_FILE_ENV } from "../mcp/confluenceTools";
 import { isSpecFolder } from "../mcp/specsStore";
 import { SPECS_MCP_SERVER, SPECS_READONLY_ENV } from "../mcp/specsTools";
@@ -80,13 +81,16 @@ export function setSpecsMcpReadOnly(fn: ((dataRepo: string) => Promise<boolean>)
 }
 
 /**
- * The specs server for a session started in `dataRepo`: none without a spec
- * folder — a code repository opened on its own has neither the app's
- * `.specdriven` folder nor a `specs` folder of its own. The folder is the
- * command's argument; a read-only one is said in its environment.
+ * The specs server for a session started in `dataRepo`: none until it is
+ * switched on in Settings (specs/agents/mcp-server-for-specs.feature.md "The
+ * specs server is switched on in Settings"), and none without a spec folder
+ * — a code repository opened on its own has neither the app's `.specdriven`
+ * folder nor a `specs` folder of its own. The folder is the command's
+ * argument; a read-only one is said in its environment.
  */
 async function specsServer(dataRepo: string | null | undefined): Promise<AgentMcpServer[]> {
-  if (!dataRepo || !(await directoryExists(`${dataRepo}/.specdriven`)) || !(await isSpecFolder(dataRepo))) return [];
+  if (!dataRepo || !normalizeSpecsMcp((await readState(getAppRoot())).specsMcp)) return [];
+  if (!(await directoryExists(`${dataRepo}/.specdriven`)) || !(await isSpecFolder(dataRepo))) return [];
   const launch = specsLauncher();
   return [
     {

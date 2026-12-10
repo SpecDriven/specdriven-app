@@ -112,6 +112,14 @@ export interface SpecDrivenState {
    */
   ghostty?: boolean;
   /**
+   * Hand coding agent sessions the specs MCP server
+   * (specs/agents/mcp-server-for-specs.feature.md "The specs server is
+   * switched on in Settings"); absent means OFF. On, a session started in a
+   * spec folder gets `specdriven-specs` over that folder
+   * (src/server/agentMcp.ts).
+   */
+  specsMcp?: boolean;
+  /**
    * Track tickets at all
    * (specs/external-links/project-management-jira-linear-etc.feature.md);
    * absent means ON. Off takes the ticket fields out of the feature and spec
@@ -385,6 +393,12 @@ export function normalizeOpenTestsInIdea(value: unknown): boolean {
 /** Effective Ghostty setting: OFF unless explicitly turned on
     (specs/agents/agent-pane.feature.md). */
 export function normalizeGhostty(value: unknown): boolean {
+  return value === true;
+}
+
+/** Effective specs MCP server setting: OFF unless explicitly turned on
+    (specs/agents/mcp-server-for-specs.feature.md). */
+export function normalizeSpecsMcp(value: unknown): boolean {
   return value === true;
 }
 

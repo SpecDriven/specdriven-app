@@ -14,6 +14,7 @@ import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { serializeSettings } from "../src/server/settingsFormat";
+import { normalizeSpecsMcp } from "../src/server/settingsModel";
 import { agentMcpServers, setConfluenceMcpLauncher, setConfluenceMcpTokensFile, setSpecsMcpLauncher, setSpecsMcpReadOnly } from "../src/server/agentMcp";
 import {
   clearConfluenceToken,
@@ -51,8 +52,8 @@ beforeEach(async () => {
   process.env.SPECDRIVEN_ROOT = home;
   for (const k of ENV) delete process.env[k];
   setConfluenceTokenBackend(createConfluenceFileBackend(join(home, "confluence-tokens.json")));
-  // Confluence on by default for these tests; the off case is its own test.
-  await writeSettings({ confluenceEnabled: true });
+  // Confluence and the specs server on for these tests; the off cases are tests of their own.
+  await writeSettings({ confluenceEnabled: true, specsMcp: true });
   // The remote is not asked in these tests; the read-only cases say so themselves.
   setSpecsMcpReadOnly(async () => false);
 });
@@ -215,4 +216,27 @@ test("the read-only app says every spec folder read-only to its specs server", a
   setSpecsMcpReadOnly(null);
   process.env.SPECDRIVEN_READONLY = "1";
   expect((await agentMcpServers(dir))[0]!.env).toEqual({ SPECDRIVEN_SPECS_READONLY: "1" });
+});
+
+test("the specs server is off until it is switched on in Settings", async () => {
+  const dir = await specFolder();
+  // Absent from Settings, the default: no specs server, Confluence as before.
+  await writeSettings({ confluenceEnabled: true });
+  await saveConfluenceToken({ base: "https://wiki.acme.com", token: "pat", user: "me" });
+  expect((await agentMcpServers(dir)).map((s) => s.name)).toEqual(["specdriven-confluence"]);
+  await writeSettings({ confluenceEnabled: true, specsMcp: false });
+  expect((await agentMcpServers(dir)).map((s) => s.name)).toEqual(["specdriven-confluence"]);
+  await writeSettings({ confluenceEnabled: true, specsMcp: true });
+  expect((await agentMcpServers(dir)).map((s) => s.name)).toEqual(["specdriven-specs", "specdriven-confluence"]);
+  // Switched on alone, without Confluence.
+  await writeSettings({ specsMcp: true });
+  expect((await agentMcpServers(dir)).map((s) => s.name)).toEqual(["specdriven-specs"]);
+});
+
+test("the specs server setting is off unless explicitly true", () => {
+  expect(normalizeSpecsMcp(undefined)).toBe(false);
+  expect(normalizeSpecsMcp("yes")).toBe(false);
+  expect(normalizeSpecsMcp(1)).toBe(false);
+  expect(normalizeSpecsMcp(false)).toBe(false);
+  expect(normalizeSpecsMcp(true)).toBe(true);
 });

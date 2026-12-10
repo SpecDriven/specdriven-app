@@ -35,6 +35,7 @@ import {
   normalizeScenarioPreviewLines,
   normalizeOpenTestsInIdea,
   normalizeGhostty,
+  normalizeSpecsMcp,
   normalizeShowTestLinks,
   normalizeSyncServerUrl,
   forgetDataRepo,
@@ -1265,6 +1266,9 @@ async function stateFields(state: SpecDrivenState) {
     // .feature.md "A worktree session opens in a Ghostty shell"), and
     // whether Ghostty is installed so that can work.
     ghostty: normalizeGhostty(state.ghostty),
+    // The specs MCP server for agent sessions (specs/agents/mcp-server-for-
+    // specs.feature.md "The specs server is switched on in Settings").
+    specsMcp: normalizeSpecsMcp(state.specsMcp),
     canOpenGhostty: !isHostedMode() && !isDemoMode() && ghostty() !== null,
     projectManagement: normalizeProjectManagement(state.projectManagement),
     projectManagementTool: normalizeProjectManagementTool(state.projectManagementTool),
@@ -1465,6 +1469,7 @@ function readOnlyFields() {
     reloadFrequencySeconds: site?.refreshSeconds ?? 0,
     canOpenInIdea: false,
     ghostty: false,
+    specsMcp: false,
     canOpenGhostty: false,
     canOpenClaudeDesktop: false,
     canChooseFolder: false,
@@ -1588,6 +1593,7 @@ const putState: Handler = async (req) => {
     showTestLinks?: boolean;
     openTestsInIdea?: boolean;
     ghostty?: boolean;
+    specsMcp?: boolean;
     projectManagement?: boolean;
     projectManagementTool?: string;
     publishExternalLinks?: boolean;
@@ -1635,6 +1641,7 @@ const putState: Handler = async (req) => {
     body.showTestLinks === undefined &&
     body.openTestsInIdea === undefined &&
     body.ghostty === undefined &&
+    body.specsMcp === undefined &&
     body.projectManagement === undefined &&
     body.projectManagementTool === undefined &&
     body.publishExternalLinks === undefined &&
@@ -1665,7 +1672,7 @@ const putState: Handler = async (req) => {
     return json(
       {
         error:
-          "dataRepo, forgetDataRepo, openCodeRepo, forgetCodeRepo, reloadFrequencySeconds, scenarioPreviewLines, autosaveIntervalSeconds, gitEngine, gitAccess, signedCommitRepos, showTestLinks, openTestsInIdea, ghostty, projectManagement, projectManagementTool, publishExternalLinks, ahaLinks, ahaImport, figmaLinks, qtestLinks, jiraEnabled, confluenceEnabled, codeGen, codeGenTarget, deletePublished, assignments, featureFlags, scenarioPolarity, githubAccount, plugins, pluginSettings, roadmap, tasks, notebook, models, testing, googleCalendar, issues or syncServerUrl is required",
+          "dataRepo, forgetDataRepo, openCodeRepo, forgetCodeRepo, reloadFrequencySeconds, scenarioPreviewLines, autosaveIntervalSeconds, gitEngine, gitAccess, signedCommitRepos, showTestLinks, openTestsInIdea, ghostty, specsMcp, projectManagement, projectManagementTool, publishExternalLinks, ahaLinks, ahaImport, figmaLinks, qtestLinks, jiraEnabled, confluenceEnabled, codeGen, codeGenTarget, deletePublished, assignments, featureFlags, scenarioPolarity, githubAccount, plugins, pluginSettings, roadmap, tasks, notebook, models, testing, googleCalendar, issues or syncServerUrl is required",
       },
       400,
     );
@@ -1945,6 +1952,19 @@ const putState: Handler = async (req) => {
     }
     if (body.ghostty) state.ghostty = true;
     else delete state.ghostty;
+  }
+  // The specs MCP server (specs/agents/mcp-server-for-specs.feature.md "The
+  // specs server is switched on in Settings"): default OFF, stored as an
+  // absent key. The demo and the hosted app hand agents no MCP server.
+  if (body.specsMcp !== undefined) {
+    if (typeof body.specsMcp !== "boolean") {
+      return json({ error: "specsMcp must be a boolean" }, 400);
+    }
+    if (body.specsMcp && (isDemoMode() || isHostedMode())) {
+      return json({ error: "The specs MCP server runs beside your own agent sessions — not in the demo or the hosted app" }, 403);
+    }
+    if (body.specsMcp) state.specsMcp = true;
+    else delete state.specsMcp;
   }
   // Project management (specs/external-links/project-management-jira-linear-
   // etc.feature.md): whether tickets are tracked at all, and which tool they
