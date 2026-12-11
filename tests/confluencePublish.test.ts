@@ -18,10 +18,22 @@ import { unzip } from "../src/plugins/host/zip";
 import {
   BODY_EXCERPT_CHARS,
   bodyExcerpt,
+  forgetCallPauses,
   forgetResolvedParent,
+  getPage,
   PARENT_MEMORY_MS,
+  publishFeaturePage,
   resolveParentOnce,
+  withCallPause,
+  type PaceClock,
 } from "../src/server/confluence";
+import {
+  DEFAULT_CONFLUENCE_PAUSE_SECONDS,
+  isConfluencePauseSeconds,
+  MAX_CONFLUENCE_PAUSE_SECONDS,
+  normalizeConfluencePauseSeconds,
+  pauseBefore,
+} from "../src/server/confluencePause";
 import { setProjectionOptions, projectionOptions } from "../src/server/automerge/project";
 import {
   confluenceToken,
@@ -70,7 +82,7 @@ let nextId: number;
 let bumpOnPut = false;
 /** Creating a page is refused with a 400 saying this. */
 let refuseCreate: string | undefined;
-let seen: { method: string; path: string; auth: string | null; body: unknown }[];
+let seen: { method: string; path: string; auth: string | null; body: unknown; at: number }[];
 
 /**
  * A page as Confluence answers it. A lookup (`expand` given) gets only the
@@ -114,7 +126,7 @@ function stubConfluence(): string {
       const auth = req.headers.get("authorization");
       const multipart = req.headers.get("content-type")?.startsWith("multipart/form-data") ?? false;
       const body = req.method === "GET" || multipart ? undefined : await req.json().catch(() => undefined);
-      seen.push({ method: req.method, path: url.pathname + url.search, auth, body });
+      seen.push({ method: req.method, path: url.pathname + url.search, auth, body, at: performance.now() });
       const att = url.pathname.match(/^\/rest\/api\/content\/(\d+)\/child\/attachment$/);
       if (att && auth === `Bearer ${GOOD}`) {
         if (!pages.has(att[1]!)) return problem(404, "No content found");
@@ -230,9 +242,12 @@ beforeEach(async () => {
   data = join(root, "data");
   await createFeature(data, "Quote Policy");
   await saveFeature(data, FILE, SAMPLE);
-  // Confluence on; the off case is its own test.
-  await writeState({ dataRepo: data, confluenceEnabled: true }, root);
+  // Confluence on; the off case is its own test. No pause between the
+  // wiki's calls, or every publish here would wait out the 1.5 second
+  // default; the pause has its own tests.
+  await writeState({ dataRepo: data, confluenceEnabled: true, confluencePauseSeconds: 0 }, root);
   forgetResolvedParent();
+  forgetCallPauses();
   pages = new Map();
   attachments = new Map();
   nextId = 100;
@@ -1071,5 +1086,140 @@ describe("a failed Confluence call", () => {
   test("a long answer is cut to a readable length", () => {
     const cut = bodyExcerpt("x".repeat(BODY_EXCERPT_CHARS + 10), "application/json");
     expect(cut).toBe(`${"x".repeat(BODY_EXCERPT_CHARS)}… (10 more characters)`);
+  });
+});
+
+describe("the pause between a publish's calls", () => {
+  const settings = (patch: Record<string, unknown>) => call("PUT", "/api/state", patch);
+  const stored = async () => (await readState(root)).confluencePauseSeconds;
+
+  /** A clock that only moves when a call sleeps, or the test says so. */
+  function fakeClock(): PaceClock & { sleeps: number[]; pass(ms: number): void } {
+    let t = 1_000_000;
+    const sleeps: number[] = [];
+    return {
+      sleeps,
+      now: () => t,
+      sleep: async (ms) => {
+        sleeps.push(ms);
+        t += ms;
+      },
+      pass: (ms) => void (t += ms),
+    };
+  }
+
+  test("the pause is 1.5 seconds until it is set, and takes a fraction or 0", async () => {
+    await writeState({ dataRepo: data, confluenceEnabled: true }, root);
+    expect((await call("GET", "/api/state")).body.confluencePauseSeconds).toBe(1.5);
+    expect((await settings({ confluencePauseSeconds: 0.25 })).body.confluencePauseSeconds).toBe(0.25);
+    expect(await stored()).toBe(0.25);
+    expect((await settings({ confluencePauseSeconds: 0 })).body.confluencePauseSeconds).toBe(0);
+    expect(await stored()).toBe(0);
+    expect((await settings({ confluencePauseSeconds: 60 })).body.confluencePauseSeconds).toBe(60);
+  });
+
+  test("a pause that is no number from 0 to 60 seconds is refused and the last one kept", async () => {
+    await settings({ confluencePauseSeconds: 2 });
+    for (const bad of [-1, 60.5, "3", null, Number.NaN]) {
+      const res = await settings({ confluencePauseSeconds: bad });
+      expect(res.status).toBe(400);
+      expect(res.body.error).toContain("confluencePauseSeconds must be a number from 0 to 60");
+    }
+    expect(await stored()).toBe(2);
+  });
+
+  test("a call waits what is left of the pause since the last one ended, and never longer than the pause", () => {
+    expect(pauseBefore(undefined, 5_000, 1_500)).toBe(0);
+    expect(pauseBefore(5_000, 5_000, 1_500)).toBe(1_500);
+    expect(pauseBefore(5_000, 5_400, 1_500)).toBe(1_100);
+    expect(pauseBefore(5_000, 6_500, 1_500)).toBe(0);
+    expect(pauseBefore(5_000, 9_000, 1_500)).toBe(0);
+    // A clock set back does not stretch the wait.
+    expect(pauseBefore(5_000, 1_000, 1_500)).toBe(1_500);
+    expect(pauseBefore(5_000, 5_000, 0)).toBe(0);
+  });
+
+  test("each call of a publish after the first waits out the pause", async () => {
+    await saveToken();
+    seen = [];
+    const clock = fakeClock();
+    const parent = { base: wiki, pageId: "1" };
+    const publishPage = (title: string, existingPageId?: string) =>
+      withCallPause(
+        1_500,
+        async () =>
+          publishFeaturePage({
+            base: wiki,
+            token: GOOD,
+            parent: await resolveParentOnce(wiki, GOOD, parent),
+            title,
+            body: "<p>x</p>",
+            existingPageId,
+          }),
+        clock,
+      );
+    // The parent lookup goes at once; the create waits.
+    const first = await publishPage("Quote Policy");
+    expect(seen.map((r) => r.method)).toEqual(["GET", "POST"]);
+    expect(clock.sleeps).toEqual([1_500]);
+    // The next publish in the run waits out the last call of the one before,
+    // and its own second call waits again.
+    await publishPage("Quote Policy", first.id);
+    expect(seen.map((r) => r.method)).toEqual(["GET", "POST", "GET", "PUT"]);
+    expect(clock.sleeps).toEqual([1_500, 1_500, 1_500]);
+    // Part of the pause already gone by: only the rest is waited.
+    clock.pass(600);
+    await withCallPause(1_500, () => getPage(wiki, GOOD, "1"), clock);
+    expect(clock.sleeps).toEqual([1_500, 1_500, 1_500, 900]);
+    // The whole pause gone by on its own: sent at once.
+    clock.pass(1_500);
+    await withCallPause(1_500, () => getPage(wiki, GOOD, "1"), clock);
+    expect(clock.sleeps).toHaveLength(4);
+  });
+
+  test("paced calls to one wiki go one at a time, and a pause of 0 or a call outside a publish waits for nothing", async () => {
+    await saveToken();
+    const clock = fakeClock();
+    await withCallPause(1_500, () => Promise.all([1, 2, 3].map(() => getPage(wiki, GOOD, "1"))), clock);
+    expect(clock.sleeps).toEqual([1_500, 1_500]);
+    await withCallPause(0, () => Promise.all([1, 2, 3].map(() => getPage(wiki, GOOD, "1"))), clock);
+    await getPage(wiki, GOOD, "1");
+    expect(clock.sleeps).toEqual([1_500, 1_500]);
+  });
+
+  test("a folder's publishes keep the pause set in Settings between every call to the wiki", async () => {
+    await saveToken();
+    await createFeature(data, "Claims");
+    await settings({ confluencePauseSeconds: 0.06 });
+    seen = [];
+    const publishFile = (file: string) =>
+      call("POST", `/api/features/${encodeURIComponent(file)}/confluence`, { parentUrl: parentUrl(), scope: "all" });
+    expect((await publishFile(FILE)).status).toBe(200);
+    expect((await publishFile("specs/claims.feature.md")).status).toBe(200);
+    // The parent lookup and the first page, then the second feature's page.
+    expect(seen.map((r) => r.method)).toEqual(["GET", "POST", "POST"]);
+    const gaps = seen.slice(1).map((r, i) => r.at - seen[i]!.at);
+    // Each call reached the wiki no sooner than the pause after the one
+    // before (a few ms allowed for the timer's grain).
+    for (const gap of gaps) expect(gap).toBeGreaterThanOrEqual(55);
+  });
+
+  test("a pause in the settings file that is no number from 0 to 60 counts as the default", async () => {
+    expect(DEFAULT_CONFLUENCE_PAUSE_SECONDS).toBe(1.5);
+    expect(MAX_CONFLUENCE_PAUSE_SECONDS).toBe(60);
+    for (const usable of [0, 0.5, 1.5, 60]) {
+      expect(isConfluencePauseSeconds(usable)).toBe(true);
+      expect(normalizeConfluencePauseSeconds(usable)).toBe(usable);
+    }
+    // Kept to the millisecond.
+    expect(normalizeConfluencePauseSeconds(0.12345)).toBe(0.123);
+    for (const unusable of [undefined, null, "2", -0.5, 60.001, Number.NaN, Number.POSITIVE_INFINITY, true]) {
+      expect(isConfluencePauseSeconds(unusable)).toBe(false);
+      expect(normalizeConfluencePauseSeconds(unusable)).toBe(1.5);
+    }
+    // A settings file edited by hand to hold something else: the app reads
+    // the default, and the publish is paced by it.
+    await writeState({ dataRepo: data, confluenceEnabled: true, confluencePauseSeconds: -3 }, root);
+    expect((await call("GET", "/api/state")).body.confluencePauseSeconds).toBe(1.5);
   });
 });

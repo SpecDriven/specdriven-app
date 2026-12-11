@@ -249,6 +249,11 @@ const KNOWN: Record<string, Known> = {
   qtestParentUrl: { section: "Integrations", label: "Last qTest parent module" },
   jiraEnabled: { section: "Integrations", label: "Import issues from Jira" },
   confluenceEnabled: { section: "Integrations", label: "Publish pages to Confluence" },
+  confluencePauseSeconds: {
+    section: "Integrations",
+    label: "Pause between calls to Confluence",
+    format: secondsValue(true),
+  },
   googleCalendar: { section: "Integrations", label: "Google Calendar" },
 
   codeGen: { section: "Agents", label: "Code generation" },

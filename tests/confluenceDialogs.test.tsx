@@ -5,7 +5,8 @@
 import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { ConfluenceConflictNotice, ConfluencePublishDialog, parentUrlProblem } from "../src/frontend/ConfluencePublishDialog";
-import { ConfluenceTokens } from "../src/frontend/ConfluenceToken";
+import { ConfluencePause, ConfluenceTokens } from "../src/frontend/ConfluenceToken";
+import { pauseSecondsFromDraft } from "../src/server/confluencePause";
 import {
   commonParentUrl,
   ConfluenceFolderPublishDialog,
@@ -288,5 +289,26 @@ describe("ConfluenceTokens", () => {
     expect(markup).toContain('aria-label="Confluence url"');
     expect(markup).toMatch(/aria-label="Confluence personal access token" type="password"/);
     expect(markup).toContain("kept on this device only");
+  });
+});
+
+describe("ConfluencePause", () => {
+  test("a number field holding the pause in seconds, from 0 to 60", () => {
+    const markup = html(<ConfluencePause seconds={1.5} onSave={noop} />);
+    expect(markup).toContain("Pause between calls (seconds)");
+    expect(markup).toMatch(/<input type="number" aria-label="Pause between calls to Confluence, in seconds" min="0" max="60" step="0.1" value="1.5"\/>/);
+    expect(markup).toContain("0 is no pause; the default is 1.5.");
+  });
+
+  test("what is typed is saved as seconds within the range, and an empty or unusable field keeps the pause", () => {
+    expect(pauseSecondsFromDraft("2", 1.5)).toBe(2);
+    expect(pauseSecondsFromDraft("0.75", 1.5)).toBe(0.75);
+    expect(pauseSecondsFromDraft("0", 1.5)).toBe(0);
+    expect(pauseSecondsFromDraft("0.12345", 1.5)).toBe(0.123);
+    expect(pauseSecondsFromDraft("600", 1.5)).toBe(60);
+    expect(pauseSecondsFromDraft("", 1.5)).toBe(1.5);
+    expect(pauseSecondsFromDraft("  ", 2)).toBe(2);
+    expect(pauseSecondsFromDraft("-3", 1.5)).toBe(1.5);
+    expect(pauseSecondsFromDraft("soon", 1.5)).toBe(1.5);
   });
 });

@@ -265,9 +265,11 @@ import {
   forgetResolvedParent,
   publishFeaturePage,
   resolveParentOnce,
+  withCallPause,
   validateToken,
   type PublishedPage,
 } from "./confluence";
+import { isConfluencePauseSeconds, MAX_CONFLUENCE_PAUSE_SECONDS, normalizeConfluencePauseSeconds } from "./confluencePause";
 import { normalizeConfluenceBase, onBase, parseParentPageUrl } from "./confluenceUrl";
 import {
   attachmentNames,
@@ -1301,6 +1303,10 @@ async function stateFields(state: SpecDrivenState) {
     // on.
     jiraEnabled: normalizeJiraEnabled(state.jiraEnabled),
     confluenceEnabled: normalizeConfluenceEnabled(state.confluenceEnabled),
+    // The pause between a publish's calls to the wiki, in seconds
+    // (confluence-wiki.feature.md "Publishing pauses between its calls to
+    // the wiki").
+    confluencePauseSeconds: normalizeConfluencePauseSeconds(state.confluencePauseSeconds),
     codeGen: normalizeCodeGen(state.codeGen),
     // Where "Start session" runs (specs/agents/claude.feature.md): the
     // remembered choice, or null for "desktop when it is there, else cli".
@@ -1619,6 +1625,7 @@ const putState: Handler = async (req) => {
     qtestLinks?: boolean;
     jiraEnabled?: boolean;
     confluenceEnabled?: boolean;
+    confluencePauseSeconds?: number;
     codeGen?: boolean;
     codeGenTarget?: string;
     deletePublished?: boolean;
@@ -1667,6 +1674,7 @@ const putState: Handler = async (req) => {
     body.qtestLinks === undefined &&
     body.jiraEnabled === undefined &&
     body.confluenceEnabled === undefined &&
+    body.confluencePauseSeconds === undefined &&
     body.codeGen === undefined &&
     body.codeGenTarget === undefined &&
     body.deletePublished === undefined &&
@@ -1688,7 +1696,7 @@ const putState: Handler = async (req) => {
     return json(
       {
         error:
-          "dataRepo, forgetDataRepo, openCodeRepo, forgetCodeRepo, reloadFrequencySeconds, scenarioPreviewLines, autosaveIntervalSeconds, gitEngine, gitAccess, signedCommitRepos, showTestLinks, openTestsInIdea, ghostty, specsMcp, projectManagement, projectManagementTool, publishExternalLinks, ahaLinks, ahaImport, figmaLinks, qtestLinks, jiraEnabled, confluenceEnabled, codeGen, codeGenTarget, deletePublished, assignments, featureFlags, scenarioPolarity, githubAccount, plugins, pluginSettings, roadmap, tasks, notebook, models, testing, googleCalendar, issues or syncServerUrl is required",
+          "dataRepo, forgetDataRepo, openCodeRepo, forgetCodeRepo, reloadFrequencySeconds, scenarioPreviewLines, autosaveIntervalSeconds, gitEngine, gitAccess, signedCommitRepos, showTestLinks, openTestsInIdea, ghostty, specsMcp, projectManagement, projectManagementTool, publishExternalLinks, ahaLinks, ahaImport, figmaLinks, qtestLinks, jiraEnabled, confluenceEnabled, confluencePauseSeconds, codeGen, codeGenTarget, deletePublished, assignments, featureFlags, scenarioPolarity, githubAccount, plugins, pluginSettings, roadmap, tasks, notebook, models, testing, googleCalendar, issues or syncServerUrl is required",
       },
       400,
     );
@@ -2043,6 +2051,18 @@ const putState: Handler = async (req) => {
     if (typeof value !== "boolean") return json({ error: `${key} must be a boolean` }, 400);
     if (value) state[key] = true;
     else delete state[key];
+  }
+  // The pause between a publish's calls to a Confluence wiki
+  // (specs/external-links/confluence-wiki.feature.md "Publishing pauses
+  // between its calls to the wiki"): seconds, a fraction allowed, 0 for none.
+  if (body.confluencePauseSeconds !== undefined) {
+    if (!isConfluencePauseSeconds(body.confluencePauseSeconds)) {
+      return json(
+        { error: `confluencePauseSeconds must be a number from 0 to ${MAX_CONFLUENCE_PAUSE_SECONDS}` },
+        400,
+      );
+    }
+    state.confluencePauseSeconds = normalizeConfluencePauseSeconds(body.confluencePauseSeconds);
   }
   // Code gen sessions (specs/agents/claude.feature.md): switched off here, the
   // app offers no way to run one — the default ON is an absent key.
@@ -2911,6 +2931,10 @@ const postPublishConfluence = withDataDir(async (dir, req, params) => {
   // (specs/ui/scenario-polarity.feature.md).
   const state = await readState(getAppRoot());
   const polarity = normalizeScenarioPolarity(state.scenarioPolarity);
+  // Every call this publish makes to the wiki — the parent lookup, the page,
+  // its attachments — waits out the pause set in Settings → Confluence since
+  // the last one, this publish's or the one before it in a folder's run.
+  const pauseMs = normalizeConfluencePauseSeconds(state.confluencePauseSeconds) * 1000;
   // The images the page shows (specs/images.feature.md) go up as its
   // attachments, each named by the bytes it holds: a stored name carries a
   // hash of the file as it was stored, and one edited in place since keeps
@@ -2928,17 +2952,19 @@ const postPublishConfluence = withDataDir(async (dir, req, params) => {
   const xhtml = renameAttachments(rendered, new Map(images.map((i) => [i.stored, i.name])));
   let page: PublishedPage;
   try {
-    // The parent is looked up once for a run of publishes under it.
-    const parent = await resolveParentOnce(ref.base, record.token, ref);
-    page = await publishFeaturePage({
-      base: ref.base,
-      token: record.token,
-      parent,
-      title,
-      body: xhtml,
-      existingPageId,
-      lastVersion,
-      force,
+    page = await withCallPause(pauseMs, async () => {
+      // The parent is looked up once for a run of publishes under it.
+      const parent = await resolveParentOnce(ref.base, record.token, ref);
+      return publishFeaturePage({
+        base: ref.base,
+        token: record.token,
+        parent,
+        title,
+        body: xhtml,
+        existingPageId,
+        lastVersion,
+        force,
+      });
     });
   } catch (e) {
     if (e instanceof ConfluenceConflict) return json({ error: e.message, conflict: e.conflict }, 409);
@@ -2957,11 +2983,13 @@ const postPublishConfluence = withDataDir(async (dir, req, params) => {
   const missing = images.filter((i) => i.bytes === null).map((i) => i.stored);
   if (missing.length > 0) warnings.push(`Not stored in the data repo, so not attached: ${missing.join(", ")}`);
   try {
-    await attachFiles(
-      ref.base,
-      record.token,
-      page.id,
-      images.flatMap((i) => (i.bytes ? [{ name: i.name, mime: i.mime, bytes: i.bytes }] : [])),
+    await withCallPause(pauseMs, () =>
+      attachFiles(
+        ref.base,
+        record.token,
+        page.id,
+        images.flatMap((i) => (i.bytes ? [{ name: i.name, mime: i.mime, bytes: i.bytes }] : [])),
+      ),
     );
   } catch (e) {
     warnings.push(`The page's images were not attached: ${(e as Error).message}`);

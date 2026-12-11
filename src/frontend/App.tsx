@@ -92,6 +92,7 @@ import { PageSkeleton } from "./Skeleton";
 import { AppOutdated, watchDataTooNew } from "./AppOutdated";
 import { useModalPrompts } from "./ModalPrompts";
 import { PluginUpdatesDialog, dismissPluginUpdates, usePluginUpdatesOffer } from "./PluginUpdatesDialog";
+import { normalizeConfluencePauseSeconds } from "../server/confluencePause";
 import { cleanLine } from "../server/text";
 import { AppPageLayout, PageSection } from "./AppPage";
 import { PluginsPage } from "./PluginsPage";
@@ -199,7 +200,7 @@ import { accountMenuEntries } from "./accountMenu";
 import { SettingsFileDialog, type SettingsFile } from "./SettingsFileDialog";
 import { accessShown, GitAccessChoice, type GitAccess } from "./GitAccessChoice";
 import { SignedCommits } from "./SignedCommits";
-import { ConfluenceTokens, fetchConfluenceTokens, type ConfluenceWiki } from "./ConfluenceToken";
+import { ConfluencePause, ConfluenceTokens, fetchConfluenceTokens, type ConfluenceWiki } from "./ConfluenceToken";
 import { JiraTokens, fetchJiraTokens, type JiraSite } from "./JiraToken";
 import { AgentModelList, agentModelsOf, agentsWithoutSection, type AgentModels } from "./AgentModels";
 import { AhaTokens, fetchAhaTokens, type AhaSite } from "./AhaToken";
@@ -6103,6 +6104,14 @@ export function App() {
                 <ConfluenceTokens wikis={confluenceWikis} onChange={setConfluenceWikis} />
               </span>
             </div>
+          )}
+          {/* "Publishing pauses between its calls to the wiki": the pause, in
+              seconds, saved when the field is left. */}
+          {settingsConfluenceEnabledDraft && (
+            <ConfluencePause
+              seconds={normalizeConfluencePauseSeconds(settingsPayload.confluencePauseSeconds)}
+              onSave={(seconds) => patchSettings({ confluencePauseSeconds: seconds })}
+            />
           )}
         </PageSection>
       )}

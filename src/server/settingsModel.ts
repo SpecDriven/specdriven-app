@@ -180,6 +180,14 @@ export interface SpecDrivenState {
    */
   confluenceEnabled?: boolean;
   /**
+   * How long (seconds, a fraction allowed) publishing to Confluence waits
+   * between one call to the wiki and the next (specs/external-links/
+   * confluence-wiki.feature.md "Publishing pauses between its calls to the
+   * wiki", src/server/confluencePause.ts). 0 is no pause; absent means the
+   * 1.5 second default.
+   */
+  confluencePauseSeconds?: number;
+  /**
    * The last parent module a feature's test cases were created under in
    * qTest, from before the qTest plugin kept it in its own settings
    * (`pluginSettings.qtest.qtestParentUrl`, copied from here once).
