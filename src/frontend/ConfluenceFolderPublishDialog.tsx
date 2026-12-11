@@ -5,11 +5,17 @@ import { PromptChoices } from "./ModalPrompts";
 import { FailureLine, whenText } from "./FailureDetails";
 import {
   parentUrlProblem,
+  postConfluenceFile,
   postConfluencePublish,
   SCOPES,
+  storedPublishTarget,
+  storePublishTarget,
+  TARGETS,
   type ConfluencePublishResult,
   type PublishOutcome,
   type PublishScope,
+  type PublishTarget,
+  type SavedFile,
 } from "./ConfluencePublishDialog";
 
 // "Publish to Confluence…" from a folder's ⋯ menu
@@ -22,6 +28,11 @@ import {
 // page changed in Confluence since (Publish anyway replaces those, and only
 // those), or what failed. A failure that would fail every feature — a token
 // Confluence refuses, a wiki that does not answer — stops the run.
+//
+// "Publish to" offers a file in the wiki's place ("Publish a folder's
+// features to files"): the checked features saved as one zip, each its own
+// HTML file to copy into Confluence by hand — no parent page, no token,
+// nothing sent to the wiki.
 
 /** A feature under the folder, with the page it links and its last parent. */
 export interface FolderFeature {
@@ -138,15 +149,20 @@ function FeatureRowStatus({
 }
 
 export function ConfluenceFolderPublishDialog({
+  folderPath,
   folderLabel,
   features,
   wikis,
+  initialTarget,
   trapRef,
   onPublished,
   onFinished,
+  onSavedFile,
   onClose,
   onOpenLogs,
 }: {
+  /** The folder's path in the data repo, for its routes. */
+  folderPath: string;
   /** The folder as the sidebar names it. */
   folderLabel: string;
   /**
@@ -156,21 +172,30 @@ export function ConfluenceFolderPublishDialog({
    */
   features: FolderFeature[] | null;
   wikis: ConfluenceWiki[];
+  /** Where the publish goes when the dialog opens; the target chosen last when absent. */
+  initialTarget?: PublishTarget;
   trapRef?: Ref<HTMLDivElement>;
   /** One feature published, with the feature as saved. */
   onPublished: (file: string, result: ConfluencePublishResult) => void;
   /** Every checked feature published: the dialog's work is done. */
   onFinished: (results: ConfluencePublishResult[]) => void;
+  /** The checked features were saved as a zip of files instead; `count` says how many. */
+  onSavedFile?: (saved: SavedFile, count: number) => void;
   onClose: () => void;
   /** Leave for the Observability page, showing Confluence's entries. */
   onOpenLogs?: () => void;
 }) {
+  const [target, setTarget] = useState<PublishTarget>(() => initialTarget ?? storedPublishTarget());
   const [parentUrl, setParentUrl] = useState(() => commonParentUrl(features ?? []));
   const [scope, setScope] = useState<PublishScope>("all");
   const [checked, setChecked] = useState<Set<string>>(() => new Set((features ?? []).map((f) => f.file)));
   const [states, setStates] = useState<Map<string, RowState>>(new Map());
   const [busy, setBusy] = useState(false);
-  const problem = parentUrlProblem(parentUrl, wikis);
+  /** Why the files could not be written. */
+  const [fileError, setFileError] = useState<string | null>(null);
+  const toFile = target === "file";
+  // Files need no parent page and no token.
+  const problem = toFile ? null : parentUrlProblem(parentUrl, wikis);
 
   // A new parent or scope makes a new run: what the last one did no longer holds.
   const restart = () => setStates(new Map());
@@ -180,6 +205,17 @@ export function ConfluenceFolderPublishDialog({
   const publish = async () => {
     if (problem || busy || pending.length === 0) return;
     setBusy(true);
+    if (toFile) {
+      setFileError(null);
+      const saved = await postConfluenceFile(`/api/folders/${encodeURIComponent(folderPath)}/confluence/file`, {
+        scope,
+        files: pending,
+      });
+      setBusy(false);
+      if (saved.kind === "failed") setFileError(saved.error);
+      else onSavedFile?.(saved.file, pending.length);
+      return;
+    }
     // Publish anyway answers the conflicts shown; nothing else is forced.
     const force = new Set(conflicts);
     const next = new Map(states);
@@ -201,7 +237,12 @@ export function ConfluenceFolderPublishDialog({
   };
 
   const count = (n: number) => `${n} feature${n === 1 ? "" : "s"}`;
-  const label = busy
+  const fileLabel = busy
+    ? "Saving…"
+    : pending.length > 0
+      ? `Save ${pending.length} file${pending.length === 1 ? "" : "s"}`
+      : "Save files";
+  const pageLabel = busy
     ? "Publishing…"
     : conflicts.length > 0
       ? "Publish anyway"
@@ -210,6 +251,7 @@ export function ConfluenceFolderPublishDialog({
         : pending.length > 0
           ? `Publish ${count(pending.length)}`
           : "Publish";
+  const label = toFile ? fileLabel : pageLabel;
 
   return (
     <div className="dialog-backdrop" {...backdropDismiss(busy ? () => {} : onClose)}>
@@ -229,25 +271,48 @@ export function ConfluenceFolderPublishDialog({
           }}
         >
           <h3>Publish to Confluence</h3>
-          <p>
-            Each feature in <strong>{folderLabel}</strong> becomes its own page under the parent page; a feature
-            published before updates its page.
-          </p>
-          <label>
-            Parent page url
-            <input
-              aria-label="Parent page url"
-              autoFocus
-              value={parentUrl}
-              disabled={busy}
-              onChange={(e) => {
-                setParentUrl(e.target.value);
-                restart();
-              }}
-              placeholder="https://wiki.acme.com/spaces/ABC/pages/99999/Parent+Page"
-            />
-          </label>
-          {parentUrl.trim() && problem && <p className="hint">{problem}</p>}
+          <PromptChoices
+            name="confluence-target"
+            label="Publish to"
+            choices={TARGETS}
+            value={target}
+            onChange={(v) => {
+              if (busy) return;
+              const next = v === "file" ? "file" : "confluence";
+              setTarget(next);
+              storePublishTarget(next);
+              setFileError(null);
+              restart();
+            }}
+          />
+          {toFile ? (
+            <p>
+              Each feature in <strong>{folderLabel}</strong> is saved as an HTML file of its page, all in one zip: open
+              a file and copy its page into Confluence. Nothing is sent to the wiki, and the features link no pages.
+            </p>
+          ) : (
+            <>
+              <p>
+                Each feature in <strong>{folderLabel}</strong> becomes its own page under the parent page; a feature
+                published before updates its page.
+              </p>
+              <label>
+                Parent page url
+                <input
+                  aria-label="Parent page url"
+                  autoFocus
+                  value={parentUrl}
+                  disabled={busy}
+                  onChange={(e) => {
+                    setParentUrl(e.target.value);
+                    restart();
+                  }}
+                  placeholder="https://wiki.acme.com/spaces/ABC/pages/99999/Parent+Page"
+                />
+              </label>
+              {parentUrl.trim() && problem && <p className="hint">{problem}</p>}
+            </>
+          )}
           <PromptChoices
             label="Scenarios"
             choices={SCOPES}
@@ -283,11 +348,14 @@ export function ConfluenceFolderPublishDialog({
                       />
                       {f.name}
                     </label>
-                    <FeatureRowStatus
-                      feature={f}
-                      state={states.get(f.file) ?? { kind: "waiting" }}
-                      onOpenLogs={onOpenLogs}
-                    />
+                    {/* A file is neither a new page nor an update of one. */}
+                    {!toFile && (
+                      <FeatureRowStatus
+                        feature={f}
+                        state={states.get(f.file) ?? { kind: "waiting" }}
+                        onOpenLogs={onOpenLogs}
+                      />
+                    )}
                   </li>
                 ))}
               </ul>
@@ -299,6 +367,7 @@ export function ConfluenceFolderPublishDialog({
               last published from here. Publish anyway replaces those changes.
             </p>
           )}
+          {fileError && <FailureLine service="Confluence" error={fileError} details={null} onOpenLogs={onOpenLogs} />}
           <div className="dialog-actions">
             <button type="button" className="btn btn-secondary" onClick={onClose} disabled={busy}>
               {states.size > 0 ? "Close" : "Cancel"}

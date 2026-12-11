@@ -6074,14 +6074,14 @@ export function App() {
         <PageSection
           id="settings-confluence"
           title="Confluence"
-          hint="Publish features as pages of a Confluence wiki, from a feature's ⋯ menu. One personal access token per wiki, kept on this device."
+          hint="Publish features as pages of a Confluence wiki, from a feature's ⋯ menu, or as files to copy into it by hand. One personal access token per wiki, kept on this device."
         >
           <label className="settings-row">
             <span className="settings-row-label">
               Publish pages to Confluence
               <span className="settings-row-hint">
                 {settingsConfluenceEnabledDraft
-                  ? `With a token for the wiki, a feature's ⋯ menu offers "Publish to Confluence…", a folder's offers it for all its features, "Import from Confluence…" reads pages into a new feature, and a coding-agent session can read the wiki.`
+                  ? `With a token for the wiki, a feature's ⋯ menu offers "Publish to Confluence…", a folder's offers it for all its features, "Import from Confluence…" reads pages into a new feature, and a coding-agent session can read the wiki. Without one, "Publish to Confluence…" can still save a page as a file to copy into the wiki.`
                   : "Confluence is off: nothing in the app offers publishing to or importing from Confluence, and agent sessions cannot read the wiki. Tokens already saved are kept."}
               </span>
             </span>

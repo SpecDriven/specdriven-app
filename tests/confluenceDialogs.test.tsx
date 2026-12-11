@@ -16,6 +16,7 @@ import {
   type RowState,
 } from "../src/frontend/ConfluenceFolderPublishDialog";
 import type { ConfluencePublishResult, PublishOutcome } from "../src/frontend/ConfluencePublishDialog";
+import { dispositionFileName } from "../src/frontend/saveFile";
 
 const html = (el: React.ReactElement) => renderToStaticMarkup(el);
 const noop = () => {};
@@ -100,6 +101,48 @@ describe("ConfluencePublishDialog", () => {
     expect(markup).toContain("No token for https://wiki.acme.com");
     expect(markup).toMatch(/<button type="submit" class="btn btn-primary" disabled="">Publish<\/button>/);
   });
+
+  test("offers Confluence or a file to publish to, Confluence until a file was chosen", () => {
+    const markup = html(
+      <ConfluencePublishDialog file="f" featureName="F" initialParentUrl={PARENT} wikis={[WIKI]} onPublished={noop} onClose={noop} />,
+    );
+    expect(markup).toContain('role="radiogroup" aria-label="Publish to"');
+    expect(markup).toContain('aria-label="Confluence" name="confluence-target" checked="" value="confluence"');
+    expect(markup).toContain('aria-label="A file" name="confluence-target" value="file"');
+    // Its own group: choosing a target leaves the scope's radios alone.
+    expect(markup).toContain('aria-label="All scenarios" name="modal-choice" checked="" value="all"');
+  });
+
+  test("a file asks for no parent page and no token, and Save file is ready", () => {
+    const markup = html(
+      <ConfluencePublishDialog
+        file="specs/quote.feature.md"
+        featureName="Quote Policy"
+        linkedUrl="https://wiki.acme.com/spaces/ABC/pages/5/F"
+        initialParentUrl=""
+        wikis={[]}
+        initialTarget="file"
+        onPublished={noop}
+        onClose={noop}
+      />,
+    );
+    expect(markup).toContain('aria-label="A file" name="confluence-target" checked="" value="file"');
+    expect(markup).toContain("<strong>Quote Policy</strong> is saved as an HTML file of its page");
+    expect(markup).toContain("Nothing is sent to the wiki, and the feature links no page.");
+    expect(markup).not.toContain('aria-label="Parent page url"');
+    expect(markup).not.toContain("No token for");
+    expect(markup).not.toContain("publishing again updates");
+    expect(markup).toContain('aria-label="Published scenarios only"');
+    expect(markup).toMatch(/<button type="submit" class="btn btn-primary">Save file<\/button>/);
+  });
+
+  test("the saved file takes the name the server gave it", () => {
+    expect(dispositionFileName(`attachment; filename="quote-policy.html"; filename*=UTF-8''quote-policy.html`)).toBe("quote-policy.html");
+    expect(dispositionFileName(`attachment; filename="_.zip"; filename*=UTF-8''%C3%A9t%C3%A9.zip`)).toBe("été.zip");
+    expect(dispositionFileName('attachment; filename="plain.html"')).toBe("plain.html");
+    expect(dispositionFileName("attachment")).toBeNull();
+    expect(dispositionFileName(null)).toBeNull();
+  });
 });
 
 describe("ConfluenceFolderPublishDialog", () => {
@@ -107,12 +150,14 @@ describe("ConfluenceFolderPublishDialog", () => {
     { file: "specs/billing/invoices.feature.md", name: "Invoices", linkedUrl: "https://wiki.acme.com/spaces/ABC/pages/5/Invoices", parentUrl: PARENT },
     { file: "specs/billing/tax/vat.feature.md", name: "VAT" },
   ];
-  const folderDialog = (features: FolderFeature[] | null, wikis = [WIKI]) =>
+  const folderDialog = (features: FolderFeature[] | null, wikis = [WIKI], target?: "confluence" | "file") =>
     html(
       <ConfluenceFolderPublishDialog
+        folderPath="specs/billing"
         folderLabel="Billing"
         features={features}
         wikis={wikis}
+        initialTarget={target}
         onPublished={noop}
         onFinished={noop}
         onClose={noop}
@@ -146,6 +191,21 @@ describe("ConfluenceFolderPublishDialog", () => {
     const markup = folderDialog(FEATURES, []);
     expect(markup).toContain("No token for https://wiki.acme.com");
     expect(markup).toMatch(/<button type="submit" class="btn btn-primary" disabled="">Publish 2 features<\/button>/);
+  });
+
+  test("files ask for no parent page or token, each feature is checked, and Save says how many files", () => {
+    const markup = folderDialog(FEATURES, [], "file");
+    expect(markup).toContain('aria-label="A file" name="confluence-target" checked="" value="file"');
+    expect(markup).toContain("Each feature in <strong>Billing</strong> is saved as an HTML file of its page, all in one zip");
+    expect(markup).not.toContain('aria-label="Parent page url"');
+    expect(markup).not.toContain("No token for");
+    expect(markup).toMatch(/type="checkbox" aria-label="Invoices" checked=""/);
+    expect(markup).toMatch(/type="checkbox" aria-label="VAT" checked=""/);
+    // A file is neither a new page nor an update of one.
+    expect(markup).not.toContain("New page");
+    expect(markup).not.toContain("Updates <a");
+    expect(markup).toMatch(/<button type="submit" class="btn btn-primary">Save 2 files<\/button>/);
+    expect(folderDialog([], [], "file")).toMatch(/disabled="">Save files<\/button>/);
   });
 
   test("offers the parent most of the folder's features were last published under", () => {
