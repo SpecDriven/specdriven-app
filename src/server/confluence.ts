@@ -7,6 +7,8 @@
 // (a new version) after that — found by the page the feature already links,
 // else by its title, which Confluence keeps unique within a space.
 
+import { AsyncLocalStorage } from "node:async_hooks";
+import { pauseBefore } from "./confluencePause";
 import type { ParentPageRef } from "./confluenceUrl";
 import { BODY_EXCERPT_CHARS, bodyExcerpt, failureAttributes, type FailureDetails } from "./httpFailure";
 import { getLogger } from "./telemetry";
@@ -53,7 +55,73 @@ interface Init {
   expected?: number[];
 }
 
-/** One request to a wiki's REST API, with the token and headers it wants. */
+// --- Pacing ------------------------------------------------------------------------
+
+/** The clock a paced call waits by; a test hands in its own. */
+export interface PaceClock {
+  now(): number;
+  sleep(ms: number): Promise<void>;
+}
+
+const wallClock: PaceClock = {
+  now: () => Date.now(),
+  sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+};
+
+/** The pause the calls made inside withCallPause keep, and the clock they keep it by. */
+const pacing = new AsyncLocalStorage<{ pauseMs: number; clock: PaceClock }>();
+/** Per wiki: when its last paced call ended, and the paced calls waiting their turn. */
+const lastCallEnded = new Map<string, number>();
+const turns = new Map<string, Promise<void>>();
+
+/**
+ * Run `run` with a pause between its calls to a wiki (specs/external-links/
+ * confluence-wiki.feature.md "Publishing pauses between its calls to the
+ * wiki"): each call it makes — however deep, through any function of this
+ * module — waits until `pauseMs` has passed since the last paced call to
+ * that wiki ended, so a run of publishes stays under the wiki's rate limit.
+ * The wait spans runs: a folder's features are published one request after
+ * another, and the first call of each waits out the last call of the one
+ * before. Paced calls to one wiki go one at a time; a wiki's first call, or
+ * one made after the pause has passed on its own, is sent at once. Calls
+ * made outside — an import, the agent's reads, a token check — are not
+ * paced. A pause of 0 paces nothing.
+ */
+export function withCallPause<T>(pauseMs: number, run: () => Promise<T>, clock: PaceClock = wallClock): Promise<T> {
+  return pacing.run({ pauseMs, clock }, run);
+}
+
+/** Forget when each wiki was last called: the next paced call to any is sent at once. */
+export function forgetCallPauses(): void {
+  lastCallEnded.clear();
+}
+
+/** Send one call to a wiki in its turn, after what is left of the pause. */
+async function paced<T>(base: string, send: () => Promise<T>): Promise<T> {
+  const pace = pacing.getStore();
+  if (!pace || pace.pauseMs <= 0) return send();
+  const before = turns.get(base) ?? Promise.resolve();
+  let done!: () => void;
+  const sent = new Promise<void>((resolve) => (done = resolve));
+  // The next call's turn comes once every call before it has been sent.
+  const mine = before.then(() => sent);
+  turns.set(base, mine);
+  await before;
+  try {
+    const wait = pauseBefore(lastCallEnded.get(base), pace.clock.now(), pace.pauseMs);
+    if (wait > 0) await pace.clock.sleep(wait);
+    return await send();
+  } finally {
+    lastCallEnded.set(base, pace.clock.now());
+    if (turns.get(base) === mine) turns.delete(base);
+    done();
+  }
+}
+
+/**
+ * One request to a wiki's REST API, with the token and headers it wants —
+ * paced when made inside withCallPause.
+ */
 export async function confluenceRequest(base: string, path: string, token: string, init: Init = {}): Promise<Response> {
   const headers: Record<string, string> = {
     Accept: "application/json",
@@ -67,12 +135,14 @@ export async function confluenceRequest(base: string, path: string, token: strin
   const url = `${base}${path}`;
   let res: Response;
   try {
-    res = await fetch(url, {
-      method,
-      headers,
-      body: init.json !== undefined ? JSON.stringify(init.json) : init.form,
-      redirect: "manual",
-    });
+    res = await paced(base, () =>
+      fetch(url, {
+        method,
+        headers,
+        body: init.json !== undefined ? JSON.stringify(init.json) : init.form,
+        redirect: "manual",
+      }),
+    );
   } catch (e) {
     const cause = (e as Error).message;
     throw logFailure(

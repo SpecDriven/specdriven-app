@@ -52,6 +52,17 @@ describe("settingsFileSections", () => {
     expect(row(sections, "reloadFrequencySeconds")!.value).toEqual({ kind: "text", text: "Off" });
   });
 
+  test("the pause between calls to Confluence reads in seconds, and 0 as Off", () => {
+    const sections = settingsFileSections({ confluencePauseSeconds: 1.5 }, HOME);
+    expect(row(sections, "confluencePauseSeconds")).toMatchObject({
+      section: "Integrations",
+      label: "Pause between calls to Confluence",
+      value: { kind: "text", text: "1.5 seconds" },
+    });
+    const off = settingsFileSections({ confluencePauseSeconds: 0 }, HOME);
+    expect(row(off, "confluencePauseSeconds")!.value).toEqual({ kind: "text", text: "Off" });
+  });
+
   test("recent folders are a list of paths from ~ with their kind", () => {
     const sections = settingsFileSections(
       {
