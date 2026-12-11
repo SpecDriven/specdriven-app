@@ -14,7 +14,13 @@ import { handleApi, reloader } from "../src/server/api";
 import { createFeature, readFeature, readFeatureView, saveConfluencePage, saveFeature } from "../src/server/features";
 import { readState, writeState } from "../src/server/state";
 import { queryLogs } from "../src/server/logs";
-import { BODY_EXCERPT_CHARS, bodyExcerpt } from "../src/server/confluence";
+import {
+  BODY_EXCERPT_CHARS,
+  bodyExcerpt,
+  forgetResolvedParent,
+  PARENT_MEMORY_MS,
+  resolveParentOnce,
+} from "../src/server/confluence";
 import { setProjectionOptions, projectionOptions } from "../src/server/automerge/project";
 import {
   confluenceToken,
@@ -61,21 +67,33 @@ let attachments: Map<string, Map<string, { bytes: Uint8Array; type: string }>>;
 let nextId: number;
 /** The next PUT finds the page a version on — someone saved it in between. */
 let bumpOnPut = false;
+/** Creating a page is refused with a 400 saying this. */
+let refuseCreate: string | undefined;
 let seen: { method: string; path: string; auth: string | null; body: unknown }[];
 
-function rawPage(p: StubPage) {
+/**
+ * A page as Confluence answers it. A lookup (`expand` given) gets only the
+ * parts its `expand` names, the rest left collapsed; an answer to a create
+ * or an update carries them all.
+ */
+function rawPage(p: StubPage, expand?: string | null) {
+  const wants = (part: string) => expand === undefined || (expand ?? "").split(",").includes(part);
   return {
     id: p.id,
     type: "page",
     title: p.title,
-    space: { key: p.spaceKey },
-    version: {
-      number: p.version,
-      ...(p.by ? { by: { type: "known", username: p.by.toLowerCase(), displayName: p.by } } : {}),
-      ...(p.when ? { when: p.when } : {}),
-      ...(p.message !== undefined ? { message: p.message } : {}),
-    },
-    ancestors: p.ancestors.map((id) => ({ id })),
+    ...(wants("space") ? { space: { key: p.spaceKey } } : {}),
+    ...(wants("version")
+      ? {
+          version: {
+            number: p.version,
+            ...(p.by ? { by: { type: "known", username: p.by.toLowerCase(), displayName: p.by } } : {}),
+            ...(p.when ? { when: p.when } : {}),
+            ...(p.message !== undefined ? { message: p.message } : {}),
+          },
+        }
+      : {}),
+    ...(wants("ancestors") ? { ancestors: p.ancestors.map((id) => ({ id })) } : {}),
     _links: { base: wiki, webui: `/spaces/${p.spaceKey}/pages/${p.id}/${encodeURIComponent(p.title)}` },
   };
 }
@@ -134,11 +152,17 @@ function stubConfluence(): string {
       if (url.pathname === "/rest/api/content" && req.method === "GET") {
         const key = url.searchParams.get("spaceKey");
         const title = url.searchParams.get("title");
-        const results = [...pages.values()].filter((p) => p.spaceKey === key && p.title === title).map(rawPage);
+        const expand = url.searchParams.get("expand");
+        const results = [...pages.values()]
+          .filter((p) => p.spaceKey === key && p.title === title)
+          .map((p) => rawPage(p, expand));
         return Response.json({ results, size: results.length });
       }
       if (url.pathname === "/rest/api/content" && req.method === "POST") {
         const b = body as { title: string; space: { key: string }; ancestors: { id: string }[]; body: { storage: { value: string } } };
+        if (refuseCreate) return problem(400, refuseCreate);
+        // Confluence refuses a page under a parent it does not have.
+        if (!pages.has(b.ancestors[0]!.id)) return problem(400, "The parent ID specified does not exist");
         if ([...pages.values()].some((p) => p.spaceKey === b.space.key && p.title === b.title)) {
           return problem(400, "A page with this title already exists");
         }
@@ -157,7 +181,7 @@ function stubConfluence(): string {
       if (m) {
         const page = pages.get(m[1]!);
         if (!page) return problem(404, "No content found");
-        if (req.method === "GET") return Response.json(rawPage(page));
+        if (req.method === "GET") return Response.json(rawPage(page, url.searchParams.get("expand")));
         if (req.method === "PUT") {
           const b = body as {
             title: string;
@@ -207,10 +231,12 @@ beforeEach(async () => {
   await saveFeature(data, FILE, SAMPLE);
   // Confluence on; the off case is its own test.
   await writeState({ dataRepo: data, confluenceEnabled: true }, root);
+  forgetResolvedParent();
   pages = new Map();
   attachments = new Map();
   nextId = 100;
   bumpOnPut = false;
+  refuseCreate = undefined;
   seen = [];
   wiki = stubConfluence();
   pages.set("1", { id: "1", title: "Specs", spaceKey: "ABC", version: 1, ancestors: [], body: "" });
@@ -416,6 +442,101 @@ describe("publishing a feature", () => {
     expect(res.status).toBe(200);
     expect(pages.get(String(res.body.id))!.ancestors).toEqual(["1"]);
     expect(seen.some((r) => r.path.startsWith("/rest/api/content?spaceKey=ABC&title=Specs"))).toBe(true);
+  });
+
+  test("a first publish creates the page without looking its title up first", async () => {
+    await saveToken();
+    seen = [];
+    expect((await publish(parentUrl())).body).toMatchObject({ id: "100", created: true });
+    // The parent for its space, then the create: no title lookup.
+    expect(seen.map((r) => `${r.method} ${r.path}`)).toEqual([
+      "GET /rest/api/content/1?expand=space",
+      "POST /rest/api/content",
+    ]);
+  });
+
+  test("a title already taken is looked up only once Confluence refuses the create", async () => {
+    await saveToken();
+    pages.set("50", { id: "50", title: "Quote Policy", spaceKey: "ABC", version: 4, ancestors: ["1"], body: "old" });
+    seen = [];
+    expect((await publish(parentUrl())).body).toMatchObject({ id: "50", created: false });
+    // One page at most, with its version and what is above it — the space is the parent's.
+    expect(seen.map((r) => `${r.method} ${r.path}`)).toEqual([
+      "GET /rest/api/content/1?expand=space",
+      "POST /rest/api/content",
+      "GET /rest/api/content?spaceKey=ABC&title=Quote%20Policy&type=page&status=current&limit=1&expand=version,ancestors",
+      "PUT /rest/api/content/50",
+    ]);
+    // The refused create was expected and answered, so the log has none of it.
+    const { entries } = await queryLogs({ components: ["confluence"], q: `${wiki}/rest/api/content` });
+    expect(entries.filter((e) => e.attributes["http.request.method"] === "POST")).toEqual([]);
+  });
+
+  test("a create Confluence refuses for another reason fails as it did, and is logged", async () => {
+    await saveToken();
+    // A parent in a space where the stub holds no page of that title, and a
+    // create the wiki refuses with a 400 of its own.
+    refuseCreate = "Space does not exist";
+    const res = await publish(parentUrl());
+    expect(res.status).toBe(502);
+    expect(res.body.error).toBe("Confluence answered HTTP 400: Space does not exist");
+    const { entries } = await queryLogs({ components: ["confluence"], q: `${wiki}/rest/api/content` });
+    expect(entries.some((e) => e.message === "Confluence answered HTTP 400: Space does not exist")).toBe(true);
+  });
+
+  test("publishing again reads the linked page by its id, without what is above it", async () => {
+    await saveToken();
+    await publish(parentUrl());
+    seen = [];
+    expect((await publish(parentUrl())).body).toMatchObject({ id: "100", created: false });
+    expect(seen.map((r) => `${r.method} ${r.path}`)).toEqual([
+      "GET /rest/api/content/100?expand=space,version",
+      "PUT /rest/api/content/100",
+    ]);
+  });
+
+  test("the parent page is looked up once for a run of publishes under it", async () => {
+    await saveToken();
+    await createFeature(data, "Claims");
+    const other = "specs/claims.feature.md";
+    const publishFile = (file: string) =>
+      call("POST", `/api/features/${encodeURIComponent(file)}/confluence`, { parentUrl: `${wiki}/display/ABC/Specs`, scope: "all" });
+    expect((await publishFile(FILE)).status).toBe(200);
+    expect((await publishFile(other)).status).toBe(200);
+    expect((await publishFile(FILE)).status).toBe(200);
+    const parentLookups = seen.filter((r) => r.method === "GET" && r.path.includes("title=Specs"));
+    expect(parentLookups.map((r) => r.path)).toEqual([
+      "/rest/api/content?spaceKey=ABC&title=Specs&type=page&status=current&limit=1&expand=space",
+    ]);
+  });
+
+  test("a remembered parent is looked up again after five minutes, or once a publish under it is refused", async () => {
+    await saveToken();
+    const ref = { base: wiki, pageId: "1" };
+    const lookups = () => seen.filter((r) => r.path === "/rest/api/content/1?expand=space").length;
+    const t0 = 1_000_000;
+    expect(await resolveParentOnce(wiki, GOOD, ref, t0)).toEqual({ id: "1", spaceKey: "ABC" });
+    await resolveParentOnce(wiki, GOOD, ref, t0 + PARENT_MEMORY_MS - 1);
+    expect(lookups()).toBe(1);
+    await resolveParentOnce(wiki, GOOD, ref, t0 + PARENT_MEMORY_MS);
+    expect(lookups()).toBe(2);
+
+    // The parent is deleted in Confluence: the create under it is refused,
+    // and the next publish asks for the parent again rather than trusting
+    // what it remembered.
+    forgetResolvedParent();
+    seen = [];
+    expect((await publish(parentUrl())).status).toBe(200);
+    pages.delete("1");
+    await createFeature(data, "Claims");
+    const claims = () =>
+      call("POST", `/api/features/${encodeURIComponent("specs/claims.feature.md")}/confluence`, { parentUrl: parentUrl(), scope: "all" });
+    expect((await claims()).status).toBeGreaterThanOrEqual(400);
+    expect(lookups()).toBe(1);
+    const again = await claims();
+    expect(again.status).toBe(404);
+    expect(again.body.error).toContain("no page 1");
+    expect(lookups()).toBe(2);
   });
 
   test("published only leaves the proposed scenarios out of the page", async () => {

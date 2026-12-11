@@ -46,6 +46,11 @@ interface Init {
   json?: unknown;
   /** A multipart body (an attachment upload); fetch writes its content type. */
   form?: FormData;
+  /**
+   * Statuses the caller expects and answers itself: a refusal with one of
+   * them is thrown as any other but not written to the log.
+   */
+  expected?: number[];
 }
 
 /** One request to a wiki's REST API, with the token and headers it wants. */
@@ -89,7 +94,10 @@ export async function confluenceRequest(base: string, path: string, token: strin
       ),
     );
   }
-  if (!res.ok) throw logFailure(await describeFailure(res, await answered(method, url, res)));
+  if (!res.ok) {
+    const error = describeFailure(res, await answered(method, url, res));
+    throw init.expected?.includes(res.status) ? error : logFailure(error);
+  }
   return res;
 }
 
@@ -268,12 +276,31 @@ export async function validateToken(base: string, token: string): Promise<{ user
   return { user: user.displayName || user.username || user.userKey! };
 }
 
-/** A page by id, or null when Confluence has none (a deleted page). */
-export async function getPage(base: string, token: string, id: string): Promise<PageInfo | null> {
+/**
+ * What a lookup asks Confluence to fill in beyond the page itself — each a
+ * part the answer would otherwise leave collapsed. A caller names only what
+ * it reads, so the wiki does no more work than the publish needs: `space`
+ * for the page's space key, `version` for its number, author and time,
+ * `ancestors` for the pages above it (the costly one — every ancestor comes
+ * back as a page of its own).
+ */
+export type PageExpand = "space" | "version" | "ancestors";
+
+/**
+ * A page by id, or null when Confluence has none (a deleted page). Only the
+ * parts named in `expand` are filled in; the rest of the PageInfo holds its
+ * defaults (no space key, version 1, no ancestors).
+ */
+export async function getPage(
+  base: string,
+  token: string,
+  id: string,
+  expand: PageExpand[] = ["space", "version", "ancestors"],
+): Promise<PageInfo | null> {
   try {
     const raw = await confluence<RawPage>(
       base,
-      `/rest/api/content/${encodeURIComponent(id)}?expand=space,version,ancestors`,
+      `/rest/api/content/${encodeURIComponent(id)}?expand=${expand.join(",")}`,
       token,
     );
     return pageInfo(base, raw);
@@ -316,14 +343,19 @@ export async function getPageBody(base: string, token: string, id: string): Prom
   };
 }
 
-/** The current page titled `title` in a space, or null. */
+/**
+ * The current page titled `title` in a space, or null — one page at most
+ * (a title is unique within a space), with only the parts named in `expand`
+ * filled in, as getPage does.
+ */
 export async function findPageByTitle(
   base: string,
   token: string,
   spaceKey: string,
   title: string,
+  expand: PageExpand[] = ["space", "version", "ancestors"],
 ): Promise<PageInfo | null> {
-  const query = `spaceKey=${encodeURIComponent(spaceKey)}&title=${encodeURIComponent(title)}&type=page&status=current&expand=space,version,ancestors`;
+  const query = `spaceKey=${encodeURIComponent(spaceKey)}&title=${encodeURIComponent(title)}&type=page&status=current&limit=1&expand=${expand.join(",")}`;
   const found = await confluence<{ results?: RawPage[] }>(base, `/rest/api/content?${query}`, token);
   const raw = found.results?.[0];
   return raw ? pageInfo(base, raw, spaceKey) : null;
@@ -405,18 +437,55 @@ export async function resolveParent(
   ref: ParentPageRef,
 ): Promise<{ id: string; spaceKey: string }> {
   if (ref.pageId) {
-    const page = await getPage(base, token, ref.pageId);
+    // Only the parent's id and space are read.
+    const page = await getPage(base, token, ref.pageId, ["space"]);
     if (!page) throw new ConfluenceError(`Confluence has no page ${ref.pageId}, or the token cannot see it.`, 404);
     return { id: page.id, spaceKey: page.spaceKey || ref.spaceKey || "" };
   }
   if (ref.spaceKey && ref.title) {
-    const page = await findPageByTitle(base, token, ref.spaceKey, ref.title);
+    const page = await findPageByTitle(base, token, ref.spaceKey, ref.title, ["space"]);
     if (!page) {
       throw new ConfluenceError(`Confluence has no page titled “${ref.title}” in space ${ref.spaceKey}.`, 404);
     }
     return { id: page.id, spaceKey: page.spaceKey };
   }
   throw new ConfluenceError("The parent page url names no page", 400);
+}
+
+/** How long a parent page a publish resolved is remembered. */
+export const PARENT_MEMORY_MS = 5 * 60_000;
+const resolvedParents = new Map<string, { parent: { id: string; spaceKey: string }; at: number }>();
+const parentKey = (ref: ParentPageRef) => [ref.base, ref.pageId ?? "", ref.spaceKey ?? "", ref.title ?? ""].join("\n");
+
+/**
+ * The parent page a publish goes under, looked up once and remembered for
+ * five minutes: a folder's features are published one after another under
+ * one parent, and asking the wiki for it before each is a call per feature
+ * its rate limit counts. A parent that could not be found is not remembered.
+ */
+export async function resolveParentOnce(
+  base: string,
+  token: string,
+  ref: ParentPageRef,
+  now: number = Date.now(),
+): Promise<{ id: string; spaceKey: string }> {
+  const key = parentKey(ref);
+  const known = resolvedParents.get(key);
+  if (known && now - known.at < PARENT_MEMORY_MS) return known.parent;
+  resolvedParents.delete(key);
+  const parent = await resolveParent(base, token, ref);
+  resolvedParents.set(key, { parent, at: now });
+  return parent;
+}
+
+/**
+ * Forget a remembered parent — after a publish under it was refused in a
+ * way a moved or deleted parent would explain — or, with no `ref`, all of
+ * them.
+ */
+export function forgetResolvedParent(ref?: ParentPageRef): void {
+  if (ref) resolvedParents.delete(parentKey(ref));
+  else resolvedParents.clear();
 }
 
 interface PageFields {
@@ -437,8 +506,16 @@ function contentBody(p: PageFields) {
   };
 }
 
-export async function createPage(base: string, token: string, p: PageFields): Promise<PageInfo> {
-  const raw = await confluence<RawPage>(base, "/rest/api/content", token, { method: "POST", json: contentBody(p) });
+/**
+ * A new page. `expected` names the refusals the caller answers itself
+ * (publishFeaturePage, a title already taken), which are then not logged.
+ */
+export async function createPage(base: string, token: string, p: PageFields, expected?: number[]): Promise<PageInfo> {
+  const raw = await confluence<RawPage>(base, "/rest/api/content", token, {
+    method: "POST",
+    json: contentBody(p),
+    expected,
+  });
   return pageInfo(base, raw, p.spaceKey);
 }
 
@@ -471,8 +548,9 @@ export interface PublishedPage {
  * Publish a feature's page under a parent: update the page the feature
  * already links (`existingPageId`) when it still exists, else the page of the
  * same title under that parent, else create one. A page of the same title
- * elsewhere in the space is refused rather than taken over — Confluence keeps
- * titles unique per space, so creating one would fail anyway.
+ * elsewhere in the space is refused rather than taken over. With no linked
+ * page the create is tried first and the title looked up only when
+ * Confluence refuses it, so a first publish is one call.
  *
  * The linked page is checked against `lastVersion`, the version the app
  * last published: a page past it was changed in Confluence since, and is
@@ -498,7 +576,9 @@ export async function publishFeaturePage(p: {
     version: page.version,
   });
   if (p.existingPageId) {
-    const linked = await getPage(p.base, p.token, p.existingPageId);
+    // The linked page is updated where it is: its version (for the check
+    // and the next number) and its space are read, never what is above it.
+    const linked = await getPage(p.base, p.token, p.existingPageId, ["space", "version"]);
     if (linked) {
       if (p.lastVersion !== undefined && linked.version > p.lastVersion && !p.force) {
         throw new ConfluenceConflict({
@@ -519,19 +599,30 @@ export async function publishFeaturePage(p: {
       return published(page, false);
     }
   }
-  const same = await findPageByTitle(p.base, p.token, p.parent.spaceKey, p.title);
-  if (same) {
-    if (!same.ancestors.includes(p.parent.id)) {
-      throw new ConfluenceError(
-        `A page titled “${p.title}” already exists elsewhere in space ${p.parent.spaceKey}: ${same.url}`,
-        409,
-      );
-    }
-    const page = await updatePage(p.base, p.token, { ...fields, id: same.id, version: same.version });
-    return published(page, false);
+  // No linked page: the page is created straight away — one call, and no
+  // title lookup, which a wiki's rate limit is quickest to refuse. Confluence
+  // keeps titles unique within a space and answers a taken one with a 400,
+  // in the wiki's own language; only then is the title looked up, and a 400
+  // with no page of that title behind it is the failure it always was.
+  let refused: ConfluenceError;
+  try {
+    return published(await createPage(p.base, p.token, fields, [400]), true);
+  } catch (e) {
+    if (!(e instanceof ConfluenceError) || e.details?.status !== 400) throw e;
+    refused = e;
   }
-  const page = await createPage(p.base, p.token, fields);
-  return published(page, true);
+  // The space is the parent's, already known; the ancestors say whether the
+  // page of that title sits under the parent.
+  const same = await findPageByTitle(p.base, p.token, p.parent.spaceKey, p.title, ["version", "ancestors"]);
+  if (!same) throw logFailure(refused);
+  if (!same.ancestors.includes(p.parent.id)) {
+    throw new ConfluenceError(
+      `A page titled “${p.title}” already exists elsewhere in space ${p.parent.spaceKey}: ${same.url}`,
+      409,
+    );
+  }
+  const page = await updatePage(p.base, p.token, { ...fields, id: same.id, version: same.version });
+  return published(page, false);
 }
 
 /** A file to attach to a page: the name the page's body refers to it by. */
