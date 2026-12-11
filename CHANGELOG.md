@@ -4,6 +4,12 @@ What changed in each release of SpecDriven, newest first. `bun run bump` writes
 each version's section from the pull requests merged since the version before
 it ([docs/releasing.md](docs/releasing.md)).
 
+## v0.1.321 — 2026-12-11
+
+- Publish to Confluence can save a file instead: an HTML page to copy into the wiki by hand, a zip for a folder ([#560](https://github.com/SpecDriven/specdriven-app/pull/560))
+- Publishing to Confluence makes fewer calls: the page is created without a title lookup, and the parent is looked up once per run ([#559](https://github.com/SpecDriven/specdriven-app/pull/559))
+- Specs MCP server: agent sessions search, read and propose specs through twelve tools, switched on in Settings ([#558](https://github.com/SpecDriven/specdriven-app/pull/558))
+
 ## v0.1.320 — 2026-12-08
 
 - Opening a folder: a sync tick skips unchanged documents, reads do not wait for the push, and the log has durations ([#557](https://github.com/SpecDriven/specdriven-app/pull/557))
