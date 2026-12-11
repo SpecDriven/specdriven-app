@@ -159,11 +159,14 @@ export function PromptChoices({
   choices,
   value,
   onChange,
+  name = "modal-choice",
 }: {
   label?: string;
   choices: PromptChoice[];
   value: string | null;
   onChange: (value: string) => void;
+  /** The radios' group: a dialog with two sets of choices names the second. */
+  name?: string;
 }) {
   return (
     <fieldset className="choice-group" role="radiogroup" aria-label={label}>
@@ -172,7 +175,7 @@ export function PromptChoices({
         <label key={c.value} className="choice">
           <input
             type="radio"
-            name="modal-choice"
+            name={name}
             value={c.value}
             aria-label={c.label}
             checked={c.value === value}

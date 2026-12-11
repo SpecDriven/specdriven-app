@@ -179,11 +179,17 @@ export function SpecsDialogs({ app, actions }: { app: TabApp; actions: SpecsActi
           confluencePublished(data);
           setConfluencePublishOpen(false);
         }}
+        onSavedFile={(saved) => {
+          setConfluencePublishOpen(false);
+          toast.success(`Saved “${saved.name}” — open it and copy the page into Confluence`);
+          if (saved.warning) toast.error(saved.warning);
+        }}
       />
     )}
     {confluenceFolder && (
       <ConfluenceFolderPublishDialog
         key={`${confluenceFolder.path}:${confluenceFolder.features === null ? "loading" : "ready"}`}
+        folderPath={confluenceFolder.path}
         folderLabel={confluenceFolder.label}
         features={confluenceFolder.features}
         wikis={confluenceWikis}
@@ -199,6 +205,13 @@ export function SpecsDialogs({ app, actions }: { app: TabApp; actions: SpecsActi
           setFeature(featureFromResponse(data, selected));
           setDirty(false);
           markSaved();
+        }}
+        onSavedFile={(saved, count) => {
+          setConfluenceFolder(null);
+          toast.success(
+            `Saved ${count} page${count === 1 ? "" : "s"} as “${saved.name}” — open each file and copy its page into Confluence`,
+          );
+          if (saved.warning) toast.error(saved.warning);
         }}
         onFinished={(results) => {
           setConfluenceFolder(null);

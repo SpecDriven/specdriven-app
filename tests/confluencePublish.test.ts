@@ -14,6 +14,7 @@ import { handleApi, reloader } from "../src/server/api";
 import { createFeature, readFeature, readFeatureView, saveConfluencePage, saveFeature } from "../src/server/features";
 import { readState, writeState } from "../src/server/state";
 import { queryLogs } from "../src/server/logs";
+import { unzip } from "../src/plugins/host/zip";
 import {
   BODY_EXCERPT_CHARS,
   bodyExcerpt,
@@ -745,6 +746,116 @@ describe("the Confluence switch", () => {
     await writeState({ dataRepo: data, confluenceEnabled: false }, root);
     expect((await publish(parentUrl())).status).toBe(403);
     expect((await folder()).status).toBe(403);
+  });
+});
+
+// "Publish a feature to a file": for a Confluence the app cannot reach
+// through its API, the page is answered as a file to copy in by hand.
+// Nothing is asked of the wiki, no token is needed, and the feature is left
+// as it was.
+describe("publishing to a file", () => {
+  /** A route that answers a file: its status, name, text or bytes, and what it warns of. */
+  const download = async (path: string, body?: unknown) => {
+    const res = (await handleApi(
+      new Request(`http://localhost${path}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body ?? {}),
+      }),
+    ))!;
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    const warning = res.headers.get("x-specdriven-warning");
+    return {
+      status: res.status,
+      disposition: res.headers.get("content-disposition"),
+      type: res.headers.get("content-type"),
+      warning: warning === null ? undefined : decodeURIComponent(warning),
+      bytes,
+      text: new TextDecoder().decode(bytes),
+    };
+  };
+  const toFile = (scope?: string, file = FILE) =>
+    download(`/api/features/${encodeURIComponent(file)}/confluence/file`, scope === undefined ? {} : { scope });
+  const folderToFile = (folder: string, body?: unknown) =>
+    download(`/api/folders/${encodeURIComponent(folder)}/confluence/file`, body);
+
+  test("a feature is answered as an HTML file of its page, with no token and nothing asked of Confluence", async () => {
+    const before = await readFeature(data, FILE);
+    const res = await toFile();
+    expect(res.status).toBe(200);
+    // A download of opaque bytes: never a page rendered in the app's origin.
+    expect(res.type).toBe("application/octet-stream");
+    expect(res.disposition).toBe(`attachment; filename="quote-policy.html"; filename*=UTF-8''quote-policy.html`);
+    expect(res.text.startsWith("<!doctype html>")).toBe(true);
+    expect(res.text).toContain("<title>Quote Policy</title>");
+    expect(res.text).toContain('<h2><span id="S1">S1</span> · Basic Quote</h2>');
+    expect(res.text).toContain('<h2><span id="S2">S2</span> · Declined Quote</h2>');
+    expect(res.text).not.toMatch(/<\/?(ac|ri):/);
+    expect(res.warning).toBeUndefined();
+    expect(seen).toHaveLength(0);
+    // A file is no page: the feature links none and records no version.
+    expect(await readFeature(data, FILE)).toBe(before);
+    const parsed = (await readFeatureView(data, FILE))!.parsed;
+    expect(parsed.confluence).toBeUndefined();
+    expect(parsed.confluencePage).toBeUndefined();
+  });
+
+  test("published only leaves the proposed scenarios out of the file", async () => {
+    const res = await toFile("published");
+    expect(res.text).toContain("Declined Quote");
+    expect(res.text).not.toContain("Basic Quote");
+    expect((await toFile("drafts")).status).toBe(400);
+    expect((await toFile("all", "specs/nothing.feature.md")).status).toBe(404);
+  });
+
+  test("the images the app stores are embedded in the file, and one it has not is named", async () => {
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]);
+    await mkdir(join(data, ".images"), { recursive: true });
+    await writeFile(join(data, ".images", "flow-0a1b2c3d.png"), png);
+    const images = "![the flow](/api/images/flow-0a1b2c3d.png)\n\n![gone](/api/images/gone-ffffffff.png)\n\n";
+    await saveFeature(data, FILE, SAMPLE.replace("## Basic", `${images}## Basic`));
+    const res = await toFile();
+    expect(res.status).toBe(200);
+    expect(res.text).toContain(`<img src="data:image/png;base64,${Buffer.from(png).toString("base64")}" alt="the flow" />`);
+    expect(res.text).not.toContain("/api/images/");
+    expect(res.text).toContain("<em>gone</em>");
+    expect(res.warning).toBe("Not stored in the data repo, so not shown: gone-ffffffff.png");
+  });
+
+  test("a folder is answered as a zip, each feature its own file under its path in the folder", async () => {
+    await createFeature(data, "billing/Invoices", "# Invoices\n\n## Send an Invoice @v1 [proposed]\n\n- **Given** an order\n");
+    await createFeature(data, "billing/tax/VAT", "# VAT\n\n## Charge VAT @v1 [published]\n\n- **Given** a buyer in the EU\n");
+    await createFeature(data, "billing-old/Refunds", "# Refunds\n");
+    const res = await folderToFile("specs/billing", { scope: "all" });
+    expect(res.status).toBe(200);
+    expect(res.disposition).toContain('filename="billing-confluence.zip"');
+    const files = unzip(res.bytes);
+    expect(files.map((f) => f.path)).toEqual(["invoices.html", "tax/vat.html"]);
+    const text = (path: string) => new TextDecoder().decode(files.find((f) => f.path === path)!.data);
+    expect(text("invoices.html")).toContain("<title>Invoices</title>");
+    expect(text("invoices.html")).toContain("Send an Invoice");
+    expect(text("tax/vat.html")).toContain("Charge VAT");
+    expect(seen).toHaveLength(0);
+    // Only the features the dialog left checked, in the scope it chose.
+    const one = await folderToFile("specs/billing", { scope: "published", files: ["specs/billing/invoices.feature.md"] });
+    const only = unzip(one.bytes);
+    expect(only.map((f) => f.path)).toEqual(["invoices.html"]);
+    expect(new TextDecoder().decode(only[0]!.data)).not.toContain("Send an Invoice");
+    // A feature outside the folder is not the folder's to publish.
+    expect((await folderToFile("specs/billing", { files: [FILE] })).status).toBe(400);
+    expect((await folderToFile("specs/nothing")).status).toBe(400);
+    expect((await folderToFile("specs/billing", { files: "all" })).status).toBe(400);
+  });
+
+  test("a file is refused while Confluence is off, and in the hosted app", async () => {
+    await writeState({ dataRepo: data }, root); // no confluenceEnabled
+    expect((await toFile()).status).toBe(403);
+    expect((await folderToFile("specs")).status).toBe(403);
+    await writeState({ dataRepo: data, confluenceEnabled: true }, root);
+    expect((await toFile()).status).toBe(200);
+    process.env.SPECDRIVEN_HOSTED = "1";
+    expect((await toFile()).status).toBe(403);
+    expect((await folderToFile("specs")).status).toBe(403);
   });
 });
 

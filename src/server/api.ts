@@ -269,7 +269,22 @@ import {
   type PublishedPage,
 } from "./confluence";
 import { normalizeConfluenceBase, onBase, parseParentPageUrl } from "./confluenceUrl";
-import { attachmentNames, isPublishScope, renameAttachments, renderFeatureStorage } from "./confluenceStorage";
+import {
+  attachmentNames,
+  isPublishScope,
+  renameAttachments,
+  renderFeatureStorage,
+  type PublishScope,
+} from "./confluenceStorage";
+import {
+  dataUrl,
+  featureHtmlFile,
+  publishFileName,
+  PUBLISH_WARNING_HEADER,
+  storageToHtml,
+  type PublishedFile,
+} from "./confluenceFile";
+import { zipEntries, type ZipEntry } from "../plugins/host/zip";
 import {
   clearConfluenceToken,
   confluenceToken,
@@ -2998,6 +3013,105 @@ const getFolderConfluence = withDataDir(async (dir, _req, params) => {
   return json({ features });
 });
 
+// A feature's page as a file (specs/external-links/confluence-wiki.feature.md
+// "Publish a feature to a file"): the body the wiki would get, as HTML that
+// stands on its own — the images the app stores embedded — or null for a
+// feature that is not there. `missing` names the images the data repo has
+// not got, which show as their alt text.
+async function featurePageFile(
+  dir: string,
+  file: string,
+  scope: PublishScope,
+  polarity: boolean,
+): Promise<{ page: PublishedFile; missing: string[] } | null> {
+  const view = await readFeatureView(dir, file);
+  if (!view) return null;
+  const feature = view.parsed;
+  const title = feature.name.trim() || titleFromFileName(file);
+  const rendered = renderFeatureStorage(feature, scope, { polarity });
+  const urls = new Map<string, string | null>();
+  for (const stored of attachmentNames(rendered)) {
+    const bytes = await readImage(dir, stored);
+    urls.set(stored, bytes ? dataUrl(imageMime(stored), bytes) : null);
+  }
+  const html = featureHtmlFile(title, storageToHtml(rendered, (name) => urls.get(name) ?? null));
+  const missing = [...urls].flatMap(([name, url]) => (url === null ? [name] : []));
+  return { page: { name: publishFileName(file), html }, missing };
+}
+
+/** A file answered as a download: opaque bytes, never rendered in the app's origin. */
+function download(bytes: Uint8Array<ArrayBuffer>, name: string, warnings: string[]): Response {
+  const ascii = name.replace(/[^\x20-\x7e]|["\\]/g, "_");
+  return new Response(bytes, {
+    headers: {
+      "content-type": "application/octet-stream",
+      "content-disposition": `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(name)}`,
+      "cache-control": "no-store",
+      "content-security-policy": "default-src 'none'; sandbox",
+      "x-content-type-options": "nosniff",
+      // What the dialog says beside the saved file; a header holds no line break or non-ASCII.
+      ...(warnings.length > 0 ? { [PUBLISH_WARNING_HEADER]: encodeURIComponent(warnings.join(" ")) } : {}),
+    },
+  });
+}
+
+const missingImages = (names: string[]) => `Not stored in the data repo, so not shown: ${names.join(", ")}`;
+
+// Publish a feature to a file instead of the wiki: for a Confluence the app
+// cannot reach through its API. Nothing is asked of Confluence and no token
+// is read; the feature is left as it was — a file is no page to link, and
+// no version to record.
+const postPublishConfluenceFile = withDataDir(async (dir, req, params) => {
+  const state = await readState(getAppRoot());
+  if (!normalizeConfluenceEnabled(state.confluenceEnabled)) {
+    return json({ error: "Confluence is off; switch it on in Settings → Confluence." }, 403);
+  }
+  const body = (await req.json().catch(() => ({}))) as { scope?: unknown };
+  const scope = body.scope ?? "all";
+  if (!isPublishScope(scope)) return json({ error: "scope must be all or published" }, 400);
+  const made = await featurePageFile(dir, params.file!, scope, normalizeScenarioPolarity(state.scenarioPolarity));
+  if (!made) return json({ error: "Feature not found" }, 404);
+  const warnings = made.missing.length > 0 ? [missingImages(made.missing)] : [];
+  return download(new TextEncoder().encode(made.page.html), made.page.name, warnings);
+});
+
+// A folder's features to files ("Publish a folder's features to files"): one
+// zip, each feature its own HTML file under the path it has within the
+// folder. `files` names the features to put in — the ones the dialog left
+// checked — and absent means all of them.
+const postPublishFolderConfluenceFile = withDataDir(async (dir, req, params) => {
+  const state = await readState(getAppRoot());
+  if (!normalizeConfluenceEnabled(state.confluenceEnabled)) {
+    return json({ error: "Confluence is off; switch it on in Settings → Confluence." }, 403);
+  }
+  const body = (await req.json().catch(() => ({}))) as { scope?: unknown; files?: unknown };
+  const scope = body.scope ?? "all";
+  if (!isPublishScope(scope)) return json({ error: "scope must be all or published" }, 400);
+  if (body.files !== undefined && !(Array.isArray(body.files) && body.files.every((f) => typeof f === "string"))) {
+    return json({ error: "files must be a list of feature files" }, 400);
+  }
+  const folder = params.path!.replace(/\/+$/, "");
+  const prefix = `${folder}/`;
+  const wanted = body.files === undefined ? null : new Set(body.files as string[]);
+  const listed = (await listFeatures(dir)).filter(
+    (f) => f.fileName.startsWith(prefix) && (wanted === null || wanted.has(f.fileName)),
+  );
+  if (listed.length === 0) return json({ error: "No features to publish in this folder" }, 400);
+  const polarity = normalizeScenarioPolarity(state.scenarioPolarity);
+  const entries: ZipEntry[] = [];
+  const missing: string[] = [];
+  for (const f of listed) {
+    const made = await featurePageFile(dir, f.fileName, scope, polarity);
+    if (!made) continue;
+    const within = f.fileName.slice(prefix.length).split("/").slice(0, -1);
+    entries.push({ path: [...within, made.page.name].join("/"), data: new TextEncoder().encode(made.page.html) });
+    for (const name of made.missing) if (!missing.includes(name)) missing.push(name);
+  }
+  const name = `${folder.split("/").pop() || "features"}-confluence.zip`;
+  const zip = zipEntries(entries) as Uint8Array<ArrayBuffer>;
+  return download(zip, name, missing.length > 0 ? [missingImages(missing)] : []);
+});
+
 // Signing out (specs/user-info-settings.feature.md "sign out from the user
 // menu") forgets the app's own token. The GitHub CLI's account is a Git
 // access of its own, chosen in Settings, so signing out leaves gh alone.
@@ -5185,7 +5299,9 @@ const coreRoutes: [method: string, pattern: string, handler: Handler][] = [
   ["GET", "/api/features/:file", getFeature],
   ["PUT", "/api/features/:file", putFeature],
   ["POST", "/api/features/:file/confluence", unlessHosted(postPublishConfluence)],
+  ["POST", "/api/features/:file/confluence/file", unlessHosted(postPublishConfluenceFile)],
   ["GET", "/api/folders/:path/confluence", unlessHosted(getFolderConfluence)],
+  ["POST", "/api/folders/:path/confluence/file", unlessHosted(postPublishFolderConfluenceFile)],
   ["DELETE", "/api/features/:file", deleteFeatureRoute],
   ["POST", "/api/folders", postFolders],
   ["DELETE", "/api/folders/:path", deleteFolderRoute],
