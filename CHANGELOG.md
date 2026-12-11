@@ -4,6 +4,10 @@ What changed in each release of SpecDriven, newest first. `bun run bump` writes
 each version's section from the pull requests merged since the version before
 it ([docs/releasing.md](docs/releasing.md)).
 
+## v0.1.322 — 2026-12-11
+
+- Publishing to Confluence pauses between its calls to the wiki: 1.5 seconds by default, set in Settings → Confluence ([#561](https://github.com/SpecDriven/specdriven-app/pull/561))
+
 ## v0.1.321 — 2026-12-11
 
 - Publish to Confluence can save a file instead: an HTML page to copy into the wiki by hand, a zip for a folder ([#560](https://github.com/SpecDriven/specdriven-app/pull/560))
