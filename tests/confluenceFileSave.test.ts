@@ -41,10 +41,14 @@ beforeAll(() => {
     return url;
   };
   URL.revokeObjectURL = () => {};
-  const anchor = (w.HTMLAnchorElement as { prototype: { click: () => void } }).prototype;
-  anchor.click = function (this: { download: string; href: string }) {
-    downloads.push({ name: this.download, blob: blobs.get(this.href)! });
-  };
+  // Heard on this window's own document, and stopped there: nothing that
+  // other tests' windows share is touched.
+  document.addEventListener("click", (event) => {
+    const link = event.target as unknown as { download?: string; href?: string };
+    if (!link.download) return;
+    event.preventDefault();
+    downloads.push({ name: link.download, blob: blobs.get(link.href!)! });
+  });
 });
 
 afterAll(async () => {
