@@ -262,8 +262,9 @@ import {
   attachFiles,
   ConfluenceConflict,
   ConfluenceError,
+  forgetResolvedParent,
   publishFeaturePage,
-  resolveParent,
+  resolveParentOnce,
   validateToken,
   type PublishedPage,
 } from "./confluence";
@@ -2912,7 +2913,8 @@ const postPublishConfluence = withDataDir(async (dir, req, params) => {
   const xhtml = renameAttachments(rendered, new Map(images.map((i) => [i.stored, i.name])));
   let page: PublishedPage;
   try {
-    const parent = await resolveParent(ref.base, record.token, ref);
+    // The parent is looked up once for a run of publishes under it.
+    const parent = await resolveParentOnce(ref.base, record.token, ref);
     page = await publishFeaturePage({
       base: ref.base,
       token: record.token,
@@ -2925,6 +2927,9 @@ const postPublishConfluence = withDataDir(async (dir, req, params) => {
     });
   } catch (e) {
     if (e instanceof ConfluenceConflict) return json({ error: e.message, conflict: e.conflict }, 409);
+    // A refusal a moved or deleted parent would explain: the next publish
+    // looks the parent up afresh.
+    if (e instanceof ConfluenceError && [400, 403, 404].includes(e.details?.status ?? 0)) forgetResolvedParent(ref);
     // The client already logged the call that failed; the details go to the
     // dialog's detail box.
     if (e instanceof ConfluenceError) return json({ error: e.message, ...(e.details ? { details: e.details } : {}) }, e.status);
