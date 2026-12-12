@@ -8,6 +8,7 @@
 // Nothing is written to Jira.
 
 import { bodyExcerpt, failureAttributes, getLogger, jiraIssueUrl, type FailureDetails } from "../../../sdk/host";
+import { LONGEST_WAIT_SECONDS, jiraClock, paced, retryAfterSeconds, waitInWords } from "./pace";
 
 const log = getLogger("jira");
 
@@ -31,7 +32,14 @@ function logFailure(error: JiraError): JiraError {
   return error;
 }
 
-/** One GET to a site's REST API, with the token and headers it wants. */
+/**
+ * One GET to a site's REST API, with the token and headers it wants, sent
+ * in the site's turn after the pause (./pace.ts). When Jira answers "too
+ * many requests" and names a wait of a minute or less, the call waits that
+ * long — keeping its turn, so the site's other calls wait behind it — and
+ * asks once more; a second refusal, a longer wait, or none named, is the
+ * failure "Jira is busy".
+ */
 export async function jiraRequest(base: string, path: string, token: string): Promise<Response> {
   const headers: Record<string, string> = {
     Accept: "application/json",
@@ -41,7 +49,17 @@ export async function jiraRequest(base: string, path: string, token: string): Pr
   const url = `${base}${path}`;
   let res: Response;
   try {
-    res = await fetch(url, { method: "GET", headers, redirect: "manual" });
+    const ask = () => fetch(url, { method: "GET", headers, redirect: "manual" });
+    res = await paced(base, async () => {
+      const first = await ask();
+      if (first.status !== 429) return first;
+      const wait = retryAfterSeconds(first.headers.get("retry-after"), jiraClock().now());
+      if (wait === null || wait > LONGEST_WAIT_SECONDS) return first;
+      log.warn("Jira is asked too often; waiting before asking once more", { "url.full": url, "jira.wait_seconds": wait });
+      await first.body?.cancel().catch(() => {});
+      await jiraClock().sleep(wait * 1000);
+      return ask();
+    });
   } catch (e) {
     const cause = (e as Error).message;
     throw logFailure(
@@ -96,6 +114,10 @@ function describeFailure(res: Response, details: FailureDetails): JiraError {
     return err(`Jira refused the request — the token cannot see this issue${detail ? `: ${detail}` : ""}`, 403);
   }
   if (res.status === 404) return err("Jira reports no such issue, or the token cannot see it.", 404);
+  if (res.status === 429) {
+    const wait = retryAfterSeconds(res.headers.get("retry-after"), jiraClock().now());
+    return err(`Jira is busy — try again in ${waitInWords(wait)}.`, 429);
+  }
   return err(`Jira answered HTTP ${res.status}${detail ? `: ${detail}` : ""}`, 502);
 }
 

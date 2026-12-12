@@ -145,3 +145,11 @@ export { siteTokens } from "../../server/siteTokens";
 export type { SiteTokenFunctions } from "../../server/siteTokens";
 export type { SiteTokenBackend, SiteTokenKind, SiteTokenRecord } from "../../server/siteTokenModel";
 export type { SessionSection } from "../../server/agent";
+// The pause between a plugin's calls to a site that counts them (Confluence
+// publishing in the core, the Jira plugin's reads): what a stored pause may
+// be, and how long a call waits given when the site's last one ended.
+export {
+  MAX_CONFLUENCE_PAUSE_SECONDS as MAX_PAUSE_SECONDS,
+  isConfluencePauseSeconds as isPauseSeconds,
+  pauseBefore,
+} from "../../server/confluencePause";
