@@ -202,8 +202,9 @@ import { accessShown, GitAccessChoice, type GitAccess } from "./GitAccessChoice"
 import { SignedCommits } from "./SignedCommits";
 import { ConfluencePause, ConfluenceTokens, fetchConfluenceTokens, type ConfluenceWiki } from "./ConfluenceToken";
 import { ConfluenceTemplateSetting } from "./ConfluenceTemplate";
-import { JiraTokens, fetchJiraTokens, type JiraSite } from "./JiraToken";
 import { AgentModelList, agentModelsOf, agentsWithoutSection, type AgentModels } from "./AgentModels";
+import { fetchImportSites } from "./ImportFromJiraWikiDialog";
+import { importsKind, type ImportSite } from "../server/importSources";
 import { AhaTokens, fetchAhaTokens, type AhaSite } from "./AhaToken";
 import { ExtractSpecsDialog, type ExtractCreated } from "./ExtractSpecsDialog";
 import { ExtractionProgress, PublishSpecsDialog, useExtraction } from "./ExtractionProgress";
@@ -1278,12 +1279,13 @@ export function App() {
       user's own machine, never the demo, the hosted app or the read-only
       site. */
   const extractSpecs = canOpenCodeRepo && !demo && !hosted;
-  /** Import from Jira/Wiki (specs/external-links/jira-wiki-import
-      .feature.md): the Jira sites this device holds a token for. Never in
-      the demo or the hosted app. */
-  const [jiraSites, setJiraSites] = useState<JiraSite[]>([]);
-  /** Jira and Confluence, switched on in Settings: never in the demo or the
-      hosted app, which keep no tokens. */
+  /** Import from Jira/Wiki (specs/jira-wiki-import.feature.md): the Jira
+      sites the Jira plugin holds a token for on this device. Never in the
+      demo or the hosted app. */
+  const [jiraSites, setJiraSites] = useState<ImportSite[]>([]);
+  /** Jira — on while its plugin reads issues here — and Confluence, switched
+      on in Settings: never in the demo or the hosted app, which keep no
+      tokens. */
   const jiraEnabled = jiraEnabledOn && !demo && !hosted;
   const confluenceEnabled = confluenceEnabledOn && !demo && !hosted;
   /** Code gen sessions offered at all (specs/agents/claude.feature.md). */
@@ -1430,7 +1432,6 @@ export function App() {
     useState<ResourceLinkSwitches>(NO_RESOURCE_LINKS);
   const [settingsQtestLinksDraft, setSettingsQtestLinksDraft] = useState(false);
   const [settingsAhaImportDraft, setSettingsAhaImportDraft] = useState(false);
-  const [settingsJiraEnabledDraft, setSettingsJiraEnabledDraft] = useState(false);
   const [settingsConfluenceEnabledDraft, setSettingsConfluenceEnabledDraft] = useState(false);
   const [settingsCodeGenDraft, setSettingsCodeGenDraft] = useState(true);
   const [settingsDeletePublishedDraft, setSettingsDeletePublishedDraft] = useState(false);
@@ -1591,7 +1592,7 @@ export function App() {
         }
         setResourceLinksOn(resourceLinkSwitches(state));
         setAhaImportOn(state.ahaImport === true);
-        setJiraEnabledOn(state.jiraEnabled === true);
+        setJiraEnabledOn(importsKind(state, "jira"));
         setConfluenceEnabledOn(state.confluenceEnabled === true);
         setQtestLinks(state.qtestLinks === true);
         if (typeof state.codeGen === "boolean") {
@@ -3445,17 +3446,18 @@ export function App() {
       live = false;
     };
   }, [hosted, settingsShown, confluencePublishOpen, confluenceFolderOpen, importOpen]);
-  // The Jira sites this device holds a token for, read the same way.
+  // The Jira sites the Jira plugin holds a token for, read when the import
+  // opens (the plugin's own Settings section reads its list itself).
   useEffect(() => {
-    if (hosted || (!settingsShown && importOpen === null)) return;
+    if (hosted || importOpen === null) return;
     let live = true;
-    void fetchJiraTokens().then((sites) => {
-      if (live) setJiraSites(sites);
+    void fetchImportSites().then((sites) => {
+      if (live) setJiraSites(sites.jira ?? []);
     });
     return () => {
       live = false;
     };
-  }, [hosted, settingsShown, importOpen]);
+  }, [hosted, importOpen]);
   // The Aha! sites this device holds an API key for, read the same way.
   useEffect(() => {
     if (hosted || (!settingsShown && ahaImportOpen === null)) return;
@@ -3485,7 +3487,6 @@ export function App() {
     setSettingsResourceLinksDraft(resourceLinksOn);
     setSettingsQtestLinksDraft(qtestLinks);
     setSettingsAhaImportDraft(ahaImportOn);
-    setSettingsJiraEnabledDraft(jiraEnabledOn);
     setSettingsConfluenceEnabledDraft(confluenceEnabledOn);
     setSettingsCodeGenDraft(codeGen);
     setSettingsDeletePublishedDraft(deletePublished);
@@ -3682,7 +3683,7 @@ export function App() {
     }
     setResourceLinksOn(resourceLinkSwitches(data));
     setAhaImportOn(data.ahaImport === true);
-    setJiraEnabledOn(data.jiraEnabled === true);
+    setJiraEnabledOn(importsKind(data, "jira"));
     setConfluenceEnabledOn(data.confluenceEnabled === true);
     setQtestLinks(data.qtestLinks === true);
     // Switched off, a selection left over from before must not linger as a
@@ -3875,14 +3876,6 @@ export function App() {
   const toggleAhaImport = async (on: boolean) => {
     setSettingsAhaImportDraft(on);
     if (!(await patchSettings({ ahaImport: on }))) setSettingsAhaImportDraft(!on);
-  };
-
-  // Jira (specs/external-links/jira-wiki-import.feature.md "Jira and Confluence
-  // imports are switched on in Settings"): off takes the Jira import menu item
-  // away; the tokens stay.
-  const toggleJiraEnabled = async (on: boolean) => {
-    setSettingsJiraEnabledDraft(on);
-    if (!(await patchSettings({ jiraEnabled: on }))) setSettingsJiraEnabledDraft(!on);
   };
 
   // Confluence (specs/external-links/confluence-wiki.feature.md): off takes
@@ -5220,7 +5213,6 @@ export function App() {
         ...pluginSettingsNav("links"),
         { id: "settings-qtest", title: "qTest" },
         ...pluginSettingsNav("qtest"),
-        ...(demo || hosted ? [] : [{ id: "settings-jira", title: "Jira" }]),
         ...(demo || hosted ? [] : [{ id: "settings-confluence", title: "Confluence" }]),
         ...pluginSettingsNav("confluence"),
         { id: "settings-workflow", title: "Workflow" },
@@ -6027,47 +6019,8 @@ export function App() {
             autoInstall.ts ensureRetiredPlugins): its section follows. */}
       </PageSection>
       {renderPluginSettings("qtest")}
-      {/* Jira (specs/external-links/jira-wiki-import.feature.md "Jira and
-          Confluence imports are switched on in Settings"): opt-in, like the
-          Aha! import. On, "Import from Jira…" reads issues into a new feature
-          and the token form shows. Not in the hosted app, which keeps no
-          device secrets. */}
-      {!demo && !hosted && (
-        <PageSection
-          id="settings-jira"
-          title="Jira"
-          hint="Read Jira issues into a new feature, from a folder's ⋯ menu. One personal access token per Jira site, kept on this device."
-        >
-          <label className="settings-row">
-            <span className="settings-row-label">
-              Import issues from Jira
-              <span className="settings-row-hint">
-                {settingsJiraEnabledDraft
-                  ? `With a token for the site, "Import from Jira…" in a folder's ⋯ menu reads Jira issues into a new feature. With Confluence on too, the combined "Import from Jira/Wiki…" reads both.`
-                  : "Jira is off: nothing in the app offers the Jira import. Tokens already saved are kept."}
-              </span>
-            </span>
-            <span className="switch">
-              <input
-                type="checkbox"
-                role="switch"
-                aria-label="Import issues from Jira"
-                checked={settingsJiraEnabledDraft}
-                onChange={(e) => void toggleJiraEnabled(e.target.checked)}
-              />
-              <span className="switch-track" aria-hidden="true" />
-            </span>
-          </label>
-          {settingsJiraEnabledDraft && (
-            <div className="settings-row">
-              <span className="settings-row-label">
-                Jira personal access tokens
-                <JiraTokens sites={jiraSites} onChange={setJiraSites} />
-              </span>
-            </div>
-          )}
-        </PageSection>
-      )}
+      {/* Settings → Jira is the Jira plugin's section (src/plugins/builtin/
+          jira), there while the plugin is on: it follows qTest's above. */}
       {/* specs/external-links/confluence-wiki.feature.md: opt-in. On,
           "Publish to Confluence…" shows, the Confluence import is offered,
           the agent's wiki MCP server is handed to sessions, and the token

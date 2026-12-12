@@ -9,17 +9,20 @@ import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SiteTokens } from "../../src/server/persistence/Credentials";
+import { sameJiraBase } from "../../src/server/jiraUrl";
 import { sameQtestBase } from "../../src/server/qtestUrl";
 import {
   AHA_TOKENS,
   CONFLUENCE_TOKENS,
-  JIRA_TOKENS,
   parseSiteRecords,
   type SiteTokenBackend,
   type SiteTokenKind,
   type SiteTokenRecord,
 } from "../../src/server/siteTokenModel";
 import { errorOf, exitOf, valueOf } from "../helpers/persistence";
+
+/** Jira's kind as the Jira plugin names it: the store's name and file it had when Jira was built in. */
+const JIRA_TOKENS: SiteTokenKind = { name: "jira", file: "jira-tokens.json", same: sameJiraBase };
 
 let home: string;
 

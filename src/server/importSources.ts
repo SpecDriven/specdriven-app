@@ -1,6 +1,6 @@
 // The sources of an Import from Jira/Wiki
-// (specs/external-links/jira-wiki-import.feature.md "The sources: up to five
-// issues and five pages"): which urls are Jira issues and which Confluence
+// (specs/jira-wiki-import.feature.md "The sources: up to five issues and
+// five pages"): which urls are Jira issues and which Confluence
 // pages, and how many of each one import may read. Pure — shared by the
 // server (./jiraWikiImport.ts) and the dialog, which hints before anything
 // is sent — so nothing here may reach a Node API.
@@ -38,4 +38,17 @@ export function sourcesProblem(refs: SourceRef[]): string | null {
     return `At most ${MAX_WIKI_SOURCES} Confluence pages can be read at once.`;
   }
   return null;
+}
+
+/** A site an import can read from: one its reader holds a token for on this device. */
+export interface ImportSite {
+  base: string;
+}
+
+/**
+ * Whether the app reads a kind of source a plugin supplies — "jira" while
+ * the Jira plugin is on — from `GET /api/state`'s `importKinds`.
+ */
+export function importsKind(state: { importKinds?: unknown }, kind: string): boolean {
+  return Array.isArray(state.importKinds) && state.importKinds.includes(kind);
 }

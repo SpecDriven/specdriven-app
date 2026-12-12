@@ -1,6 +1,7 @@
-// Import from Jira/Wiki (specs/external-links/jira-wiki-import.feature.md):
-// up to five Jira issues and five Confluence pages, read with the tokens
-// this device holds, become the text an agent plugin is asked — in one
+// Import from Jira/Wiki (specs/jira-wiki-import.feature.md): up to five Jira
+// issues — read by the Jira plugin's import reader — and five Confluence
+// pages, read with the tokens this device holds, become the text an agent
+// plugin is asked — in one
 // no-tools turn, like the task estimate (./estimate.ts) — to turn into a
 // feature: a title and up to fifteen scenarios, which the dialog shows for
 // review before any file is written. When the sources would justify more
@@ -11,11 +12,10 @@ import { agents } from "../plugins/host/agents";
 import type { OneShotResult } from "../plugins/host/agents";
 import { ConfluenceError, getPageBody, resolveParent } from "./confluence";
 import { confluenceToken } from "./confluenceTokens";
+import type { ImportReader } from "../plugins/host/services";
 import { htmlToMarkdown } from "./html";
-import { getJiraIssue, JiraError } from "./jira";
-import { jiraToken } from "./jiraTokens";
 import { MAX_SCENARIOS, sourcesProblem, type SourceRef } from "./importSources";
-import { parseJiraIssueUrl } from "./jiraUrl";
+import { parseJiraIssueUrl, sameJiraBase } from "./jiraUrl";
 import { dedupeTicketLinks, formatExternalLink, MAX_FEATURE_TICKETS, type ExternalLink } from "./parser";
 
 /** Why an import could not go on, with the HTTP status the route answers. */
@@ -58,47 +58,39 @@ function cut(text: string, max: number): string {
   return trimmed.length > max ? `${trimmed.slice(0, max)}…` : trimmed;
 }
 
-/** An issue as a reader would want it: its facts, then every text it holds, as markdown. */
-function issueText(issue: Awaited<ReturnType<typeof getJiraIssue>>): string {
-  const parts: string[] = [];
-  const facts = [
-    issue.type && `Type: ${issue.type}`,
-    issue.status && `Status: ${issue.status}`,
-    issue.labels.length > 0 && `Labels: ${issue.labels.join(", ")}`,
-  ].filter(Boolean);
-  parts.push(`Summary: ${issue.summary}`);
-  if (facts.length) parts.push(facts.join(" · "));
-  const md = (html: string) => htmlToMarkdown(html).trim();
-  if (issue.descriptionHtml.trim()) parts.push(`Description:\n${md(issue.descriptionHtml)}`);
-  for (const f of issue.fields) parts.push(`${f.name}:\n${md(f.html)}`);
-  if (issue.subtasks.length) {
-    parts.push(`Sub-tasks:\n${issue.subtasks.map((s) => `- ${s.key} ${s.summary}`.trimEnd()).join("\n")}`);
-  }
-  if (issue.comments.length) {
-    parts.push(
-      `Comments:\n${issue.comments
-        .map((c) => `${c.author ? `${c.author}: ` : ""}${md(c.html)}`)
-        .join("\n\n")}`,
-    );
-  }
-  return parts.join("\n\n");
+/** The refusal for a Jira issue while nothing reads Jira: the Jira plugin is off, or not installed. */
+export const JIRA_OFF = "Jira is off; turn on the Jira plugin in Settings → Plugins.";
+
+/** What reads each kind of source a plugin supplies: Jira's issues, from the Jira plugin. */
+export interface SourceReaders {
+  jira?: ImportReader | null;
+}
+
+/** The HTTP status a refusal carries (a plugin reader's error, ConfluenceError), or none. */
+function statusOf(e: unknown): number | undefined {
+  const status = (e as { status?: unknown } | null)?.status;
+  return typeof status === "number" && status >= 400 && status < 600 ? status : undefined;
 }
 
 /**
- * Read every source with the token this device holds for its site. A site
+ * Read every source with the token this device holds for its site: a Jira
+ * issue through the Jira plugin's reader, a Confluence page here. A site
  * without a token, or a source the service refuses, stops the import with
- * one sentence naming the url.
+ * one sentence naming the url; a Jira issue with no reader says Jira is off.
  */
-export async function readSources(refs: SourceRef[]): Promise<SourceText[]> {
+export async function readSources(refs: SourceRef[], readers: SourceReaders = {}): Promise<SourceText[]> {
   const problem = sourcesProblem(refs);
   if (problem) throw new ImportError(400, problem);
   const one = async (ref: SourceRef): Promise<SourceText> => {
     try {
       if (ref.kind === "jira") {
-        const record = await jiraToken(ref.base);
-        if (!record) throw new ImportError(401, `No Jira token for ${ref.base} — add one in Settings → Jira.`);
-        const issue = await getJiraIssue(ref.base, record.token, ref.key);
-        return { kind: "jira", url: issue.url, title: issue.key, text: cut(issueText(issue), SOURCE_MAX) };
+        const reader = readers.jira;
+        if (!reader) throw new ImportError(403, JIRA_OFF);
+        if (!(await reader.sites()).some((site) => sameJiraBase(site.base, ref.base))) {
+          throw new ImportError(401, `No Jira token for ${ref.base} — add one in Settings → Jira.`);
+        }
+        const issue = await reader.read({ url: ref.url, base: ref.base, key: ref.key });
+        return { kind: "jira", url: issue.url, title: issue.title, text: cut(issue.text, SOURCE_MAX) };
       }
       const record = await confluenceToken(ref.base);
       if (!record) {
@@ -109,10 +101,8 @@ export async function readSources(refs: SourceRef[]): Promise<SourceText[]> {
       return { kind: "wiki", url: page.url, title: page.title, text: cut(htmlToMarkdown(page.html), SOURCE_MAX) };
     } catch (e) {
       if (e instanceof ImportError) throw e;
-      if (e instanceof JiraError || e instanceof ConfluenceError) {
-        throw new ImportError(e.status, `${ref.url}: ${e.message}`);
-      }
-      throw new ImportError(502, `${ref.url}: ${(e as Error).message}`);
+      if (e instanceof ConfluenceError) throw new ImportError(e.status, `${ref.url}: ${e.message}`);
+      throw new ImportError(statusOf(e) ?? 502, `${ref.url}: ${(e as Error).message}`);
     }
   };
   const texts = await Promise.all(refs.map(one));

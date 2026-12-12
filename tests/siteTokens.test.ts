@@ -1,26 +1,29 @@
 // The per-site token stores as the app calls them: the Promise functions of
-// jiraTokens.ts (confluenceTokens.ts, ahaTokens.ts and qtestTokens.ts are the
-// same functions for another kind — src/server/siteTokens.ts), run on the
-// app's own runtime. The service underneath is tested in
-// tests/persistence/siteTokens.test.ts.
+// one kind (src/server/siteTokens.ts) — Jira's, named here the way the Jira
+// plugin names it; confluenceTokens.ts and ahaTokens.ts are the same
+// functions for another kind — run on the app's own runtime. The service
+// underneath is tested in tests/persistence/siteTokens.test.ts.
 
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ahaToken, createAhaFileBackend, saveAhaToken, setAhaTokenBackend } from "../src/server/ahaTokens";
-import {
-  clearJiraToken,
-  createJiraFileBackend,
-  jiraToken,
-  listJiraTokens,
-  saveJiraToken,
-  setJiraTokenBackend,
-  type JiraTokenBackend,
-  type JiraTokenRecord,
-} from "../src/server/jiraTokens";
+import { sameJiraBase } from "../src/server/jiraUrl";
 import { setSiteTokenBackendFactory, siteTokens } from "../src/server/siteTokens";
 import type { SiteTokenBackend, SiteTokenRecord } from "../src/server/siteTokenModel";
+
+const jira = siteTokens({ name: "jira", file: "jira-tokens.json", same: sameJiraBase });
+const {
+  clear: clearJiraToken,
+  fileBackend: createJiraFileBackend,
+  token: jiraToken,
+  list: listJiraTokens,
+  save: saveJiraToken,
+  setBackend: setJiraTokenBackend,
+} = jira;
+type JiraTokenBackend = SiteTokenBackend;
+type JiraTokenRecord = SiteTokenRecord;
 
 let home: string;
 

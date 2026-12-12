@@ -164,11 +164,11 @@ export interface SpecDrivenState {
    */
   qtestLinks?: boolean;
   /**
-   * Turn the Jira import on (specs/external-links/jira-wiki-import.feature.md
-   * "Jira and Confluence imports are switched on in Settings"); absent means
-   * OFF. Off hides the Jira import from the folder menu — and, with Confluence
-   * off too, the whole import — and the import route refuses a Jira source.
-   * The Jira tokens already saved stay.
+   * The Jira import's switch (specs/jira-integration/jira-plugin.feature.md
+   * "Jira is on while the plugin is on") as a file from before the Jira
+   * plugin kept it: true puts `jira` in the plugin lists, and the key goes
+   * (src/plugins/profile.ts). Still the name `PUT /api/state` and
+   * `GET /api/state` use for the plugin's switch.
    */
   jiraEnabled?: boolean;
   /**
@@ -492,12 +492,6 @@ export function normalizeResourceLinks(value: unknown): boolean {
     (specs/external-links/aha-import.feature.md): OFF unless explicitly
     turned on, like the Aha! links. */
 export function normalizeAhaImport(value: unknown): boolean {
-  return value === true;
-}
-
-/** Effective Jira import setting (specs/external-links/jira-wiki-import
-    .feature.md): OFF unless explicitly turned on, like the Aha! import. */
-export function normalizeJiraEnabled(value: unknown): boolean {
   return value === true;
 }
 

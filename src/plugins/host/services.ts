@@ -98,6 +98,33 @@ export interface SessionParts {
   entries(): [string, SessionContributor][];
 }
 
+/**
+ * What reads one kind of source for an import (specs/app/plugins.feature.md
+ * "A plugin reads a kind of source for the import"): the Jira plugin's
+ * reader of issues, asked by Import from Jira/Wiki (src/server/
+ * jiraWikiImport.ts). The app decides which urls are of the kind; the
+ * reader only says which sites it can reach and reads what it is asked.
+ */
+export interface ImportReader {
+  /** The sites this device holds a token for — what the dialog checks a url against. */
+  sites(): Promise<{ base: string }[]>;
+  /**
+   * One source as markdown, with the url it is shown at and what to call
+   * it (an issue's key). A refusal is an Error carrying the HTTP status to
+   * answer as `status`; its message is shown after the source's url.
+   */
+  read(ref: { url: string; base: string; key: string }): Promise<{ url: string; title: string; text: string }>;
+}
+
+export interface ImportReaders {
+  /** Read sources of `kind` ("jira"); the first reader added for a kind is the one asked. */
+  add(kind: string, reader: ImportReader): Disposer;
+  /** The reader of a kind — of a plugin `allow` lets through — or null. */
+  get(kind: string, allow?: PluginGate): ImportReader | null;
+  /** The kinds with a reader `allow` lets through, in registration order. */
+  kinds(allow?: PluginGate): string[];
+}
+
 export interface DataAccess {
   /** Wrap a handler so it runs against the resolved data dir, or answers
       409 / 502 the way every core route does. */
@@ -116,6 +143,7 @@ declare module "../kernel" {
     data: DataAccess;
     search: SearchScopes;
     sessions: SessionParts;
+    importReaders: ImportReaders;
   }
 }
 
@@ -256,6 +284,24 @@ export function createSyncHooks(): SyncHooks {
       for (const hook of [...movedHooks]) {
         if (allowed(hook.plugin, allow)) await hook.fn(dir, moved);
       }
+    },
+  };
+}
+
+export function createImportReaders(): ImportReaders {
+  const rows: { kind: string; reader: ImportReader; plugin: string | null }[] = [];
+  const open = (allow?: PluginGate) => rows.filter((row) => allowed(row.plugin, allow));
+  return {
+    add(kind, reader) {
+      const row = { kind, reader, plugin: owner() };
+      rows.push(row);
+      return () => drop(rows, row);
+    },
+    get(kind, allow) {
+      return open(allow).find((row) => row.kind === kind)?.reader ?? null;
+    },
+    kinds(allow) {
+      return [...new Set(open(allow).map((row) => row.kind))];
     },
   };
 }

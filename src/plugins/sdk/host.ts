@@ -96,6 +96,8 @@ export { getLogger, withSpan } from "../../server/telemetry";
 export type { Context, Disposer, Plugin } from "../kernel";
 export type {
   DataAccess,
+  ImportReader,
+  ImportReaders,
   RouteRegistry,
   SearchScopes,
   SessionContributor,
@@ -115,7 +117,16 @@ export type { ExternalLink, Feature, QtestModule, Scenario } from "../../server/
 export { escapeXml, isPublishScope } from "../../server/confluenceStorage";
 export type { PublishScope } from "../../server/confluenceStorage";
 export { scenarioAnchorUrl } from "../../server/confluenceUrl";
-export { isJiraIssueKey, parseJiraIssueUrl } from "../../server/jiraUrl";
+export {
+  isJiraIssueKey,
+  jiraIssueUrl,
+  normalizeJiraBase,
+  parseJiraIssueUrl,
+  sameJiraBase,
+} from "../../server/jiraUrl";
+// What a site answered as HTML — a Jira issue's rendered fields — as the
+// markdown the editor reads (the Jira plugin's import reader).
+export { htmlToMarkdown } from "../../server/html";
 export { BODY_EXCERPT_CHARS, bodyExcerpt, failureAttributes } from "../../server/httpFailure";
 export type { FailureDetails } from "../../server/httpFailure";
 export {

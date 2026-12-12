@@ -38,10 +38,12 @@ export interface SpecsSettings {
   qtestLinks: boolean;
   /** Whether "Import from Aha!" is switched on in Settings → Aha!, default OFF. */
   ahaImportOn: boolean;
-  /** Whether Jira and Confluence are switched on at all — in Settings → Jira /
-      Confluence, each default OFF (specs/external-links/jira-wiki-import
-      .feature.md, confluence-wiki.feature.md). Jira off hides the Jira import;
-      Confluence off hides "Publish to Confluence…" and the Confluence import. */
+  /** Whether Jira and Confluence are on at all, each default OFF
+      (specs/jira-wiki-import.feature.md, external-links/confluence-wiki
+      .feature.md): Jira while its plugin reads issues here (Settings →
+      Plugins), Confluence by its switch in Settings → Confluence. Jira off
+      hides the Jira import; Confluence off hides "Publish to Confluence…"
+      and the Confluence import. */
   jiraEnabledOn: boolean;
   confluenceEnabledOn: boolean;
   // Deleting published scenarios (specs/editor/spec-editor.feature.md "Delete
