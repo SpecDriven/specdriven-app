@@ -34,7 +34,7 @@ import type { AhaSite } from "../AhaToken";
 import type { Crumb } from "../Breadcrumbs";
 import type { ConfluencePublishResult } from "../ConfluencePublishDialog";
 import type { ConfluenceWiki } from "../ConfluenceToken";
-import type { JiraSite } from "../JiraToken";
+import type { ImportSite } from "../../server/importSources";
 import type { LinkDraft } from "../externallinks";
 import type { ScenarioRow, scenarioNeighbors } from "../tree";
 
@@ -166,7 +166,7 @@ export interface SpecsActions {
   /** The sites this device holds a token for. */
   confluenceWikis: ConfluenceWiki[];
   ahaSites: AhaSite[];
-  jiraSites: JiraSite[];
+  jiraSites: ImportSite[];
   /** The coding agents and their models, for an import an agent drafts. */
   agents: AgentDescriptor[];
   agentModels: AgentModels;

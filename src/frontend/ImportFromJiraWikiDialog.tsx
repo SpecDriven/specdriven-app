@@ -2,15 +2,20 @@ import { useState, type Ref } from "react";
 import { backdropDismiss } from "./backdropDismiss";
 import { sameBase } from "../server/confluenceUrl";
 import { sameJiraBase } from "../server/jiraUrl";
-import { classifySource, MAX_JIRA_SOURCES, MAX_SCENARIOS, MAX_WIKI_SOURCES } from "../server/importSources";
+import {
+  classifySource,
+  MAX_JIRA_SOURCES,
+  MAX_SCENARIOS,
+  MAX_WIKI_SOURCES,
+  type ImportSite,
+} from "../server/importSources";
 import type { AgentDescriptor } from "../server/agentTypes";
 import type { ConfluenceWiki } from "./ConfluenceToken";
-import type { JiraSite } from "./JiraToken";
 import { ModelSelect, chosenModel, type AgentModels, type ModelRow } from "./AgentModels";
 import { useAgentChoices } from "./agentChat";
 
 // "Import from Jira/Wiki here…" in a folder's ⋯ menu
-// (specs/external-links/jira-wiki-import.feature.md): the user collects up
+// (specs/jira-wiki-import.feature.md): the user collects up
 // to five Jira issue urls and five Confluence page urls, picks the agent
 // when more than one can answer, and the model it answers with — from the
 // models the agent offers (its choices: what its sign-in lists, narrowed by
@@ -19,6 +24,22 @@ import { useAgentChoices } from "./agentChat";
 // here — kept or dropped, renamed — before Create feature writes the file.
 // When the sources describe more than fifteen, the dialog says so and
 // Continue asks for the rest.
+
+/**
+ * The sites an import can read from beyond the Confluence wikis, by kind —
+ * `{ jira: [{ base }] }` while the Jira plugin is on (`GET /api/import/sites`):
+ * what its reader holds a token for on this device. Nothing when the route
+ * refuses or the server is away.
+ */
+export async function fetchImportSites(): Promise<Record<string, ImportSite[]>> {
+  try {
+    const res = await fetch("/api/import/sites");
+    if (!res.ok) return {};
+    return (await res.json()) as Record<string, ImportSite[]>;
+  } catch {
+    return {};
+  }
+}
 
 /** A url the dialog accepted, with what it names. */
 export interface ImportSource {
@@ -118,7 +139,7 @@ export type ImportMode = "both" | "jira" | "wiki";
 export function sourceProblem(
   url: string,
   rows: ImportSource[],
-  jiraSites: JiraSite[],
+  jiraSites: ImportSite[],
   wikis: ConfluenceWiki[],
   mode: ImportMode = "both",
 ): string | null {
@@ -182,7 +203,7 @@ export function ImportFromJiraWikiDialog({
    * Jira, or only Confluence (specs/external-links/jira-wiki-import.feature.md).
    */
   mode?: ImportMode;
-  jiraSites: JiraSite[];
+  jiraSites: ImportSite[];
   wikis: ConfluenceWiki[];
   agents: AgentDescriptor[];
   /** The models each agent's Settings section lists, by agent id. */

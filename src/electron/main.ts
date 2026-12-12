@@ -68,7 +68,6 @@ import { setTokenBackend } from "../server/tokenStore";
 import { setConfluenceMcpLauncher, setConfluenceMcpTokensFile, setSpecsMcpLauncher } from "../server/agentMcp";
 import { setDesktopResources } from "../server/resourceUsage";
 import { exportConfluenceTokens, onConfluenceTokensChanged, setConfluenceTokenBackend } from "../server/confluenceTokens";
-import { setJiraTokenBackend } from "../server/jiraTokens";
 import { setSiteTokenBackendFactory } from "../server/siteTokens";
 import { setAhaTokenBackend } from "../server/ahaTokens";
 import { LEGACY_SECRET_FILES, setSecretBackendFactory } from "../server/secrets";
@@ -926,10 +925,9 @@ if (!app.requestSingleInstanceLock()) {
     if (await safeStorageAvailable()) {
       setTokenBackend(createSafeStorageBackend(join(userData, "github-token.enc")));
       setConfluenceTokenBackend(createSiteTokenSafeStorageBackend(join(userData, "confluence-tokens.enc")));
-      setJiraTokenBackend(createSiteTokenSafeStorageBackend(join(userData, "jira-tokens.enc")));
       setAhaTokenBackend(createSiteTokenSafeStorageBackend(join(userData, "aha-tokens.enc")));
-      // A plugin's per-site tokens (qTest's): one encrypted file per kind,
-      // `<kind>-tokens.enc` — the name qTest's had when it was built in.
+      // A plugin's per-site tokens (Jira's, qTest's): one encrypted file per
+      // kind, `<kind>-tokens.enc` — the name each had when it was built in.
       setSiteTokenBackendFactory((kind) => createSiteTokenSafeStorageBackend(join(userData, `${kind.name}-tokens.enc`)));
       // The plugins' secret stores (src/server/secrets.ts), one encrypted
       // file each; a store from before them keeps its old file name.

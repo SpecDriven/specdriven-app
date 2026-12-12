@@ -42,6 +42,7 @@ import { createPluginSettings, type PluginSettings } from "./pluginSettings";
 import { safeId as secretSafeId } from "./sources";
 import {
   asPlugin,
+  createImportReaders,
   createRouteRegistry,
   createSessionParts,
   createShellPaths,
@@ -66,11 +67,13 @@ export const routes = createRouteRegistry();
 export const shell = createShellPaths();
 export const sync = createSyncHooks();
 export const sessionParts = createSessionParts();
+export const importReaders = createImportReaders();
 host.provide("routes", routes);
 host.provide("shell", shell);
 host.provide("sync", sync);
 host.provide("search", { add: addSearchScope });
 host.provide("sessions", sessionParts);
+host.provide("importReaders", importReaders);
 host.provide("agents", agents);
 
 // `@specdriven/host` for the plugins' host halves: their builds point the

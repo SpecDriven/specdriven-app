@@ -19,7 +19,6 @@ import {
   normalizeGithubAccount,
   normalizeScenarioPolarity,
   normalizeAhaImport,
-  normalizeJiraEnabled,
   normalizeConfluenceEnabled,
   normalizeResourceLinks,
   normalizeAutosaveSeconds,
@@ -301,12 +300,10 @@ import { isAhaImportScope, planAhaImport } from "./ahaImport";
 import { findOpenSpecSpecs, OPENSPEC_SPECS_DIR, parseOpenSpec, planOpenSpecImport, scenarioCount } from "./openspecImport";
 import { extractRoutes } from "./intentApi";
 import { interruptExtractions } from "./intentExtraction";
-import { JiraError, validateJiraToken } from "./jira";
-import { normalizeJiraBase } from "./jiraUrl";
-import { clearJiraToken, listJiraTokens, saveJiraToken } from "./jiraTokens";
 import {
   classifySource,
   ImportError,
+  JIRA_OFF,
   MAX_JIRA_SOURCES,
   MAX_WIKI_SOURCES,
   planImportedFeature,
@@ -365,6 +362,7 @@ import { homedir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 import { bodyOf, json, type Handler, type Params } from "./http";
 import {
+  importReaders,
   notifyDocumentsChange,
   notifyPluginChange,
   pluginGate,
@@ -1299,10 +1297,9 @@ async function stateFields(state: SpecDrivenState) {
     // Import from Aha! (specs/external-links/aha-import.feature.md): offered
     // only once switched on.
     ahaImport: normalizeAhaImport(state.ahaImport),
-    // Jira import and Confluence (specs/external-links/jira-wiki-import
-    // .feature.md, confluence-wiki.feature.md): each offered only once switched
-    // on.
-    jiraEnabled: normalizeJiraEnabled(state.jiraEnabled),
+    // Confluence (specs/external-links/confluence-wiki.feature.md): offered
+    // only once switched on. Jira's switch is its plugin's (`jiraEnabled`,
+    // with the legacy fields below).
     confluenceEnabled: normalizeConfluenceEnabled(state.confluenceEnabled),
     // The pause between a publish's calls to the wiki, in seconds
     // (confluence-wiki.feature.md "Publishing pauses between its calls to
@@ -1319,6 +1316,11 @@ async function stateFields(state: SpecDrivenState) {
     // .feature.md), by rank, each saying whether its CLI is on PATH — what
     // the pane and the session dialog offer. A hosted worker runs none.
     // An agent a plugin provides is offered where that plugin is on.
+    // What Import from Jira/Wiki can read beyond Confluence pages
+    // (specs/app/plugins.feature.md "A plugin reads a kind of source for the
+    // import"): the kinds a plugin that is on here reads — "jira" while the
+    // Jira plugin is. The folder's ⋯ menu offers the Jira import by it.
+    importKinds: isHostedMode() || isDemoMode() ? [] : importReaders.kinds(pluginGate()),
     agents: isHostedMode() ? [] : agents.describe().filter((a) => a.plugin === "core" || (pluginGate()?.(a.plugin) ?? true)),
     // Marketplace plugins that would supply an agent, not installed, from
     // the cached indexes (src/plugins/host/autoInstall.ts); the pane
@@ -2044,9 +2046,10 @@ const putState: Handler = async (req) => {
   // Import from Aha! (specs/external-links/aha-import.feature.md) switches
   // the same way. qTest test case links (`qtestLinks`) are the qTest
   // plugin's switch, an alias of its profile entry (below).
-  // Jira import and Confluence (specs/external-links/jira-wiki-import.feature.md,
-  // confluence-wiki.feature.md) switch the same opt-in way: off is an absent key.
-  for (const key of ["ahaLinks", "ahaImport", "figmaLinks", "jiraEnabled", "confluenceEnabled"] as const) {
+  // Confluence (specs/external-links/confluence-wiki.feature.md) switches the
+  // same opt-in way: off is an absent key. The Jira import (`jiraEnabled`)
+  // is the Jira plugin's switch, an alias of its profile entry like qTest's.
+  for (const key of ["ahaLinks", "ahaImport", "figmaLinks", "confluenceEnabled"] as const) {
     const value = body[key];
     if (value === undefined) continue;
     if (typeof value !== "boolean") return json({ error: `${key} must be a boolean` }, 400);
@@ -2727,42 +2730,11 @@ const postOpenSpecImport = withDataDir(async (dir, req) => {
 });
 
 
-// Jira (specs/external-links/jira-wiki-import.feature.md "A Jira token is
-// kept per site on this device"): one personal access token per Jira site,
-// kept on this device (src/server/jiraTokens.ts), checked against the site
-// before it is kept. The list never carries a token.
-const getJiraTokens: Handler = async () => json({ tokens: await listJiraTokens() });
-
-const postJiraToken: Handler = async (req) => {
-  const body = (await req.json().catch(() => ({}))) as { base?: unknown; token?: unknown };
-  if (typeof body.token !== "string" || !body.token.trim() || body.token.length > 1024) {
-    return json({ error: "Paste a Jira personal access token" }, 400);
-  }
-  const base = typeof body.base === "string" ? normalizeJiraBase(body.base) : null;
-  if (!base) {
-    return json({ error: "Enter the Jira site's url, like https://jira.acme.com or https://acme.com/jira" }, 400);
-  }
-  try {
-    const { user } = await validateJiraToken(base, body.token.trim());
-    await saveJiraToken({ base, token: body.token.trim(), user });
-    return json({ base, user });
-  } catch (e) {
-    const details = e instanceof JiraError ? e.details : undefined;
-    return json({ error: (e as Error).message, ...(details ? { details } : {}) }, 400);
-  }
-};
-
-const deleteJiraToken: Handler = async (req) => {
-  const body = (await req.json().catch(() => ({}))) as { base?: unknown };
-  if (typeof body.base !== "string" || !body.base.trim()) return json({ error: "base is required" }, 400);
-  await clearJiraToken(body.base);
-  return json({ tokens: await listJiraTokens() });
-};
-
-// Import from Jira/Wiki (specs/external-links/jira-wiki-import.feature.md
-// "A proposed title and scenarios, reviewed before the feature is written"):
-// the urls the dialog collected — up to five Jira issues and five
-// Confluence pages — are read with this device's tokens and handed to an
+// Import from Jira/Wiki (specs/jira-wiki-import.feature.md "A proposed title
+// and scenarios, reviewed before the feature is written"): the urls the
+// dialog collected — up to five Jira issues, read by the Jira plugin's
+// import reader, and five Confluence pages — are read with this device's
+// tokens and handed to an
 // agent plugin's one-shot turn, which proposes a title and up to fifteen
 // scenarios; `exclude` names the ones already shown when the dialog asks
 // for the rest. Nothing is written here: the review step creates the file.
@@ -2776,8 +2748,8 @@ const postImportPropose = withDataDir(async (dir, req) => {
     exclude?: unknown;
     only?: unknown;
   };
-  // Which import this is (specs/external-links/jira-wiki-import.feature.md
-  // "Jira and Confluence imports are switched on in Settings"): the Jira-only
+  // Which import this is (specs/jira-wiki-import.feature.md "Jira and
+  // Confluence imports are switched on in Settings"): the Jira-only
   // dialog sends only:"jira" and takes only Jira issues, the Confluence-only
   // one only:"wiki" and only pages; the combined dialog sends neither.
   const only = body.only === "jira" || body.only === "wiki" ? body.only : undefined;
@@ -2803,9 +2775,11 @@ const postImportPropose = withDataDir(async (dir, req) => {
   const state = await readState(getAppRoot());
   const needsJira = only === "jira" || refs.some((r) => r.kind === "jira");
   const needsWiki = only === "wiki" || refs.some((r) => r.kind === "wiki");
-  if (needsJira && !normalizeJiraEnabled(state.jiraEnabled)) {
-    return json({ error: "Jira is off; switch it on in Settings → Jira." }, 403);
-  }
+  // Jira is on while its plugin is, which is when there is a reader of
+  // issues for this folder (specs/jira-integration/jira-plugin.feature.md
+  // "Jira is on while the plugin is on").
+  const jira = importReaders.get("jira", pluginGate());
+  if (needsJira && !jira) return json({ error: JIRA_OFF }, 403);
   if (needsWiki && !normalizeConfluenceEnabled(state.confluenceEnabled)) {
     return json({ error: "Confluence is off; switch it on in Settings → Confluence." }, 403);
   }
@@ -2816,7 +2790,7 @@ const postImportPropose = withDataDir(async (dir, req) => {
     return json({ error: `Not a model name: ${model.slice(0, 100)}` }, 400);
   }
   try {
-    const sources = await readSources(refs);
+    const sources = await readSources(refs, { jira });
     const proposal = await proposeFeature(sources, dir, { agent, exclude, ...(model ? { model } : {}) });
     const links: SourceLink[] = sources.map((s) => ({ kind: s.kind, url: s.url, title: s.title }));
     return json({ ...proposal, sources: links });
@@ -2825,6 +2799,21 @@ const postImportPropose = withDataDir(async (dir, req) => {
     return json({ error: (e as Error).message }, 502);
   }
 });
+
+// The sites an import can read from, by kind (specs/jira-wiki-import.feature
+// .md "The sources: up to five issues and five pages"): what each plugin
+// reader holds a token for — `{ jira: [{ base }] }` while the Jira plugin is
+// on — so the dialog says "no token for that site" before anything is sent.
+// Confluence's wikis are the core's own list (/api/confluence/tokens).
+const getImportSites: Handler = async () => {
+  const gate = pluginGate();
+  const sites: Record<string, { base: string }[]> = {};
+  if (isDemoMode()) return json(sites);
+  for (const kind of importReaders.kinds(gate)) {
+    sites[kind] = (await importReaders.get(kind, gate)!.sites()).map(({ base }) => ({ base }));
+  }
+  return json(sites);
+};
 
 // The review step's "Create feature": the title and the scenarios the user
 // kept become a new feature file in the chosen folder, each scenario
@@ -2862,8 +2851,8 @@ const postImportCreate = withDataDir(async (dir, req) => {
     : [];
   // The same switches guard the create step (a side turned off mid-review).
   const state = await readState(getAppRoot());
-  if (sources.some((s) => s.kind === "jira") && !normalizeJiraEnabled(state.jiraEnabled)) {
-    return json({ error: "Jira is off; switch it on in Settings → Jira." }, 403);
+  if (sources.some((s) => s.kind === "jira") && !importReaders.get("jira", pluginGate())) {
+    return json({ error: JIRA_OFF }, 403);
   }
   if (sources.some((s) => s.kind === "wiki") && !normalizeConfluenceEnabled(state.confluenceEnabled)) {
     return json({ error: "Confluence is off; switch it on in Settings → Confluence." }, 403);
@@ -5302,9 +5291,9 @@ const coreRoutes: [method: string, pattern: string, handler: Handler][] = [
   ["POST", "/api/aha/import", unlessHosted(postAhaImport)],
   ["GET", "/api/openspec/specs", unlessHosted(getOpenSpecSpecs)],
   ["POST", "/api/openspec/import", unlessHosted(postOpenSpecImport)],
-  ["GET", "/api/jira/tokens", unlessHosted(getJiraTokens)],
-  ["POST", "/api/jira/tokens", unlessHosted(postJiraToken)],
-  ["DELETE", "/api/jira/tokens", unlessHosted(deleteJiraToken)],
+  // Jira's tokens (/api/jira/tokens) are the Jira plugin's routes, there
+  // while it is on (src/plugins/builtin/jira/host.ts).
+  ["GET", "/api/import/sites", unlessHosted(getImportSites)],
   ["POST", "/api/import/propose", unlessHosted(postImportPropose)],
   ["POST", "/api/import/create", unlessHosted(postImportCreate)],
   // Claude sign-in: the Claude agent plugin's routes (/api/claude/*),

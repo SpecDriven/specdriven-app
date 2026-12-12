@@ -1,15 +1,13 @@
 // Jira Server / Data Center REST client
-// (specs/external-links/jira-wiki-import.feature.md), REST API 2:
+// (specs/jira-integration/jira-plugin.feature.md), REST API 2:
 // https://docs.atlassian.com/software/jira/docs/api/REST/9.12.0/
 //
-// Every call carries a personal access token as a bearer token. The app only
-// reads: who a token signs in as, and an issue with its fields rendered as
-// HTML (`expand=renderedFields`), which the import turns into markdown.
+// Every call carries a personal access token as a bearer token. The plugin
+// only reads: who a token signs in as, and an issue with its fields rendered
+// as HTML (`expand=renderedFields`), which the import turns into markdown.
 // Nothing is written to Jira.
 
-import { bodyExcerpt, failureAttributes, type FailureDetails } from "./httpFailure";
-import { jiraIssueUrl } from "./jiraUrl";
-import { getLogger } from "./telemetry";
+import { bodyExcerpt, failureAttributes, getLogger, jiraIssueUrl, type FailureDetails } from "../../../sdk/host";
 
 const log = getLogger("jira");
 

@@ -1,13 +1,14 @@
-// specs/external-links/jira-wiki-import.feature.md as static markup: the
-// import dialog's sources step (the urls collected, the agent to ask,
-// Analyze), its review step (the title, each scenario kept or dropped, the
-// rest the sources describe), and the Settings → Jira tokens. App.tsx owns
-// the open state and the menu entry.
+// specs/jira-wiki-import.feature.md as static markup: the import dialog's
+// sources step (the urls collected, the agent to ask, Analyze) and its
+// review step (the title, each scenario kept or dropped, the rest the
+// sources describe). App.tsx owns the open state and the menu entry; the
+// Settings → Jira tokens are the Jira plugin's (jiraPluginSettings.test.tsx).
 import { afterEach, describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { AgentDescriptor } from "../src/server/agentTypes";
 import {
   ImportFromJiraWikiDialog,
+  fetchImportSites,
   modelProblem,
   oneShotAgents,
   sourceProblem,
@@ -15,12 +16,11 @@ import {
   type ImportSource,
   type Proposal,
 } from "../src/frontend/ImportFromJiraWikiDialog";
-import { JiraTokens } from "../src/frontend/JiraToken";
 import { agentChat, type AgentChoices } from "../src/frontend/agentChat";
 
 const html = (el: React.ReactElement) => renderToStaticMarkup(el);
 const noop = () => {};
-const JIRA = { base: "https://jira.acme.com", user: "David V" };
+const JIRA = { base: "https://jira.acme.com" };
 const WIKI = { base: "https://wiki.acme.com", user: "David V" };
 
 function agent(id: string, over: Partial<AgentDescriptor> & { oneShot?: boolean } = {}): AgentDescriptor {
@@ -259,22 +259,24 @@ describe("the review step", () => {
   });
 });
 
-describe("Settings → Jira", () => {
-  test("lists each site with who its token signs in as, never the token, each with Remove", () => {
-    const markup = html(<JiraTokens sites={[JIRA, { base: "https://acme.com/jira", user: "" }]} onChange={noop} />);
-    expect(markup).toContain("<strong>https://jira.acme.com</strong>");
-    expect(markup).toContain(" — as David V");
-    expect(markup).toContain('aria-label="Remove the token for https://jira.acme.com"');
-    expect(markup).toContain('aria-label="Remove the token for https://acme.com/jira"');
-    expect(markup).toContain("Add another Jira site");
+describe("the sites an import can read from", () => {
+  const realFetch = globalThis.fetch;
+  const answer = (res: Response | Error) => {
+    globalThis.fetch = (async () => {
+      if (res instanceof Error) throw res;
+      return res;
+    }) as unknown as typeof fetch;
+  };
+  afterEach(() => {
+    globalThis.fetch = realFetch;
   });
 
-  test("offers the url and token fields, the token as a password", () => {
-    const markup = html(<JiraTokens sites={[]} onChange={noop} />);
-    expect(markup).toContain("Add a Jira site");
-    expect(markup).toContain('aria-label="Jira url"');
-    expect(markup).toContain('aria-label="Jira personal access token" type="password"');
-    expect(markup).toMatch(/<button class="secondary" disabled="">Save token<\/button>/);
-    expect(markup).toContain("nothing is ever written to Jira");
+  test("are what the server names by kind, and none when it refuses or is away", async () => {
+    answer(Response.json({ jira: [JIRA] }));
+    expect(await fetchImportSites()).toEqual({ jira: [JIRA] });
+    answer(Response.json({ error: "Not available in the hosted app" }, { status: 403 }));
+    expect(await fetchImportSites()).toEqual({});
+    answer(new Error("offline"));
+    expect(await fetchImportSites()).toEqual({});
   });
 });

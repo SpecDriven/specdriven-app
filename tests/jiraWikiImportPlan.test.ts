@@ -1,9 +1,10 @@
-// Automates specs/external-links/jira-wiki-import.feature.md where no
+// Automates specs/jira-wiki-import.feature.md where no
 // service is involved: which urls are sources, what the agent is asked and
 // held to, how its answer is read, and the feature file the review step
 // writes.
 
 import { describe, expect, test } from "bun:test";
+import { importsKind } from "../src/server/importSources";
 import { parseFeature } from "../src/server/parser";
 import {
   classifySource,
@@ -31,6 +32,13 @@ const wiki = (n: number): SourceRef => ({
 });
 
 describe("a source url", () => {
+  test("a kind a plugin reads is on while the state names it", () => {
+    expect(importsKind({ importKinds: ["jira"] }, "jira")).toBe(true);
+    expect(importsKind({ importKinds: [] }, "jira")).toBe(false);
+    expect(importsKind({}, "jira")).toBe(false);
+    expect(importsKind({ importKinds: "jira" }, "jira")).toBe(false);
+  });
+
   test("is a Jira issue, a Confluence page, or nothing", () => {
     expect(classifySource(" https://jira.acme.com/browse/ABC-1 ")).toEqual(jira(1));
     expect(classifySource("https://wiki.acme.com/spaces/ABC/pages/5/Home")).toMatchObject({

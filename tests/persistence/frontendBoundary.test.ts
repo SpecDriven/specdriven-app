@@ -6,7 +6,7 @@
 // bundling and does not count.
 //
 // The Promise facades (fsx.ts, automerge/store.ts, state.ts, tokenStore.ts,
-// secrets.ts, siteTokens.ts and the four per-site token files, run.ts,
+// secrets.ts, siteTokens.ts and the per-site token files, run.ts,
 // git/index.ts, reload.ts, shutdown.ts) run on Effect, so one of them
 // reaching the frontend would carry the whole runtime into the page; this
 // walk names the chain if it ever happens.
@@ -39,7 +39,6 @@ test("the browser bundle reaches neither Effect nor the storage core", () => {
     "tokenStore.ts",
     "secrets.ts",
     "siteTokens.ts",
-    "jiraTokens.ts",
     "confluenceTokens.ts",
     "ahaTokens.ts",
     "run.ts",

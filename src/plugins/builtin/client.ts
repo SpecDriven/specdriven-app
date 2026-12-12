@@ -5,6 +5,8 @@ import type { Context, Plugin } from "../kernel";
 import type { PluginManifest } from "../manifest";
 import issues from "./issues/client";
 import { manifest as issuesManifest } from "./issues/manifest";
+import jira from "./jira/client";
+import { manifest as jiraManifest } from "./jira/manifest";
 import notebook from "./notebook/client";
 import { manifest as notebookManifest } from "./notebook/manifest";
 import project from "./project/client";
@@ -37,4 +39,6 @@ export const builtinClientPlugins: ClientPlugin[] = [
   // The folder's code repository, shown the way a code repository opened
   // directly is (src/frontend/files/).
   { manifest: projectManifest, plugin: project },
+  // Jira's token form under Settings → Jira (specs/jira-integration/jira-plugin.feature.md).
+  { manifest: jiraManifest, plugin: jira },
 ];

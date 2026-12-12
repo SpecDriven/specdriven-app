@@ -1,11 +1,12 @@
 import { useState } from "react";
-import { normalizeJiraBase } from "../server/jiraUrl";
+import { normalizeJiraBase } from "../../../sdk/client";
 
-// Settings → Jira (specs/external-links/jira-wiki-import.feature.md "A Jira
-// token is kept per site on this device"): the Jira sites this device holds
-// a personal access token for, and a form to add one. The server checks a
-// token against the site before keeping it and never sends one back — the
-// list shows the site and who the token signs in as.
+// Settings → Jira (specs/jira-integration/jira-plugin.feature.md "A Jira
+// token is checked before it is kept", "Saved sites are listed, never their
+// tokens"): the Jira sites this device holds a personal access token for,
+// and a form to add one. The server checks a token against the site before
+// keeping it and never sends one back — the list shows the site and who the
+// token signs in as.
 
 /** A Jira site with a token on this device. */
 export interface JiraSite {

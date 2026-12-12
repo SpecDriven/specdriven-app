@@ -63,3 +63,6 @@ export { fetchConfluenceTokens } from "../../frontend/ConfluenceToken";
 export type { ConfluenceWiki } from "../../frontend/ConfluenceToken";
 // qTest's urls, kept in the core because feature and scenario links carry them.
 export { normalizeQtestBase, parseModuleUrl, sameQtestBase } from "../../server/qtestUrl";
+// Jira's urls, kept in the core because ticket links and the import's source
+// list read them (the Jira plugin's token form normalizes a site with them).
+export { normalizeJiraBase } from "../../server/jiraUrl";
