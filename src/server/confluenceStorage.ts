@@ -33,6 +33,7 @@ import {
 } from "../frontend/markdownSyntax";
 import { renderTestInEditor } from "../frontend/testref";
 import { webLinkEnd } from "../frontend/weblinks";
+import { DEFAULT_CONFLUENCE_TEMPLATE, renderTemplate, type TemplateView } from "./confluenceTemplate";
 import { storedImageName } from "./images";
 import { parseTestRef, scenarioNumbers, type Feature, type Scenario } from "./parser";
 
@@ -274,18 +275,6 @@ function numberAnchor(n: number): string {
   );
 }
 
-/**
- * The heading of a polarity section (specs/ui/scenario-polarity.feature.md):
- * its title in green for Positive and red for Negative — Atlassian's own
- * green and red, those of its status lozenges — so the colour, not a marker
- * on every scenario, says which side a scenario is on.
- */
-function polaritySectionHeading(negative: boolean): string {
-  const colour = negative ? "rgb(222,53,11)" : "rgb(0,135,90)";
-  const title = negative ? "Negative" : "Positive";
-  return `<h1><span style="color: ${colour};">${title}</span></h1>`;
-}
-
 /** What a page may show beyond the scenarios themselves. */
 export interface RenderOptions {
   /**
@@ -294,55 +283,84 @@ export interface RenderOptions {
    * setting. Default false: the page is one run of scenarios.
    */
   polarity?: boolean;
+  /**
+   * The page's layout (./confluenceTemplate.ts): the data repo's own
+   * template, or the built-in one when it keeps none. A template with a
+   * problem (templateProblem) is the caller's to refuse.
+   */
+  template?: string;
 }
 
-// A scenario's status and version are the app's bookkeeping, not part of the
-// spec a wiki reader needs, so the page shows neither. Its number, a draft
-// aside, leads its heading, as on its card in the app.
-function scenarioStorage(s: Scenario, number: number | null): string {
-  const label = number === null ? "" : `${numberAnchor(number)} · `;
-  const parts = [`<h2>${label}${escapeXml(s.name)}</h2>`];
-  if (s.body.trim()) parts.push(renderMarkdownStorage(s.body, 2));
-  if (s.tests.length > 0) {
-    const items = s.tests.map((t) => {
+// The colours of the two polarity groups (specs/ui/scenario-polarity
+// .feature.md): Atlassian's own green and red, those of its status
+// lozenges — so the colour, not a marker on every scenario, says which
+// side a scenario is on.
+const POLARITY = {
+  positive: { polarity: "Positive", polarityColour: "rgb(0,135,90)" },
+  negative: { polarity: "Negative", polarityColour: "rgb(222,53,11)" },
+} as const;
+
+// What a template may say of a scenario. Its number, a draft aside, is an
+// anchor a reader can link to; its status and version are the app's
+// bookkeeping, which the built-in template leaves off the page.
+function scenarioView(s: Scenario, number: number | null): TemplateView {
+  return {
+    number: number === null ? "" : numberAnchor(number),
+    name: escapeXml(s.name),
+    body: s.body.trim() ? renderMarkdownStorage(s.body, 2) : "",
+    status: escapeXml(s.status),
+    version: String(s.version),
+    hasTests: s.tests.length > 0,
+    tests: s.tests.map((t) => {
       const ref = parseTestRef(t);
-      return `<li>${testLink(ref.url, ref.name) ?? escapeXml(t)}</li>`;
-    });
-    parts.push(`<p><strong>Tests</strong></p><ul>${items.join("")}</ul>`);
-  }
-  return parts.join("");
+      return { test: testLink(ref.url, ref.name) ?? escapeXml(t) };
+    }),
+  };
 }
 
 /**
- * A feature as the body of its Confluence page: its description, then its
- * scenarios. They are numbered over the whole feature, so a page of the
- * published ones alone keeps the numbers — and the anchors — the app shows.
- * With `polarity` on, the scenarios come in a green Positive section and
- * then a red Negative one, in the feature's order within each; a section
- * with no scenario in scope is left out.
+ * What a feature's page is made of, for its template to lay out: every
+ * value escaped, or rendered as storage XHTML here, so the template decides
+ * where things go and never what is safe. The scenarios are numbered over
+ * the whole feature, so a page of the published ones alone keeps the
+ * numbers — and the anchors — the app shows. With `polarity` on they come
+ * as a Positive group and then a Negative one, in the feature's order
+ * within each, a group with no scenario in scope left out; otherwise as one
+ * group that names no polarity.
+ */
+export function featureView(feature: Feature, scope: PublishScope, polarity = false): TemplateView {
+  const inScope = scenariosInScope(feature, scope);
+  const numbers = scenarioNumbers(feature.scenarios);
+  const view = (s: Scenario) => scenarioView(s, numbers[feature.scenarios.indexOf(s)] ?? null);
+  const scenarios = inScope.map(view);
+  const groups: TemplateView[] = [];
+  if (!polarity) {
+    if (scenarios.length > 0) groups.push({ polarity: "", polarityColour: "", scenarios });
+  } else {
+    for (const negative of [false, true]) {
+      const held = inScope.filter((s) => !!s.negative === negative).map(view);
+      if (held.length > 0) groups.push({ ...POLARITY[negative ? "negative" : "positive"], scenarios: held });
+    }
+  }
+  return {
+    feature: escapeXml(feature.name.trim()),
+    description: feature.description.trim() ? renderMarkdownStorage(feature.description, 1) : "",
+    noScenarios: scope === "published" ? "No published scenarios yet." : "No scenarios yet.",
+    scenarios,
+    groups,
+  };
+}
+
+/**
+ * A feature as the body of its Confluence page, laid out by the page's
+ * template: the built-in one — its description, then its scenarios, each
+ * under its number and name with its steps and its tests — unless the data
+ * repo keeps its own.
  */
 export function renderFeatureStorage(
   feature: Feature,
   scope: PublishScope,
-  { polarity = false }: RenderOptions = {},
+  { polarity = false, template = DEFAULT_CONFLUENCE_TEMPLATE }: RenderOptions = {},
 ): string {
-  const parts: string[] = [];
-  if (feature.description.trim()) parts.push(renderMarkdownStorage(feature.description, 1));
-  const scenarios = scenariosInScope(feature, scope);
-  if (scenarios.length === 0) {
-    parts.push(`<p><em>${scope === "published" ? "No published scenarios yet." : "No scenarios yet."}</em></p>`);
-  }
-  const numbers = scenarioNumbers(feature.scenarios);
-  const render = (s: Scenario) => scenarioStorage(s, numbers[feature.scenarios.indexOf(s)] ?? null);
-  if (!polarity) {
-    for (const s of scenarios) parts.push(render(s));
-    return parts.join("");
-  }
-  for (const negative of [false, true]) {
-    const held = scenarios.filter((s) => !!s.negative === negative);
-    if (held.length === 0) continue;
-    parts.push(polaritySectionHeading(negative));
-    for (const s of held) parts.push(render(s));
-  }
-  return parts.join("");
+  return renderTemplate(template, featureView(feature, scope, polarity));
 }

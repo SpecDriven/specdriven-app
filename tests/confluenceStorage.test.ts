@@ -5,12 +5,13 @@
 
 import { test, expect, describe } from "bun:test";
 import {
-  attachmentNames, escapeXml, renameAttachments,
+  attachmentNames, escapeXml, featureView, renameAttachments,
   renderFeatureStorage,
   renderInlineStorage,
   renderMarkdownStorage,
   scenariosInScope,
 } from "../src/server/confluenceStorage";
+import { TEMPLATE_PLACEHOLDERS, type TemplateView } from "../src/server/confluenceTemplate";
 import { parseFeature } from "../src/server/parser";
 
 /** The number a scenario heading leads with: an anchor and a link to it. */
@@ -226,6 +227,75 @@ describe("polarity", () => {
     feature.scenarios.push({ name: "Idea", version: 1, status: "draft", body: "", tests: [], negative: true });
     expect(renderFeatureStorage(feature, "all", { polarity: true })).toContain("<h2>Idea</h2>");
     expect(renderFeatureStorage(parseFeature("# F\n"), "all", { polarity: true })).toBe("<p><em>No scenarios yet.</em></p>");
+  });
+});
+
+// "The page's layout is a template, edited in Settings": the layout is the
+// template's, what fills it is the app's.
+describe("a template of the data repo's own", () => {
+  const TOC = '<ac:structured-macro ac:name="toc" ac:schema-version="1" />';
+
+  test("the page follows the template, which may show a status and leave the tests out", () => {
+    const template = `${TOC}
+<h1>{{feature}}</h1>
+{{description}}
+{{#scenarios}}
+  <h3>{{name}} — {{status}}, v{{version}}</h3>
+  {{body}}
+{{/scenarios}}`;
+    expect(renderFeatureStorage(parseFeature(SAMPLE), "all", { template })).toBe(
+      `${TOC}<h1>Quote Policy</h1>` +
+        "<p>Quotes for <strong>potential</strong> customers.</p>" +
+        "<h3>Basic Quote — proposed, v1</h3>" +
+        "<ul><li><strong>Given</strong> a potential customer has an account</li><li><strong>Then</strong> a quote is provided</li></ul>" +
+        "<h3>Declined Quote — published, v2</h3>" +
+        "<p>Given the customer has no account<br />Then the quote is declined</p>",
+    );
+  });
+
+  test("a page offers its template every placeholder Settings lists, each where it says, and no other", () => {
+    const page = featureView(parseFeature(SAMPLE), "all", true);
+    const group = (page.groups as TemplateView[])[0]!;
+    const scenario = (group.scenarios as TemplateView[])[0]!;
+    const linked = (scenario.tests as TemplateView[])[0]!;
+    const listed = (where: string) => TEMPLATE_PLACEHOLDERS.filter((p) => p.where === where).map((p) => p.name).sort();
+    expect(Object.keys(page).sort()).toEqual(listed("page"));
+    // A group's scenarios are its own: the name is the page's, listed there.
+    expect(Object.keys(group).sort()).toEqual([...listed("group"), "scenarios"].sort());
+    expect(Object.keys(scenario).sort()).toEqual(listed("scenario"));
+    expect(Object.keys(linked)).toEqual(listed("test"));
+    expect(page.feature).toBe("Quote Policy");
+    expect(scenario).toMatchObject({ name: "Basic Quote", status: "proposed", version: "1", hasTests: true });
+    expect(linked.test).toBe(`<a href="${TEST_URL}" title="${TEST_URL}">gives a quote</a>`);
+  });
+
+  test("the scenarios come grouped by polarity only where the template asks for the groups", () => {
+    const negative = SAMPLE.replace("## Declined Quote @v2 [published]\n", "## Declined Quote @v2 [published]\n\n[negative]\n");
+    const grouped = "{{#groups}}<p>{{polarity}}/{{polarityColour}}</p>{{#scenarios}}<p>{{name}}</p>{{/scenarios}}{{/groups}}";
+    expect(renderFeatureStorage(parseFeature(negative), "all", { polarity: true, template: grouped })).toBe(
+      "<p>Positive/rgb(0,135,90)</p><p>Basic Quote</p><p>Negative/rgb(222,53,11)</p><p>Declined Quote</p>",
+    );
+    expect(renderFeatureStorage(parseFeature(negative), "all", { template: grouped })).toBe(
+      "<p>/</p><p>Basic Quote</p><p>Declined Quote</p>",
+    );
+    const flat = "{{#scenarios}}<p>{{name}}</p>{{/scenarios}}{{^groups}}<p>{{noScenarios}}</p>{{/groups}}";
+    expect(renderFeatureStorage(parseFeature(negative), "all", { polarity: true, template: flat })).toBe(
+      "<p>Basic Quote</p><p>Declined Quote</p>",
+    );
+    expect(renderFeatureStorage(parseFeature("# F\n"), "published", { template: flat })).toBe("<p>No published scenarios yet.</p>");
+  });
+
+  test("whatever the template, what comes from the feature is escaped, in text and in an attribute", () => {
+    const feature = parseFeature('# R&D "quotes" <b>\n');
+    feature.scenarios.push({ name: 'A <b> & "B"', version: 3, status: "draft", body: "{{feature}} <i>x</i>", tests: ["not a <url>"] });
+    const template = '<h1 title="{{feature}}">{{feature}}</h1>{{#scenarios}}<h2 title="{{name}}">{{name}}</h2>{{body}}{{#tests}}{{test}}{{/tests}}{{/scenarios}}';
+    expect(renderFeatureStorage(feature, "all", { template })).toBe(
+      '<h1 title="R&amp;D &quot;quotes&quot; &lt;b&gt;">R&amp;D &quot;quotes&quot; &lt;b&gt;</h1>' +
+        '<h2 title="A &lt;b&gt; &amp; &quot;B&quot;">A &lt;b&gt; &amp; &quot;B&quot;</h2>' +
+        // A placeholder written in a feature is the feature's text, never filled in.
+        "<p>{{feature}} &lt;i&gt;x&lt;/i&gt;</p>" +
+        "not a &lt;url&gt;",
+    );
   });
 });
 

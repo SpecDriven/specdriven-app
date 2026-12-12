@@ -65,6 +65,25 @@ describe("a page body as plain HTML", () => {
     expect(html).not.toMatch(/<\/?(ac|ri):/);
     expect(html).not.toContain("CDATA");
   });
+
+  // "The page's layout is a template, edited in Settings": a template may
+  // write macros of its own, which mean nothing to a browser.
+  test("a macro the page's template wrote is taken out, what a panel holds kept", () => {
+    const toc = '<ac:structured-macro ac:name="toc" ac:schema-version="1"><ac:parameter ac:name="maxLevel">2</ac:parameter><ac:parameter ac:name="outline" /></ac:structured-macro>';
+    const panel =
+      '<ac:structured-macro ac:name="info"><ac:parameter ac:name="title">A > B</ac:parameter><ac:rich-text-body><p>From the <strong>specs</strong>.</p></ac:rich-text-body></ac:structured-macro>';
+    const note = '<ac:structured-macro ac:name="noformat"><ac:plain-text-body><![CDATA[a <b> & c]]></ac:plain-text-body></ac:structured-macro>';
+    const page = '<ac:link><ri:page ri:content-title="Glossary > Terms" /><ac:plain-text-link-body><![CDATA[the glossary]]></ac:plain-text-link-body></ac:link>';
+    const template = `${toc}\n${panel}\n${note}\n<p>See ${page}.</p>\n{{#scenarios}}\n<h2>{{number}} {{name}}</h2>\n{{body}}\n{{/scenarios}}`;
+    const feature = parseFeature(`${SAMPLE}\n\`\`\`xml\n<ac:parameter ac:name="x">kept</ac:parameter>\n\`\`\`\n`);
+    const html = storageToHtml(renderFeatureStorage(feature, "all", { template }));
+    expect(html.startsWith("<p>From the <strong>specs</strong>.</p>a &lt;b&gt; &amp; c<p>See the glossary.</p>")).toBe(true);
+    expect(html).toContain('<h2><span id="S1">S1</span> Basic Quote</h2>');
+    expect(html).not.toMatch(/<\/?(ac|ri):/);
+    expect(html).not.toContain("CDATA");
+    // A code block that reads as a macro is the feature's text, and stays.
+    expect(html).toContain('&lt;ac:parameter ac:name=&quot;x&quot;&gt;kept&lt;/ac:parameter&gt;');
+  });
 });
 
 describe("the file", () => {

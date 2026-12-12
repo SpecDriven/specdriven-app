@@ -34,6 +34,7 @@ import {
   normalizeConfluencePauseSeconds,
   pauseBefore,
 } from "../src/server/confluencePause";
+import { DEFAULT_CONFLUENCE_TEMPLATE } from "../src/server/confluenceTemplate";
 import { setProjectionOptions, projectionOptions } from "../src/server/automerge/project";
 import {
   confluenceToken,
@@ -1221,5 +1222,121 @@ describe("the pause between a publish's calls", () => {
     // the default, and the publish is paced by it.
     await writeState({ dataRepo: data, confluenceEnabled: true, confluencePauseSeconds: -3 }, root);
     expect((await call("GET", "/api/state")).body.confluencePauseSeconds).toBe(1.5);
+  });
+});
+
+// "The page's layout is a template, edited in Settings": the data repo's own
+// template, kept in .specdriven/ and read by every publish from the repo.
+describe("the page's template", () => {
+  const TEMPLATE_FILE = ".specdriven/confluence-page-template.xhtml";
+  const TOC = '<ac:structured-macro ac:name="toc" ac:schema-version="1"><ac:parameter ac:name="maxLevel">2</ac:parameter></ac:structured-macro>';
+  const CUSTOM = `${TOC}\n<h1>{{feature}}</h1>\n{{#scenarios}}\n<h3>{{name}} ({{status}})</h3>\n{{body}}\n{{/scenarios}}`;
+  const template = () => call("GET", "/api/confluence/template");
+  const save = (text: unknown) => call("PUT", "/api/confluence/template", { template: text });
+  const onDisk = async () => {
+    const file = Bun.file(join(data, TEMPLATE_FILE));
+    return (await file.exists()) ? await file.text() : null;
+  };
+  const fileOf = async () => {
+    const res = (await handleApi(
+      new Request(`http://localhost/api/features/${encodeURIComponent(FILE)}/confluence/file`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: "{}",
+      }),
+    ))!;
+    return { status: res.status, text: await res.text() };
+  };
+
+  test("a data repo with no template of its own publishes with the built-in one", async () => {
+    const res = await template();
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ file: TEMPLATE_FILE, template: DEFAULT_CONFLUENCE_TEMPLATE, isDefault: true });
+    expect(await onDisk()).toBeNull();
+  });
+
+  test("a saved template is kept in the data repo, and answered from then on", async () => {
+    const saved = await save(`\r\n${CUSTOM.replaceAll("\n", "\r\n")}\r\n`);
+    expect(saved.status).toBe(200);
+    expect(saved.body).toEqual({ file: TEMPLATE_FILE, template: CUSTOM, isDefault: false });
+    expect(await onDisk()).toBe(`${CUSTOM}\n`);
+    expect((await template()).body).toEqual({ file: TEMPLATE_FILE, template: CUSTOM, isDefault: false });
+  });
+
+  test("a template with a problem is refused and the one before it kept", async () => {
+    await save(CUSTOM);
+    const refused = await save("<h1>{{feature}}\n{{#scenarios}}{{name}}{{/scenarios}}");
+    expect(refused.status).toBe(400);
+    expect(refused.body.error).toBe("Line 1: <h1> is never closed");
+    expect((await save("{{author}}")).body.error).toBe("Line 1: {{author}} is not a placeholder");
+    expect((await save(42)).status).toBe(400);
+    expect(await onDisk()).toBe(`${CUSTOM}\n`);
+  });
+
+  test("saving the built-in template, or none, takes the data repo's own away", async () => {
+    await save(CUSTOM);
+    const reset = await save(DEFAULT_CONFLUENCE_TEMPLATE);
+    expect(reset.body).toEqual({ file: TEMPLATE_FILE, template: DEFAULT_CONFLUENCE_TEMPLATE, isDefault: true });
+    expect(await onDisk()).toBeNull();
+    await save(CUSTOM);
+    expect((await save("  \n")).body.isDefault).toBe(true);
+    expect(await onDisk()).toBeNull();
+  });
+
+  test("the template is refused while Confluence is off, and in the hosted app", async () => {
+    await writeState({ dataRepo: data }, root); // no confluenceEnabled
+    expect((await template()).status).toBe(403);
+    expect((await save(CUSTOM)).status).toBe(403);
+    expect(await onDisk()).toBeNull();
+    await writeState({ dataRepo: data, confluenceEnabled: true }, root);
+    process.env.SPECDRIVEN_HOSTED = "1";
+    expect((await template()).status).toBe(403);
+    expect((await save(CUSTOM)).status).toBe(403);
+  });
+
+  test("a page sent to the wiki is laid out by the data repo's template", async () => {
+    await saveToken();
+    await save(CUSTOM);
+    const res = await publish(parentUrl());
+    expect(res.status).toBe(200);
+    expect(pages.get(String(res.body.id))!.body).toBe(
+      `${TOC}<h1>Quote Policy</h1>` +
+        "<h3>Basic Quote (proposed)</h3><ul><li><strong>Given</strong> a potential customer has an account</li><li><strong>Then</strong> a quote is provided</li></ul>" +
+        "<h3>Declined Quote (published)</h3><ul><li><strong>Given</strong> the customer has no account</li></ul>",
+    );
+  });
+
+  test("a page saved as a file follows the template, with none of its macros left", async () => {
+    await save(CUSTOM);
+    const res = await fileOf();
+    expect(res.status).toBe(200);
+    expect(res.text).toContain("<h3>Basic Quote (proposed)</h3>");
+    expect(res.text).not.toContain("<h2>");
+    expect(res.text).not.toMatch(/<\/?(ac|ri):/);
+    expect(res.text).not.toContain("maxLevel");
+  });
+
+  test("a template file with a problem refuses a publish, to the wiki or to a file, before anything is sent", async () => {
+    await saveToken();
+    await mkdir(join(data, ".specdriven"), { recursive: true });
+    await writeFile(join(data, TEMPLATE_FILE), "<h1>{{feature}}\n{{#scenarios}}{{name}}{{/scenarios}}\n");
+    const shown = await template();
+    expect(shown.body.problem).toBe("Line 1: <h1> is never closed");
+    expect(shown.body.isDefault).toBe(false);
+    const sent = seen.length;
+    const res = await publish(parentUrl());
+    expect(res.status).toBe(400);
+    expect(res.body.error).toBe(
+      `The page template (${TEMPLATE_FILE}) has a problem — Line 1: <h1> is never closed. Fix it in Settings → Confluence, or reset it to the default there.`,
+    );
+    expect(seen).toHaveLength(sent);
+    expect((await fileOf()).status).toBe(400);
+    const folder = (await handleApi(
+      new Request("http://localhost/api/folders/specs/confluence/file", { method: "POST", body: "{}" }),
+    ))!;
+    expect(folder.status).toBe(400);
+    // Reset in Settings, and the repo publishes again.
+    await save("");
+    expect((await publish(parentUrl())).status).toBe(200);
   });
 });

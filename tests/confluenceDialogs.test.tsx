@@ -7,6 +7,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { ConfluenceConflictNotice, ConfluencePublishDialog, parentUrlProblem } from "../src/frontend/ConfluencePublishDialog";
 import { ConfluencePause, ConfluenceTokens } from "../src/frontend/ConfluenceToken";
 import { pauseSecondsFromDraft } from "../src/server/confluencePause";
+import { ConfluenceTemplateEditor, TemplatePlaceholders, templateEditState } from "../src/frontend/ConfluenceTemplate";
+import { DEFAULT_CONFLUENCE_TEMPLATE, TEMPLATE_PLACEHOLDERS } from "../src/server/confluenceTemplate";
 import {
   commonParentUrl,
   ConfluenceFolderPublishDialog,
@@ -310,5 +312,64 @@ describe("ConfluencePause", () => {
     expect(pauseSecondsFromDraft("  ", 2)).toBe(2);
     expect(pauseSecondsFromDraft("-3", 1.5)).toBe(1.5);
     expect(pauseSecondsFromDraft("soon", 1.5)).toBe(1.5);
+  });
+});
+
+// "The page's layout is a template, edited in Settings": the Settings row's
+// editor, and what it offers for what is in the field.
+describe("ConfluenceTemplateEditor", () => {
+  const FILE = ".specdriven/confluence-page-template.xhtml";
+  const builtIn = { file: FILE, template: DEFAULT_CONFLUENCE_TEMPLATE, isDefault: true };
+  const OWN = "<h1>{{feature}}</h1>\n{{#scenarios}}\n<h2>{{name}}</h2>\n{{body}}\n{{/scenarios}}";
+  const saved = async () => null;
+
+  test("the built-in template in a field, with nothing to save or reset yet", () => {
+    const markup = html(<ConfluenceTemplateEditor stored={builtIn} onSave={saved} />);
+    expect(markup).toContain('<textarea aria-label="Confluence page template"');
+    expect(markup).toContain("&lt;h2&gt;{{#number}}{{number}} · {{/number}}{{name}}&lt;/h2&gt;");
+    expect(markup).toMatch(/<button type="button" class="secondary" disabled="">Save template<\/button>/);
+    expect(markup).toMatch(/<button type="button" class="link" disabled="">Reset to default<\/button>/);
+    expect(markup).toContain('<span class="hint" role="status">The built-in template.</span>');
+  });
+
+  test("a data folder's own template says where it is kept, and can be reset", () => {
+    const markup = html(<ConfluenceTemplateEditor stored={{ file: FILE, template: OWN, isDefault: false }} onSave={saved} />);
+    expect(markup).toContain(`This data folder&#x27;s own template, in ${FILE}.`);
+    expect(markup).toMatch(/<button type="button" class="link">Reset to default<\/button>/);
+    expect(markup).toMatch(/<button type="button" class="secondary" disabled="">Save template<\/button>/);
+  });
+
+  test("a template with a problem shows it in place of the note, and cannot be saved", () => {
+    const broken = { file: FILE, template: "<h1>{{feature}}", isDefault: false, problem: "Line 1: <h1> is never closed" };
+    const markup = html(<ConfluenceTemplateEditor stored={broken} onSave={saved} />);
+    expect(markup).toContain('<span class="error" role="status">Line 1: &lt;h1&gt; is never closed</span>');
+    expect(markup).toMatch(/class="secondary" disabled="">Save template/);
+  });
+
+  test("a folder the user cannot write shows the template without Save or Reset", () => {
+    const markup = html(<ConfluenceTemplateEditor stored={builtIn} readOnly onSave={saved} />);
+    expect(markup).toMatch(/<textarea[^>]* readOnly=""/);
+    expect(markup).not.toContain("Save template");
+    expect(markup).not.toContain("Reset to default");
+  });
+
+  test("every placeholder is listed with what it holds and where it goes", () => {
+    const markup = html(<TemplatePlaceholders />);
+    for (const p of TEMPLATE_PLACEHOLDERS) expect(markup).toContain(`<code>{{${p.name}}}</code>`);
+    expect(markup).toContain("<code>{{name}}</code> the scenario&#x27;s name — inside {{#scenarios}}");
+    expect(markup).toContain("<code>{{test}}</code> a link to the test, named after it — inside {{#tests}}");
+    expect(markup).toContain("<code>{{feature}}</code> the feature&#x27;s name</li>");
+  });
+
+  test("Save has something to save only for a changed template with no problem, and Reset only away from the built-in", () => {
+    expect(templateEditState(DEFAULT_CONFLUENCE_TEMPLATE, DEFAULT_CONFLUENCE_TEMPLATE)).toEqual({ problem: null, canSave: false, canReset: false });
+    expect(templateEditState(OWN, DEFAULT_CONFLUENCE_TEMPLATE)).toEqual({ problem: null, canSave: true, canReset: true });
+    // Line ends and the space around the whole are no change.
+    expect(templateEditState(`\r\n${OWN.replaceAll("\n", "\r\n")}\n`, OWN).canSave).toBe(false);
+    // Back to the built-in — or to nothing, which stands for it — is a change to save.
+    expect(templateEditState(DEFAULT_CONFLUENCE_TEMPLATE, OWN)).toEqual({ problem: null, canSave: true, canReset: false });
+    expect(templateEditState("", OWN)).toEqual({ problem: null, canSave: true, canReset: false });
+    expect(templateEditState("", DEFAULT_CONFLUENCE_TEMPLATE).canSave).toBe(false);
+    expect(templateEditState("<h1>{{feature}}", OWN)).toEqual({ problem: "Line 1: <h1> is never closed", canSave: false, canReset: true });
   });
 });
