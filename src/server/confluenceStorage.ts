@@ -319,6 +319,21 @@ function scenarioView(s: Scenario, number: number | null): TemplateView {
 }
 
 /**
+ * The feature's Jira tickets, each a link named by its number, in written
+ * order and comma-separated; empty when it has none. A ticket whose url is
+ * no web address is its number alone.
+ */
+function jiraTickets(feature: Feature): string {
+  return (feature.links ?? [])
+    .filter((l) => l.program.trim().toLowerCase() === "jira")
+    .map((l) => {
+      const href = safeUrl(l.url);
+      return href ? link(href, escapeXml(l.ticket)) : escapeXml(l.ticket);
+    })
+    .join(", ");
+}
+
+/**
  * What a feature's page is made of, for its template to lay out: every
  * value escaped, or rendered as storage XHTML here, so the template decides
  * where things go and never what is safe. The scenarios are numbered over
@@ -343,6 +358,7 @@ export function featureView(feature: Feature, scope: PublishScope, polarity = fa
     }
   }
   return {
+    jira: jiraTickets(feature),
     feature: escapeXml(feature.name.trim()),
     description: feature.description.trim() ? renderMarkdownStorage(feature.description, 1) : "",
     noScenarios: scope === "published" ? "No published scenarios yet." : "No scenarios yet.",
@@ -353,7 +369,7 @@ export function featureView(feature: Feature, scope: PublishScope, polarity = fa
 
 /**
  * A feature as the body of its Confluence page, laid out by the page's
- * template: the built-in one — its description, then its scenarios, each
+ * template: the built-in one — its Jira number, its description, then its scenarios, each
  * under its number and name with its steps and its tests — unless the data
  * repo keeps its own.
  */

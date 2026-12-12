@@ -42,6 +42,7 @@ export interface TemplatePlaceholder {
 
 /** Every placeholder a template may use, in the order Settings lists them. */
 export const TEMPLATE_PLACEHOLDERS: readonly TemplatePlaceholder[] = [
+  { name: "jira", where: "page", kind: "markup", holds: "the feature's Jira tickets, each a link named by its number, ABC-123; empty when it has none" },
   { name: "feature", where: "page", kind: "text", holds: "the feature's name" },
   { name: "description", where: "page", kind: "markup", holds: "the feature's description" },
   { name: "scenarios", where: "page", kind: "list", holds: "each scenario being published, in the feature's order — inside a group, the group's" },
@@ -70,11 +71,14 @@ const SCOPE_SECTION: Record<Exclude<PlaceholderScope, "page">, string> = {
 
 /**
  * The page the app writes when the data repo keeps no template of its own:
- * the description, a note when there is nothing to show, then the scenarios
+ * the feature's Jira number first, when it has one, then the description, a note when there is nothing to show, then the scenarios
  * — each under its number and name, with its steps and its tests — under a
  * coloured Positive or Negative heading when they are grouped.
  */
-export const DEFAULT_CONFLUENCE_TEMPLATE = `{{description}}
+export const DEFAULT_CONFLUENCE_TEMPLATE = `{{#jira}}
+<p><strong>Jira:</strong> {{jira}}</p>
+{{/jira}}
+{{description}}
 {{^scenarios}}
 <p><em>{{noScenarios}}</em></p>
 {{/scenarios}}
