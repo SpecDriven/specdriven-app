@@ -1,18 +1,22 @@
 // Automates specs/jira-integration/jira-plugin.feature.md through the Jira
 // plugin's host half (src/plugins/builtin/jira): a token per Jira site kept
 // on this device after Jira accepts it, the reader the app's Import from
-// Jira/Wiki asks for an issue, and the plugin's switch — its routes and its
-// reader are there only while it is on. Jira is a loopback stub answering as
-// Server / Data Center does; the agent is a fake provider.
+// Jira/Wiki asks for an issue, the plugin's switch — its routes and its
+// reader are there only while it is on — the pause it keeps between its
+// calls to a site, and what it does when Jira says it is asked too often.
+// Jira is a loopback stub answering as Server / Data Center does; the agent
+// is a fake provider; the clock the plugin waits by is the test's, so no
+// test sits out a pause.
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { chmod, mkdtemp, rm, stat, writeFile } from "node:fs/promises";
+import { chmod, mkdtemp, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { agents } from "../src/plugins/host/agents";
 import type { OneShotRequest } from "../src/plugins/host/agents";
 import { importReaders, syncPlugins } from "../src/plugins/host/loader";
 import { issueText } from "../src/plugins/builtin/jira/server/issueText";
+import { LONGEST_WAIT_SECONDS, PAUSE_KEY, forgetJiraCalls, setJiraClock } from "../src/plugins/builtin/jira/server/pace";
 import { createJiraFileBackend, jiraToken, setJiraTokenBackend } from "../src/plugins/builtin/jira/server/tokens";
 import { handleApi, reloader } from "../src/server/api";
 import { createFeature } from "../src/server/features";
@@ -26,6 +30,11 @@ const NOBODY = "pat-nobody";
 let server: ReturnType<typeof Bun.serve>;
 let site: string;
 let seen: { method: string; path: string; auth: string | null }[];
+/** What the stub answers ABC-429 with before it gives the issue: a "too many requests" each, with this Retry-After (null: none). */
+let busy: (string | null)[];
+/** The waits the plugin sat out, in ms, on the test's clock. */
+let sleeps: number[];
+let now: number;
 
 const problem = (status: number, message: string) => Response.json({ errorMessages: [message] }, { status });
 
@@ -67,6 +76,10 @@ function stub(): string {
       const key = url.pathname.match(/^\/rest\/api\/2\/issue\/([A-Z]+-\d+)$/)?.[1];
       if (key) {
         if (key === "ABC-404") return problem(404, "Issue Does Not Exist");
+        if (key === "ABC-429" && busy.length > 0) {
+          const after = busy.shift()!;
+          return new Response("Rate limit exceeded.", { status: 429, headers: after === null ? {} : { "Retry-After": after } });
+        }
         return Response.json(issue(key));
       }
       return problem(404, "Not found");
@@ -102,6 +115,17 @@ beforeEach(async () => {
   await writeState({ dataRepo: data, jiraEnabled: true }, root);
   await jiraOn(true);
   seen = [];
+  busy = [];
+  sleeps = [];
+  now = 5_000_000;
+  setJiraClock({
+    now: () => now,
+    sleep: async (ms) => {
+      sleeps.push(ms);
+      now += ms;
+    },
+  });
+  forgetJiraCalls();
   site = stub();
 });
 
@@ -109,6 +133,8 @@ afterEach(async () => {
   reloader.stop();
   server.stop(true);
   await jiraOn(false);
+  setJiraClock(null);
+  forgetJiraCalls();
   setJiraTokenBackend(createJiraFileBackend());
   await rm(root, { recursive: true, force: true });
   await rm(home, { recursive: true, force: true });
@@ -292,6 +318,171 @@ describe("the reader the import asks", () => {
       expect((await call("GET", "/api/import/sites")).body).toEqual({ jira: [{ base: site }] });
     } finally {
       dispose();
+    }
+  });
+});
+
+describe("the pause between calls", () => {
+  const reader = () => importReaders.get("jira")!;
+  const issueCalls = () => seen.filter((s) => s.path.startsWith("/rest/api/2/issue/")).length;
+
+  test("the pause is 1.5 seconds until one is saved, and the one saved is what the calls keep", async () => {
+    expect((await call("GET", "/api/jira/pause")).body).toEqual({ pauseSeconds: 1.5 });
+    await saveToken();
+    // The token check was this site's first call; each read after it waits the pause.
+    await reader().read(refTo("ABC-1"));
+    await reader().read(refTo("ABC-2"));
+    expect(sleeps).toEqual([1500, 1500]);
+
+    const saved = await call("PUT", "/api/jira/pause", { pauseSeconds: 0.25 });
+    expect([saved.status, saved.body]).toEqual([200, { pauseSeconds: 0.25 }]);
+    // Kept in the plugin's own settings, and read by the very next call.
+    expect((await readState(root) as Record<string, unknown>).pluginSettings).toEqual({ jira: { [PAUSE_KEY]: 0.25 } });
+    expect((await call("GET", "/api/jira/pause")).body).toEqual({ pauseSeconds: 0.25 });
+    await reader().read(refTo("ABC-3"));
+    expect(sleeps).toEqual([1500, 1500, 250]);
+
+    // 0 is no pause.
+    expect((await call("PUT", "/api/jira/pause", { pauseSeconds: 0 })).body).toEqual({ pauseSeconds: 0 });
+    await reader().read(refTo("ABC-4"));
+    await reader().read(refTo("ABC-5"));
+    expect(sleeps).toEqual([1500, 1500, 250]);
+  });
+
+  test("a pause that is not a number from 0 to 60 is refused, and the one kept stays", async () => {
+    await call("PUT", "/api/jira/pause", { pauseSeconds: 3 });
+    for (const pauseSeconds of [-1, 60.5, "2", null, true]) {
+      const refused = await call("PUT", "/api/jira/pause", { pauseSeconds });
+      expect([refused.status, refused.body.error]).toEqual([400, "The pause is a number of seconds from 0 to 60"]);
+    }
+    expect((await call("PUT", "/api/jira/pause", {})).status).toBe(400);
+    expect((await call("GET", "/api/jira/pause")).body).toEqual({ pauseSeconds: 3 });
+    expect((await call("PUT", "/api/jira/pause", { pauseSeconds: 60 })).body).toEqual({ pauseSeconds: 60 });
+  });
+
+  test("the issues of one import are read one after another, a pause apart", async () => {
+    const answer = { title: "Quotes", scenarios: [{ name: "A quote", body: "- Then: a quote", sources: ["ABC-1"] }], more: [] };
+    const dispose = agents.register(
+      fakeProvider({
+        id: "claude",
+        label: "Claude",
+        rank: 10,
+        capabilities: { oneShot: true },
+        oneShot: async () => ({ text: JSON.stringify(answer), structured: answer, isError: false }),
+      }).provider,
+    );
+    try {
+      await saveToken();
+      forgetJiraCalls();
+      const res = await call("POST", "/api/import/propose", { sources: ["ABC-1", "ABC-2", "ABC-3"].map(issueUrl) });
+      expect(res.status).toBe(200);
+      expect(issueCalls()).toBe(3);
+      // The first is sent at once; the two behind it each wait the pause.
+      expect(sleeps).toEqual([1500, 1500]);
+    } finally {
+      dispose();
+    }
+  });
+
+  test("the pause routes are the plugin's, and refused in the hosted app", async () => {
+    process.env.SPECDRIVEN_HOSTED = "1";
+    expect((await call("GET", "/api/jira/pause")).status).toBe(403);
+    expect((await call("PUT", "/api/jira/pause", { pauseSeconds: 2 })).status).toBe(403);
+    delete process.env.SPECDRIVEN_HOSTED;
+    await jiraOn(false);
+    expect(await request("GET", "/api/jira/pause")).toBeNull();
+    expect(await request("PUT", "/api/jira/pause", { pauseSeconds: 2 })).toBeNull();
+  });
+});
+
+describe("Jira says it is being asked too often", () => {
+  const reader = () => importReaders.get("jira")!;
+  const asks = () => seen.filter((s) => s.path.startsWith("/rest/api/2/issue/ABC-429")).length;
+
+  beforeEach(async () => {
+    await saveToken();
+    forgetJiraCalls();
+    seen = [];
+  });
+
+  test("a wait Jira names is sat out, and the issue is asked for once more", async () => {
+    busy = ["7"];
+    const read = await reader().read(refTo("ABC-429"));
+    expect(read.title).toBe("ABC-429");
+    expect(asks()).toBe(2);
+    expect(sleeps).toEqual([7000]);
+    // The site's next call still keeps the pause, counted from the second ask.
+    await reader().read(refTo("ABC-1"));
+    expect(sleeps).toEqual([7000, 1500]);
+  });
+
+  test("the site's other calls wait behind the one sitting out Jira's wait", async () => {
+    busy = ["7"];
+    const both = await Promise.all([reader().read(refTo("ABC-429")), reader().read(refTo("ABC-1"))]);
+    expect(both.map((r) => r.title)).toEqual(["ABC-429", "ABC-1"]);
+    // ABC-1 is not sent between the refusal and the second ask.
+    expect(seen.map((s) => s.path.match(/issue\/([A-Z]+-\d+)/)![1])).toEqual(["ABC-429", "ABC-429", "ABC-1"]);
+    expect(sleeps).toEqual([7000, 1500]);
+  });
+
+  test("a second refusal ends with Jira is busy and when to try again", async () => {
+    busy = ["2", "30"];
+    const refused = await refusal(reader().read(refTo("ABC-429")));
+    expect([refused.status, refused.message]).toEqual([429, "Jira is busy — try again in 30 seconds."]);
+    expect(asks()).toBe(2);
+    expect(sleeps).toEqual([2000]);
+  });
+
+  test("a wait longer than a minute, or none named, is not sat out", async () => {
+    busy = ["600"];
+    const long = await refusal(reader().read(refTo("ABC-429")));
+    expect([long.status, long.message]).toEqual([429, "Jira is busy — try again in 10 minutes."]);
+    expect(asks()).toBe(1);
+    busy = [null];
+    forgetJiraCalls();
+    const unnamed = await refusal(reader().read(refTo("ABC-429")));
+    expect([unnamed.status, unnamed.message]).toEqual([429, "Jira is busy — try again in a minute."]);
+    expect(asks()).toBe(2);
+    expect(sleeps).toEqual([]);
+    // A minute exactly is sat out.
+    busy = [String(LONGEST_WAIT_SECONDS)];
+    forgetJiraCalls();
+    expect((await reader().read(refTo("ABC-429"))).title).toBe("ABC-429");
+    expect(sleeps).toEqual([60_000]);
+  });
+
+  test("an import Jira is too busy for names the url, asks no agent and writes nothing", async () => {
+    let asked = 0;
+    const dispose = agents.register(
+      fakeProvider({
+        id: "claude",
+        label: "Claude",
+        rank: 10,
+        capabilities: { oneShot: true },
+        oneShot: async () => (asked++, { text: "{}", structured: {}, isError: false }),
+      }).provider,
+    );
+    try {
+      busy = ["5", "120"];
+      const before = (await readdir(join(data, "specs"))).sort();
+      const res = await call("POST", "/api/import/propose", { sources: [issueUrl("ABC-429")] });
+      expect([res.status, res.body.error]).toEqual([429, `${issueUrl("ABC-429")}: Jira is busy — try again in 2 minutes.`]);
+      expect(asked).toBe(0);
+      expect((await readdir(join(data, "specs"))).sort()).toEqual(before);
+    } finally {
+      dispose();
+    }
+  });
+
+  test("a token check Jira is too busy for is said, and the token is not kept", async () => {
+    // The stub's sign-in check is never busy; a site that always is stands in.
+    const always = Bun.serve({ port: 0, fetch: () => new Response("", { status: 429, headers: { "Retry-After": "90" } }) });
+    try {
+      const res = await saveToken(GOOD, `http://127.0.0.1:${always.port}`);
+      expect([res.status, res.body.error]).toEqual([400, "Jira is busy — try again in 90 seconds."]);
+      expect(((await call("GET", "/api/jira/tokens")).body.tokens as unknown[]).length).toBe(1);
+    } finally {
+      always.stop(true);
     }
   });
 });

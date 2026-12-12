@@ -66,3 +66,6 @@ export { normalizeQtestBase, parseModuleUrl, sameQtestBase } from "../../server/
 // Jira's urls, kept in the core because ticket links and the import's source
 // list read them (the Jira plugin's token form normalizes a site with them).
 export { normalizeJiraBase } from "../../server/jiraUrl";
+// The pause between a plugin's calls to a site: what a Settings field saves
+// for what was typed, held to the range a pause may be.
+export { MAX_CONFLUENCE_PAUSE_SECONDS as MAX_PAUSE_SECONDS, pauseSecondsFromDraft } from "../../server/confluencePause";
