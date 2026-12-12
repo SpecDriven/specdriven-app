@@ -151,6 +151,25 @@ describe("the feature", () => {
     );
   });
 
+  test("the feature's Jira number comes first, linked; other tickets and none leave no line", () => {
+    const ticketed = SAMPLE.replace(
+      "# Quote Policy\n",
+      "# Quote Policy\n\n[Jira:QP-7](https://jira.acme.com/browse/QP-7)\n[Linear:ENG-4](https://linear.app/acme/issue/ENG-4)\n[Jira:QP-9](https://jira.acme.com/browse/QP-9)\n",
+    );
+    const xhtml = renderFeatureStorage(parseFeature(ticketed), "all");
+    expect(xhtml).toStartWith(
+      '<p><strong>Jira:</strong> <a href="https://jira.acme.com/browse/QP-7">QP-7</a>, ' +
+        '<a href="https://jira.acme.com/browse/QP-9">QP-9</a></p>' +
+        "<p>Quotes for <strong>potential</strong> customers.</p>",
+    );
+    expect(xhtml).not.toContain("ENG-4");
+    expect(renderFeatureStorage(parseFeature(SAMPLE), "all")).not.toContain("Jira");
+    // Only a web address is a link; the number is escaped either way.
+    const feature = parseFeature("# F\n");
+    feature.links = [{ program: "jira", ticket: "A<1>", url: "javascript:alert(1)" }];
+    expect(renderFeatureStorage(feature, "published")).toStartWith("<p><strong>Jira:</strong> A&lt;1&gt;</p>");
+  });
+
   test("published only leaves the rest out", () => {
     const feature = parseFeature(SAMPLE);
     expect(scenariosInScope(feature, "published").map((s) => s.name)).toEqual(["Declined Quote"]);
