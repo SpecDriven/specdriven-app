@@ -201,6 +201,7 @@ import { SettingsFileDialog, type SettingsFile } from "./SettingsFileDialog";
 import { accessShown, GitAccessChoice, type GitAccess } from "./GitAccessChoice";
 import { SignedCommits } from "./SignedCommits";
 import { ConfluencePause, ConfluenceTokens, fetchConfluenceTokens, type ConfluenceWiki } from "./ConfluenceToken";
+import { ConfluenceTemplateSetting } from "./ConfluenceTemplate";
 import { JiraTokens, fetchJiraTokens, type JiraSite } from "./JiraToken";
 import { AgentModelList, agentModelsOf, agentsWithoutSection, type AgentModels } from "./AgentModels";
 import { AhaTokens, fetchAhaTokens, type AhaSite } from "./AhaToken";
@@ -6113,6 +6114,10 @@ export function App() {
               onSave={(seconds) => patchSettings({ confluencePauseSeconds: seconds })}
             />
           )}
+          {/* "The page's layout is a template, edited in Settings": the open
+              data folder's own, kept in its .specdriven/ and shared with the
+              team — shown, not editable, in a folder the user cannot write. */}
+          {settingsConfluenceEnabledDraft && <ConfluenceTemplateSetting key={dataDir ?? ""} readOnly={locked} />}
         </PageSection>
       )}
       {renderPluginSettings("confluence")}

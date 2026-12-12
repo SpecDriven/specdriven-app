@@ -10,7 +10,9 @@
 // image as an `<img>`, a scenario's anchor as its number. Everything taken
 // from the feature was escaped when the body was written, and a code block's
 // text sits in CDATA the one pattern below takes whole, so the macros found
-// here are the ones the renderer wrote.
+// here are the ones the renderer wrote — or ones the page's template wrote
+// (./confluenceTemplate.ts): a table of contents, a panel. Those mean
+// nothing to a browser, so they are taken out, what a panel holds kept.
 //
 // The file stands on its own: an image the app stores, which the wiki would
 // get as an attachment, is embedded as a data url.
@@ -46,13 +48,28 @@ const MACRO = new RegExp(
   "g",
 );
 
+// What is left once the renderer's own macros are HTML: the template's. A
+// CDATA section first, whole, so what it holds is never read as a tag; then
+// a macro's parameters, which are settings rather than text; then every
+// other `ac:` and `ri:` tag, leaving what it wraps.
+const ATTRS = `(?:[^>"']|"[^"]*"|'[^']*')*`;
+const TEMPLATE_MACRO = new RegExp(
+  [
+    `<!\\[CDATA\\[(?<text>[\\s\\S]*?)\\]\\]>`,
+    `<ac:parameter\\b${ATTRS}/>`,
+    `<ac:parameter\\b${ATTRS}>[\\s\\S]*?</ac:parameter>`,
+    `</?(?:ac|ri):${ATTRS}>`,
+  ].join("|"),
+  "g",
+);
+
 /**
  * A page body in Confluence's storage format as plain HTML. `imageUrl` says
  * where a stored image's bytes are — a data url — or null for one that is
  * not stored, which then shows as its alt text.
  */
 export function storageToHtml(body: string, imageUrl: (name: string) => string | null = () => null): string {
-  return body.replace(MACRO, (...args) => {
+  const html = body.replace(MACRO, (...args) => {
     const g = args.at(-1) as Record<string, string | undefined>;
     if (g.code !== undefined) {
       // The renderer split a `]]>` in the code over two CDATA sections.
@@ -65,6 +82,12 @@ export function storageToHtml(body: string, imageUrl: (name: string) => string |
     const alt = g.alt ?? "";
     const src = g.kind === "url ri:value" ? g.src! : imageUrl(g.src!);
     return src === null ? `<em>${alt || "image"}</em>` : `<img src="${src}" alt="${alt}" />`;
+  });
+  // The feature's own text is escaped by now, a code block's included, so
+  // any macro still here is the template's.
+  return html.replace(TEMPLATE_MACRO, (...args) => {
+    const text = (args.at(-1) as Record<string, string | undefined>).text;
+    return text === undefined ? "" : escapeHtml(text);
   });
 }
 

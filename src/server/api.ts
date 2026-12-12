@@ -286,6 +286,7 @@ import {
   storageToHtml,
   type PublishedFile,
 } from "./confluenceFile";
+import { publishTemplate, readConfluenceTemplate, writeConfluenceTemplate } from "./confluenceTemplateFile";
 import { zipEntries, type ZipEntry } from "../plugins/host/zip";
 import {
   clearConfluenceToken,
@@ -2931,6 +2932,12 @@ const postPublishConfluence = withDataDir(async (dir, req, params) => {
   // (specs/ui/scenario-polarity.feature.md).
   const state = await readState(getAppRoot());
   const polarity = normalizeScenarioPolarity(state.scenarioPolarity);
+  // The page is laid out by the data repo's template — the built-in one
+  // unless it keeps its own ("The page's layout is a template, edited in
+  // Settings"). One with a problem refuses the publish before anything is
+  // asked of the wiki.
+  const layout = await publishTemplate(dir);
+  if ("error" in layout) return json({ error: layout.error }, 400);
   // Every call this publish makes to the wiki — the parent lookup, the page,
   // its attachments — waits out the pause set in Settings → Confluence since
   // the last one, this publish's or the one before it in a folder's run.
@@ -2941,7 +2948,7 @@ const postPublishConfluence = withDataDir(async (dir, req, params) => {
   // that name, so the page refers to such a file by the name its current
   // bytes earn. An attachment already there under the name is the same
   // file and is left alone.
-  const rendered = renderFeatureStorage(feature, scope, { polarity });
+  const rendered = renderFeatureStorage(feature, scope, { polarity, template: layout.template });
   const images = await Promise.all(
     attachmentNames(rendered).map(async (stored) => {
       const bytes = await readImage(dir, stored);
@@ -3015,6 +3022,35 @@ const postPublishConfluence = withDataDir(async (dir, req, params) => {
   }
 });
 
+// The page's template in Settings → Confluence
+// (specs/external-links/confluence-wiki.feature.md "The page's layout is a
+// template, edited in Settings"): the data repo's own, or the built-in one
+// while it keeps none — with what is wrong with it, when a file edited by
+// hand has a problem.
+const getConfluenceTemplate = withDataDir(async (dir) => {
+  if (!normalizeConfluenceEnabled((await readState(getAppRoot())).confluenceEnabled)) {
+    return json({ error: "Confluence is off; switch it on in Settings → Confluence." }, 403);
+  }
+  return json(await readConfluenceTemplate(dir));
+});
+
+// Saving it: a local write the reload cron commits and pushes, like an
+// agent's model list, so the team publishes with one layout. A template
+// with a problem is refused and the one before it kept; the built-in text,
+// or none, takes the repo's own file away.
+const putConfluenceTemplate = withDataDir(async (dir, req) => {
+  if (!normalizeConfluenceEnabled((await readState(getAppRoot())).confluenceEnabled)) {
+    return json({ error: "Confluence is off; switch it on in Settings → Confluence." }, 403);
+  }
+  const body = (await req.json().catch(() => null)) as { template?: unknown } | null;
+  if (typeof body?.template !== "string") return json({ error: "template is required" }, 400);
+  try {
+    return json(await writeConfluenceTemplate(dir, body.template));
+  } catch (e) {
+    return json({ error: (e as Error).message }, 400);
+  }
+});
+
 // What "Publish to Confluence…" on a folder needs to know of its features
 // (specs/external-links/confluence-wiki.feature.md "Publish a folder's
 // features to Confluence"): each feature under the folder, its subfolders'
@@ -3045,18 +3081,20 @@ const getFolderConfluence = withDataDir(async (dir, _req, params) => {
 // "Publish a feature to a file"): the body the wiki would get, as HTML that
 // stands on its own — the images the app stores embedded — or null for a
 // feature that is not there. `missing` names the images the data repo has
-// not got, which show as their alt text.
+// not got, which show as their alt text. `template` is the page's layout,
+// read once for a folder's worth of files.
 async function featurePageFile(
   dir: string,
   file: string,
   scope: PublishScope,
   polarity: boolean,
+  template: string,
 ): Promise<{ page: PublishedFile; missing: string[] } | null> {
   const view = await readFeatureView(dir, file);
   if (!view) return null;
   const feature = view.parsed;
   const title = feature.name.trim() || titleFromFileName(file);
-  const rendered = renderFeatureStorage(feature, scope, { polarity });
+  const rendered = renderFeatureStorage(feature, scope, { polarity, template });
   const urls = new Map<string, string | null>();
   for (const stored of attachmentNames(rendered)) {
     const bytes = await readImage(dir, stored);
@@ -3097,7 +3135,10 @@ const postPublishConfluenceFile = withDataDir(async (dir, req, params) => {
   const body = (await req.json().catch(() => ({}))) as { scope?: unknown };
   const scope = body.scope ?? "all";
   if (!isPublishScope(scope)) return json({ error: "scope must be all or published" }, 400);
-  const made = await featurePageFile(dir, params.file!, scope, normalizeScenarioPolarity(state.scenarioPolarity));
+  const layout = await publishTemplate(dir);
+  if ("error" in layout) return json({ error: layout.error }, 400);
+  const polarity = normalizeScenarioPolarity(state.scenarioPolarity);
+  const made = await featurePageFile(dir, params.file!, scope, polarity, layout.template);
   if (!made) return json({ error: "Feature not found" }, 404);
   const warnings = made.missing.length > 0 ? [missingImages(made.missing)] : [];
   return download(new TextEncoder().encode(made.page.html), made.page.name, warnings);
@@ -3125,11 +3166,13 @@ const postPublishFolderConfluenceFile = withDataDir(async (dir, req, params) => 
     (f) => f.fileName.startsWith(prefix) && (wanted === null || wanted.has(f.fileName)),
   );
   if (listed.length === 0) return json({ error: "No features to publish in this folder" }, 400);
+  const layout = await publishTemplate(dir);
+  if ("error" in layout) return json({ error: layout.error }, 400);
   const polarity = normalizeScenarioPolarity(state.scenarioPolarity);
   const entries: ZipEntry[] = [];
   const missing: string[] = [];
   for (const f of listed) {
-    const made = await featurePageFile(dir, f.fileName, scope, polarity);
+    const made = await featurePageFile(dir, f.fileName, scope, polarity, layout.template);
     if (!made) continue;
     const within = f.fileName.slice(prefix.length).split("/").slice(0, -1);
     entries.push({ path: [...within, made.page.name].join("/"), data: new TextEncoder().encode(made.page.html) });
@@ -5251,6 +5294,8 @@ const coreRoutes: [method: string, pattern: string, handler: Handler][] = [
   ["GET", "/api/confluence/tokens", unlessHosted(getConfluenceTokens)],
   ["POST", "/api/confluence/tokens", unlessHosted(postConfluenceToken)],
   ["DELETE", "/api/confluence/tokens", unlessHosted(deleteConfluenceToken)],
+  ["GET", "/api/confluence/template", unlessHosted(getConfluenceTemplate)],
+  ["PUT", "/api/confluence/template", unlessHosted(putConfluenceTemplate)],
   ["GET", "/api/aha/tokens", unlessHosted(getAhaTokens)],
   ["POST", "/api/aha/tokens", unlessHosted(postAhaToken)],
   ["DELETE", "/api/aha/tokens", unlessHosted(deleteAhaToken)],
