@@ -4,6 +4,11 @@ What changed in each release of SpecDriven, newest first. `bun run bump` writes
 each version's section from the pull requests merged since the version before
 it ([docs/releasing.md](docs/releasing.md)).
 
+## v0.1.323 — 2026-12-12
+
+- A page published to Confluence leads with the feature's Jira number ([#563](https://github.com/SpecDriven/specdriven-app/pull/563))
+- A page published to Confluence is laid out by a template, edited in Settings → Confluence and kept in the data folder ([#562](https://github.com/SpecDriven/specdriven-app/pull/562))
+
 ## v0.1.322 — 2026-12-11
 
 - Publishing to Confluence pauses between its calls to the wiki: 1.5 seconds by default, set in Settings → Confluence ([#561](https://github.com/SpecDriven/specdriven-app/pull/561))
