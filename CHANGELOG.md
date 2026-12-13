@@ -4,6 +4,11 @@ What changed in each release of SpecDriven, newest first. `bun run bump` writes
 each version's section from the pull requests merged since the version before
 it ([docs/releasing.md](docs/releasing.md)).
 
+## v0.1.325 — 2026-12-12
+
+- A spec folder with no remote stays editable, and a remote added later gets what was saved meanwhile ([#567](https://github.com/SpecDriven/specdriven-app/pull/567))
+- Jira leaves the app: the built-in goes, and an app that had it on installs the marketplace plugin ([#566](https://github.com/SpecDriven/specdriven-app/pull/566))
+
 ## v0.1.324 — 2026-12-12
 
 - The Jira plugin pauses between its calls to a site, and waits once when Jira says it is asked too often ([#565](https://github.com/SpecDriven/specdriven-app/pull/565))
