@@ -1,10 +1,12 @@
 // Retired built-ins the app installs by itself (src/plugins/host/
 // autoInstall.ts ensureRetiredPlugins, specs/external-links/qtest-test-cases
-// .feature.md "An app that had qTest on installs it from the marketplace"):
-// qTest left the app for the marketplace, so an app that finds it on in a
-// profile — a folder's list, or `qtestLinks: true` from before plugins —
-// and not installed installs it at start, once, remembered only when it
-// worked; turning its Settings switch on installs it too. The Event Models,
+// .feature.md "An app that had qTest on installs it from the marketplace",
+// specs/jira-integration/jira-plugin.feature.md "An app that had Jira on
+// installs it from the marketplace"): qTest and Jira left the app for the
+// marketplace, so an app that finds one on in a profile — a folder's list,
+// or `qtestLinks: true` / `jiraEnabled: true` from before plugins — and not
+// installed installs it at start, once, remembered only when it worked;
+// turning qTest's Settings switch on installs it too. The Event Models,
 // retired without the flag, are left to "Find in marketplace". Driven with
 // fakes for the marketplace and the installer, and at the start and the
 // switch through the API with a dist-only stand-in for the plugin.
@@ -45,6 +47,7 @@ const market: MarketplaceRef = { name: "specdriven", source: "https://example.te
 const rows: MarketplacePlugin[] = [
   { name: "event-model", source: "./plugins/event-model", description: "Event models" },
   { name: "qtest", source: "./plugins/qtest", description: "qTest" },
+  { name: "jira", source: "./plugins/jira", description: "Jira" },
 ];
 
 function fakes(over: { installed?: string[]; fail?: boolean; indexes?: AutoInstallDeps["indexes"] } = {}) {
@@ -129,9 +132,34 @@ test("a switch turned on installs it again, whatever was installed before", asyn
   expect(result.installed).toEqual(["qtest"]);
 });
 
+test("Jira on from when it was built in — by its old switch, or on a folder's list — installs it, once", async () => {
+  // The switch Settings → Jira had before plugins.
+  const old = fakes();
+  const fromSwitch = await ensureRetiredPlugins({ jiraEnabled: true, plugins: { format: 2, repos: {} } }, old.persist, old.deps);
+  expect(fromSwitch.installed).toEqual(["jira"]);
+  // A folder's list from 0.1.324, where Jira was a built-in plugin.
+  const state: Record<string, unknown> = {
+    dataRepo: "/a",
+    plugins: { format: 2, repos: { "/a": { enabled: ["specs"] }, "/b": { enabled: ["specs", "jira"] } } },
+  };
+  const listed = fakes();
+  expect((await ensureRetiredPlugins(state, listed.persist, listed.deps)).installed).toEqual(["jira"]);
+  expect(autoInstalled(listed.persisted[0]!)).toEqual(["jira"]);
+  // Once: removed since, it is left alone.
+  const again = fakes();
+  expect((await ensureRetiredPlugins(state, again.persist, again.deps)).skipped).toEqual([
+    { name: "jira", why: "removed by the user" },
+  ]);
+  // Off, or never on: nothing — a fresh device finds it in the marketplace.
+  const off = fakes();
+  expect((await ensureRetiredPlugins({ jiraEnabled: false }, off.persist, off.deps)).installed).toEqual([]);
+  expect((await ensureRetiredPlugins({ plugins: { enabled: ["specs"] } }, off.persist, off.deps)).installed).toEqual([]);
+  expect(off.installed).toEqual([]);
+});
+
 // The start and the switch (src/server/api.ts): a dist-only stand-in for
-// the qTest plugin, as a marketplace install leaves it, whose host half
-// adds the token route.
+// the plugin, as a marketplace install leaves it, whose host half adds the
+// token route — and, for Jira, the reader the import asks for an issue.
 async function standIn(_entry: MarketplaceRef, name: string): Promise<void> {
   const dir = join(pluginsHome(), name);
   await mkdir(join(dir, "dist"), { recursive: true });
@@ -140,13 +168,18 @@ async function standIn(_entry: MarketplaceRef, name: string): Promise<void> {
     JSON.stringify({
       name,
       version: "1.0.0",
-      specdriven: { id: name, api: "1", displayName: "qTest", description: "qTest", host: "./dist/host.js", defaultEnabled: true },
+      specdriven: { id: name, api: "1", displayName: name, description: name, host: "./dist/host.js", defaultEnabled: true },
     }),
   );
+  const reader =
+    name === "jira"
+      ? `ctx.effect(() => ctx.need("importReaders").add("jira", { sites: async () => [], read: async (ref) => ({ url: ref.url, title: ref.key, text: "" }) }));`
+      : "";
   await writeFile(
     join(dir, "dist", "host.js"),
-    `export default { name: ${JSON.stringify(name)}, inject: ["routes"], apply(ctx) {
-      ctx.effect(() => ctx.need("routes").add("GET", "/api/qtest/tokens", () => Response.json({ tokens: [] })));
+    `export default { name: ${JSON.stringify(name)}, inject: ["routes", "importReaders"], apply(ctx) {
+      ctx.effect(() => ctx.need("routes").add("GET", ${JSON.stringify(`/api/${name}/tokens`)}, () => Response.json({ tokens: [] })));
+      ${reader}
     } };`,
   );
 }
@@ -223,5 +256,36 @@ test("turning Settings → qTest on installs the plugin and mounts it", async ()
     await retiredInstalled();
     expect(pluginStates().find((p) => p.id === "qtest")).toMatchObject({ installed: true, enabled: true, active: true });
     expect((await tokens())?.status).toBe(200);
+  });
+});
+
+// specs/jira-integration/jira-plugin.feature.md "An app that had Jira on
+// installs it from the marketplace": the plugin arrives at start, its
+// routes and its reader with it, and the import takes Jira urls again.
+test("a start with Jira on from when it was built in installs it, mounts it and reads Jira for the import again", async () => {
+  await withApp(async (root, data) => {
+    await writeState({ dataRepo: data, reloadFrequencySeconds: 0, jiraEnabled: true } as never, root);
+    await applyStartupState();
+    await autoInstalledOnStart();
+    const state = (await readState(root)) as { plugins: { autoInstalled: string[] }; jiraEnabled?: boolean };
+    expect(state.plugins.autoInstalled).toEqual(["jira"]);
+    expect(state.jiraEnabled).toBeUndefined();
+    expect(pluginStates().find((p) => p.id === "jira")).toMatchObject({ installed: true, enabled: true, active: true });
+    expect((await handleApi(new Request("http://localhost/api/jira/tokens")))?.status).toBe(200);
+    const shown = (await (await handleApi(new Request("http://localhost/api/state")))!.json()) as Record<string, unknown>;
+    expect(shown.importKinds).toEqual(["jira"]);
+    expect(shown.jiraEnabled).toBe(true);
+  });
+});
+
+test("an app that never had Jira on installs nothing, and lists no Jira plugin", async () => {
+  await withApp(async (root, data) => {
+    await writeState({ dataRepo: data, reloadFrequencySeconds: 0 } as never, root);
+    await applyStartupState();
+    await autoInstalledOnStart();
+    expect(pluginStates().find((p) => p.id === "jira")).toBeUndefined();
+    expect(await handleApi(new Request("http://localhost/api/jira/tokens"))).toBeNull();
+    const shown = (await (await handleApi(new Request("http://localhost/api/state")))!.json()) as Record<string, unknown>;
+    expect(shown.importKinds).toEqual([]);
   });
 });

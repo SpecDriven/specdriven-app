@@ -40,8 +40,8 @@ export interface PluginManifest {
    * installed installs it from the marketplace by itself — at start, and
    * when its switch goes on (src/plugins/host/autoInstall.ts
    * ensureRetiredPlugins). qTest, whose links stayed in the core and whose
-   * switch stayed in Settings; the Event Models wait for "Find in
-   * marketplace" instead.
+   * switch stayed in Settings, and Jira, whose import dialog stayed in the
+   * core; the Event Models wait for "Find in marketplace" instead.
    */
   autoInstall?: boolean;
   /**

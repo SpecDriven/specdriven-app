@@ -8,8 +8,6 @@ import type { PluginManifest } from "../manifest";
 import type { HostConfig } from "../host/loader";
 import issues from "./issues/host";
 import { manifest as issuesManifest } from "./issues/manifest";
-import jira from "./jira/host";
-import { manifest as jiraManifest } from "./jira/manifest";
 import notebook from "./notebook/host";
 import { manifest as notebookManifest } from "./notebook/manifest";
 import project from "./project/host";
@@ -63,9 +61,6 @@ export const builtinHostPlugins: HostPlugin[] = [
   { manifest: selfFixManifest, plugin: selfFix },
   // The folder's code repository: nothing of its own in the data folder.
   { manifest: projectManifest, plugin: project },
-  // Jira's tokens and its reader of issues for the import: device tokens
-  // only, nothing in the data folder.
-  { manifest: jiraManifest, plugin: jira },
   // The coding agents are marketplace plugins (specs/agents/agent-plugins
   // .feature.md): the app installs them where it finds their commands
   // (src/plugins/host/autoInstall.ts).

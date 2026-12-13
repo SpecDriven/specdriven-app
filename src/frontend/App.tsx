@@ -6019,8 +6019,9 @@ export function App() {
             autoInstall.ts ensureRetiredPlugins): its section follows. */}
       </PageSection>
       {renderPluginSettings("qtest")}
-      {/* Settings → Jira is the Jira plugin's section (src/plugins/builtin/
-          jira), there while the plugin is on: it follows qTest's above. */}
+      {/* Settings → Jira is the Jira plugin's section (`jira` in the
+          SpecDriven marketplace), there while the plugin is installed and
+          on: it follows qTest's above. */}
       {/* specs/external-links/confluence-wiki.feature.md: opt-in. On,
           "Publish to Confluence…" shows, the Confluence import is offered,
           the agent's wiki MCP server is handed to sessions, and the token

@@ -1,9 +1,8 @@
 // Tokens kept per site — a Jira, a Confluence wiki, an Aha! site, a qTest
 // site — as data: what a record is, how a stored list is read back, where
 // its file lives, and the core's two kinds (a plugin brings its own:
-// Jira's, in the `jira` plugin, and qTest's, in the `qtest` marketplace
-// plugin). No I/O beyond naming a path,
-// and nothing here loads Effect, so the Confluence MCP server (src/mcp),
+// Jira's and qTest's, in the `jira` and `qtest` marketplace plugins). No
+// I/O beyond naming a path, and nothing here loads Effect, so the Confluence MCP server (src/mcp),
 // which only reads a token file, imports this and not the stores.
 //
 // The stores are the SiteTokens service (src/server/persistence/
