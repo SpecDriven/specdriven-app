@@ -27,15 +27,17 @@ export interface SyncResult {
 /**
  * Whether this computer can push a folder's commits to its remote
  * (git-operations.md "a spec folder that cannot be pushed to opens read
- * only"). Only an answer the remote gave, or the lack of a remote, makes
- * the folder read only: a remote that did not answer — offline, stopped at
- * its time limit — says nothing about it, and the folder stays editable.
+ * only"). Only an answer the remote gave makes the folder read only: a
+ * remote that did not answer — offline, stopped at its time limit — says
+ * nothing about it, and the folder stays editable.
  */
 export type WriteAccess =
-  /** The remote takes pushes — or the folder is not a git repository of its own, and pushes nothing. */
+  /**
+   * The remote takes pushes — or there is none to ask: the folder is not a
+   * git repository of its own, or its repository has no remote, and it is
+   * kept on this computer only (issue #505).
+   */
   | { kind: "writable" }
-  /** A git repository with no remote: what is saved here never reaches anyone. */
-  | { kind: "no-remote" }
   /** The remote turned the push down: git's own words, or the sign-in hint. */
   | { kind: "denied"; remote: string; reason: string }
   /** No answer: offline, stopped at its limit, or a failure that is not about access. */

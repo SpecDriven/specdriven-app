@@ -551,13 +551,15 @@ export function createGitBackend({
    * decides whether this account may push — GitHub refuses over ssh and
    * https alike before a ref is looked at — and nothing is sent. Hooks are
    * skipped: a pre-push hook runs on a dry run too, and is not asked here.
-   * A folder that is not a repository of its own pushes nothing, and stays
-   * as editable as it always was.
+   * A folder that is not a repository of its own, or a repository with no
+   * remote, pushes nothing: it is kept on this computer only, and stays
+   * editable (issue #505). Once a remote is added, push() starts the branch
+   * there.
    */
   async function writeAccess(repoDir: string): Promise<WriteAccess> {
     if (!(await isRepoRoot(repoDir))) return { kind: "writable" };
     const remoteName = await pushRemote(repoDir);
-    if (remoteName === null) return { kind: "no-remote" };
+    if (remoteName === null) return { kind: "writable" };
     const url = (await git(repoDir, "config", "--get", `remote.${remoteName}.url`)).stdout.trim() || remoteName;
     return remote(repoDir, async (): Promise<WriteAccess> => {
       const held = heldBack(repoDir);
@@ -691,8 +693,25 @@ export function createGitBackend({
     throw new Error(`git commit failed: ${output}${hint ? ` — ${hint}` : ""}`);
   }
 
+  /**
+   * Where a branch that tracks nothing yet goes on its first push: a folder
+   * kept on this computer only that has since been given a remote — `git
+   * remote add origin <url>` — is pushed there under its own branch name,
+   * which then becomes its upstream (issue #505). Null with no remote, or
+   * no commit to push yet.
+   */
+  async function firstPushTarget(repoDir: string): Promise<{ remote: string; branch: string } | null> {
+    const head = await git(repoDir, "rev-parse", "--abbrev-ref", "HEAD");
+    const branch = head.exitCode === 0 ? head.stdout.trim() : "";
+    if (!branch || branch === "HEAD") return null;
+    const remoteName = await pushRemote(repoDir);
+    return remoteName === null ? null : { remote: remoteName, branch };
+  }
+
   async function push(repoDir: string): Promise<SyncResult> {
-    if (!(await hasUpstream(repoDir))) {
+    const tracked = await hasUpstream(repoDir);
+    const first = tracked ? null : await firstPushTarget(repoDir);
+    if (!tracked && !first) {
       return { pushed: false, message: "no upstream configured; skipped push" };
     }
     return remote(repoDir, async () => {
@@ -702,7 +721,8 @@ export function createGitBackend({
       // (syncSavedChanges below).
       const held = heldBack(repoDir);
       if (held) return { pushed: false, failure: held.message, message: `push not tried: ${held.message}` };
-      const res = noteRemote(repoDir, await git(repoDir, "push"));
+      const args = first ? ["push", "-u", first.remote, `${first.branch}:refs/heads/${first.branch}`] : ["push"];
+      const res = noteRemote(repoDir, await git(repoDir, ...args));
       if (res.exitCode === 0) return { pushed: true, message: "pushed" };
       const output = (res.stderr + res.stdout).trim();
       const failure = isAuthFailure(output) ? signInHint() : output;
@@ -779,7 +799,12 @@ export function createGitBackend({
       const branch = lines.find((line) => line.startsWith("## ")) ?? "";
       const changes = lines.filter((line) => !line.startsWith("## ")).join("\n");
       if (changes.trim() === "") {
-        return /\[ahead \d+/.test(branch) ? "earlier" : { pushed: false, message: "no saved changes" };
+        if (/\[ahead \d+/.test(branch)) return "earlier";
+        // A branch tracking nothing (`## main`, no `...`) whose folder has
+        // since been given a remote: what was saved while it was kept on
+        // this computer only goes up now (issue #505).
+        if (!branch.includes("...") && (await firstPushTarget(repoDir))) return "earlier";
+        return { pushed: false, message: "no saved changes" };
       }
       const message = await saveMessage(repoDir, changes);
       await git(repoDir, "add", "-A");

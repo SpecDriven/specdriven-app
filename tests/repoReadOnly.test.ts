@@ -1,8 +1,10 @@
 // Automates git-operations.md "a spec folder that cannot be pushed to opens
-// read only" (issue #467): a spec folder whose git repository has no remote,
-// or whose remote turns this computer's pushes down, is reported read only —
-// at GET /api/repo-access when the folder opens, and with the feature listing
-// on every tick after — and a remote that did not answer leaves it editable.
+// read only" (issue #467): a spec folder whose remote turns this computer's
+// pushes down is reported read only — at GET /api/repo-access when the folder
+// opens, and with the feature listing on every tick after — and a remote that
+// did not answer leaves it editable. A git repository with no remote is kept
+// on this computer only and stays editable; a remote added later gets what
+// was saved meanwhile (issue #505).
 //
 // The refusal is a real one: the origin's receive-pack is a script that says
 // what GitHub says over ssh to an account without write access, ASCII host
@@ -16,7 +18,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { $ } from "bun";
 import { handleApi } from "../src/server/api";
-import { forgetWriteAccess, readOnlyReason, setGitEngine, writeAccessOf } from "../src/server/git";
+import { forgetWriteAccess, readOnlyReason, setGitEngine, syncSavedChanges, writeAccessOf } from "../src/server/git";
 import { WRITE_CHECK_REF, withoutHostKeyArt, withoutUserinfo, writeRefusal } from "../src/server/git/cli";
 import { jsCheckWrite } from "../src/server/git/js";
 import { writeState } from "../src/server/state";
@@ -102,7 +104,7 @@ for (const engine of gitEngines()) {
       setGitEngine(engine);
     });
 
-    test("a git repository with no remote opens read only", async () => {
+    test("a git repository with no remote stays editable, kept on this computer only", async () => {
       const data = join(root, "data");
       await mkdir(join(data, "specs"), { recursive: true });
       await $`git init -q -b main ${data}`.quiet();
@@ -110,14 +112,40 @@ for (const engine of gitEngines()) {
       await git(data, "-c", "user.name=T", "-c", "user.email=t@example.com", "commit", "-q", "--allow-empty", "-m", "seed");
       await writeState({ dataRepo: "data" }, root);
 
-      expect(await repoAccess()).toEqual({ kind: "no-remote" });
-      expect(await listedReadOnly()).toEqual({ kind: "no-remote" });
-
-      // A remote added later is found by Check again.
-      const { originDir } = await twoClones(join(root, "elsewhere"));
-      await git(data, "remote", "add", "origin", originDir);
-      expect(await repoAccess("POST")).toBeNull();
+      expect(await repoAccess()).toBeNull();
       expect(await listedReadOnly()).toBeNull();
+    });
+
+    test("a remote added later gets what was saved while the folder was local, and is tracked from then on", async () => {
+      const data = join(root, "data");
+      await mkdir(join(data, "specs"), { recursive: true });
+      await $`git init -q -b main ${data}`.quiet();
+      await git(data, "config", "user.name", "T");
+      await git(data, "config", "user.email", "t@example.com");
+      await writeFile(join(data, "specs", "seed.feature.md"), "# Seed\n");
+
+      // Saved with no remote: committed here, pushed nowhere.
+      const local = await syncSavedChanges(data);
+      expect(local.pushed).toBe(false);
+      expect(local.failure).toBeUndefined();
+
+      // `git remote add origin <url>`, as a user does by hand: no upstream yet.
+      const origin = join(root, "origin.git");
+      await $`git init -q --bare -b main ${origin}`.quiet();
+      await git(data, "remote", "add", "origin", origin);
+
+      // Nothing new to save, yet the commit made while local goes up.
+      expect(await syncSavedChanges(data)).toMatchObject({ pushed: true });
+      const pushed = await git(origin, "log", "--format=%s", "main");
+      expect(pushed.stdout.toString().trim()).not.toBe("");
+      expect((await git(data, "config", "--get", "branch.main.remote")).stdout.toString().trim()).toBe("origin");
+
+      // From then on the branch tracks it: the next save is pushed as any other.
+      await writeFile(join(data, "specs", "next.feature.md"), "# Next\n");
+      expect(await syncSavedChanges(data)).toMatchObject({ pushed: true });
+      const shown = await git(origin, "show", "main:specs/next.feature.md");
+      expect(shown.stdout.toString()).toBe("# Next\n");
+      expect(await syncSavedChanges(data)).toEqual({ pushed: false, message: "no saved changes" });
     });
 
     test("a remote that takes pushes leaves the folder editable and is sent nothing", async () => {

@@ -90,18 +90,6 @@ const DENIED: RepoReadOnly = {
   reason: "ERROR: Write access to repository not granted.",
 };
 
-test("a folder with no remote is told to add one and check again, with no way into Settings", async () => {
-  await render(
-    <ReadOnlyRepoDialog why={{ kind: "no-remote" }} folder="local" onClose={() => {}} onCheckAgain={async () => null} onOpenSettings={() => {}} />,
-  );
-  const text = host!.textContent ?? "";
-  expect(text).toContain("This folder is read only");
-  expect(text).toContain("The git repository of local has no remote");
-  expect(text).toContain("git remote add origin <url>");
-  expect(button("Open Settings")).toBeNull();
-  expect(button("Check again")).not.toBeNull();
-});
-
 test("a refused push names the remote as people read it and shows what it said", async () => {
   let settings = 0;
   let closed = 0;
@@ -146,15 +134,13 @@ test("the remote is shown without its scheme, a credential or .git", () => {
 });
 
 test("the Read only line says why in one sentence, and a sign-in problem points to Settings", () => {
-  expect(readOnlySummary({ kind: "no-remote" })).toContain("has no remote");
   expect(readOnlySummary(DENIED)).toBe("Read only — you cannot push to github.com/SpecDriven/specs-private");
   expect(fixedInSettings(DENIED)).toBe(false);
   expect(fixedInSettings({ kind: "denied", remote: "x", reason: "authentication required — sign in with GitHub in Settings" })).toBe(true);
-  expect(fixedInSettings({ kind: "no-remote" })).toBe(false);
 });
 
-test("only no remote and a refusal lock the folder; anything else the server says leaves it editable", async () => {
-  expect(parseRepoReadOnly({ kind: "no-remote" })).toEqual({ kind: "no-remote" });
+test("only a refusal locks the folder; no remote or anything else the server says leaves it editable", async () => {
+  expect(parseRepoReadOnly({ kind: "no-remote" })).toBeNull();
   expect(parseRepoReadOnly({ kind: "denied", remote: "r", reason: "no" })).toEqual({ kind: "denied", remote: "r", reason: "no" });
   expect(parseRepoReadOnly({ kind: "unknown", reason: "offline" })).toBeNull();
   expect(parseRepoReadOnly(null)).toBeNull();
@@ -166,9 +152,9 @@ test("only no remote and a refusal lock the folder; anything else the server say
     return null;
   }
   await render(<Probe />);
-  await act(async () => setRepoReadOnly({ kind: "no-remote" }));
-  expect(currentRepoReadOnly()).toEqual({ kind: "no-remote" });
-  expect(seen.at(-1)).toEqual({ kind: "no-remote" });
+  await act(async () => setRepoReadOnly(DENIED));
+  expect(currentRepoReadOnly()).toEqual(DENIED);
+  expect(seen.at(-1)).toEqual(DENIED);
   await act(async () => setRepoReadOnly(null));
   expect(seen.at(-1)).toBeNull();
 });

@@ -133,7 +133,10 @@ function signedInWithGh(): void {
 /**
  * A repository whose git user is "Repo Config", with `origin` set to `url`
  * and — with `key` — a signing key of its own, as a machine set up to sign
- * with SSH has in its git config.
+ * with SSH has in its git config. Its pushes go to a bare repository on this
+ * computer (`pushurl`): a branch that tracks nothing is pushed to its remote
+ * on the first sync (issue #505), and `url` is only read, by the signing
+ * rules.
  */
 async function repoWithOrigin(
   url: string,
@@ -144,6 +147,9 @@ async function repoWithOrigin(
   await git(repo, "config", "user.email", "repo@example.com");
   await git(repo, "config", "user.name", "Repo Config");
   await git(repo, "remote", "add", "origin", url);
+  const pushTo = join(root, "pushed.git");
+  await $`git init -q --bare -b main ${pushTo}`.quiet();
+  await git(repo, "config", "remote.origin.pushurl", pushTo);
   if (key) await giveSigningKey(repo, "repo@example.com", passphrase);
   return repo;
 }

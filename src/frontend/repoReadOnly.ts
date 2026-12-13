@@ -1,6 +1,7 @@
 // A spec folder that cannot be pushed to opens read only (git-operations.md
 // "a spec folder that cannot be pushed to opens read only", issue #467):
-// the folder has no remote, or its remote turned this computer down. The
+// its remote turned this computer down. A folder with no remote is kept on
+// this computer only and stays editable (issue #505). The
 // server asks the remote (src/server/git/index.ts writeAccessOf) when the
 // folder opens — the page waits for that answer at /api/repo-access — and
 // again now and then, reported with the feature listing on every tick. It
@@ -10,9 +11,7 @@
 
 import { useSyncExternalStore } from "react";
 
-export type RepoReadOnly =
-  | { kind: "no-remote" }
-  | { kind: "denied"; remote: string; reason: string };
+export type RepoReadOnly = { kind: "denied"; remote: string; reason: string };
 
 let current: RepoReadOnly | null = null;
 const listeners = new Set<() => void>();
@@ -21,7 +20,6 @@ const listeners = new Set<() => void>();
 export function parseRepoReadOnly(data: unknown): RepoReadOnly | null {
   if (!data || typeof data !== "object") return null;
   const d = data as Record<string, unknown>;
-  if (d.kind === "no-remote") return { kind: "no-remote" };
   if (d.kind === "denied") {
     return {
       kind: "denied",
@@ -59,7 +57,7 @@ export function useRepoReadOnly(): RepoReadOnly | null {
 
 /** Whether what git said is a credential problem, fixed in Settings → Git access. */
 export function fixedInSettings(why: RepoReadOnly): boolean {
-  return why.kind === "denied" && /authentication required|sign in with GitHub|personal access token|gh auth login/i.test(why.reason);
+  return /authentication required|sign in with GitHub|personal access token|gh auth login/i.test(why.reason);
 }
 
 /** The remote as people read it: `owner/repo` on its host, without the scheme or `.git`. */
@@ -71,7 +69,5 @@ export function remoteLabel(remote: string): string {
 
 /** One line for the sidebar chip's tooltip. */
 export function readOnlySummary(why: RepoReadOnly): string {
-  return why.kind === "no-remote"
-    ? "Read only — this folder's git repository has no remote, so changes made here would reach no one"
-    : `Read only — you cannot push to ${remoteLabel(why.remote) || "its remote"}`;
+  return `Read only — you cannot push to ${remoteLabel(why.remote) || "its remote"}`;
 }

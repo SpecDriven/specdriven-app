@@ -1,8 +1,8 @@
 // The dialog that says a spec folder opened read only (git-operations.md
 // "a spec folder that cannot be pushed to opens read only", issue #467):
-// why — no remote, or the remote turned this computer down, in git's own
-// words — what is still possible, and the way back: Check again once a
-// remote is added or access granted, or Settings for a sign-in problem.
+// why — the remote turned this computer down, in git's own words — what is
+// still possible, and the way back: Check again once access is granted, or
+// Settings for a sign-in problem.
 // Shown once when a folder is found read only, and again from the sidebar's
 // "Read only" chip.
 
@@ -44,7 +44,6 @@ export function ReadOnlyRepoDialog({
     }
   };
 
-  const settingsHelp = onOpenSettings && why.kind === "denied";
   return (
     <div
       className="dialog-backdrop"
@@ -66,27 +65,17 @@ export function ReadOnlyRepoDialog({
         onClick={(e) => e.stopPropagation()}
       >
         <h3>This folder is read only</h3>
-        {why.kind === "no-remote" ? (
-          <p className="modal-body">
-            The git repository of <strong>{folder}</strong> has no remote, so nothing saved here would ever reach
-            anyone else. You can read its specs, but not change them. To edit them, add a remote the repository can
-            push to — <code>git remote add origin &lt;url&gt;</code> — then check again.
-          </p>
-        ) : (
-          <>
-            <p className="modal-body">
-              You cannot push to <strong>{remoteLabel(why.remote) || "the remote"}</strong>, so nothing saved in{" "}
-              <strong>{folder}</strong> would reach it. You can read the specs, and syncing keeps them up to date, but
-              you cannot change them. To edit them, ask the repository's owner for write access, or sign in with an
-              account that has it, then check again.
-            </p>
-            {why.reason && (
-              <div className="read-only-reason">
-                <span className="hint">What the remote said</span>
-                <pre>{why.reason}</pre>
-              </div>
-            )}
-          </>
+        <p className="modal-body">
+          You cannot push to <strong>{remoteLabel(why.remote) || "the remote"}</strong>, so nothing saved in{" "}
+          <strong>{folder}</strong> would reach it. You can read the specs, and syncing keeps them up to date, but you
+          cannot change them. To edit them, ask the repository's owner for write access, or sign in with an account
+          that has it, then check again.
+        </p>
+        {why.reason && (
+          <div className="read-only-reason">
+            <span className="hint">What the remote said</span>
+            <pre>{why.reason}</pre>
+          </div>
         )}
         {stillReadOnly && (
           <p className="hint" role="status">
@@ -94,7 +83,7 @@ export function ReadOnlyRepoDialog({
           </p>
         )}
         <div className="dialog-actions">
-          {settingsHelp && (
+          {onOpenSettings && (
             <button
               type="button"
               className={fixedInSettings(why) ? "btn btn-secondary" : "btn btn-ghost"}
