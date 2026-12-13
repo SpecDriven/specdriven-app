@@ -256,7 +256,6 @@ const accessAsking = new Map<string, Promise<WriteAccess>>();
  */
 const ACCESS_RECHECK_MS: Record<WriteAccess["kind"], number> = {
   writable: 10 * 60_000,
-  "no-remote": 60_000,
   denied: 3 * 60_000,
   unknown: 60_000,
 };
@@ -283,8 +282,8 @@ function askWriteAccess(repoDir: string, asker: string): Promise<WriteAccess> {
     (access) => ({ "git.write_access": access.kind }),
   ).then((access) => {
     const before = accessAnswers.get(repoDir)?.access.kind;
-    if (before !== access.kind && (access.kind === "denied" || access.kind === "no-remote")) {
-      log.warn(`the folder opens read only: ${access.kind === "denied" ? access.reason : "it has no remote"}`, {
+    if (before !== access.kind && access.kind === "denied") {
+      log.warn(`the folder opens read only: ${access.reason}`, {
         "specdriven.dir": repoDir,
       });
     }
@@ -317,12 +316,13 @@ export async function writeAccessOf(
 
 /**
  * Why a folder is read only (git-operations.md "a spec folder that cannot
- * be pushed to opens read only") — it has no remote, or the remote turned
- * this computer down — or null while it may be edited: an answer that found
- * nothing out is no reason to stop anyone.
+ * be pushed to opens read only") — the remote turned this computer down —
+ * or null while it may be edited: an answer that found nothing out is no
+ * reason to stop anyone, and a folder with no remote is kept on this
+ * computer only (issue #505).
  */
-export function readOnlyReason(access: WriteAccess | null): Exclude<WriteAccess, { kind: "writable" | "unknown" }> | null {
-  return access && (access.kind === "denied" || access.kind === "no-remote") ? access : null;
+export function readOnlyReason(access: WriteAccess | null): Extract<WriteAccess, { kind: "denied" }> | null {
+  return access?.kind === "denied" ? access : null;
 }
 
 /** Forget every answer — for tests. */

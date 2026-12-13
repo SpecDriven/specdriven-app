@@ -1032,8 +1032,9 @@ export function App() {
   const [readOnlyProjects, setReadOnlyProjects] = useState<ReadOnlyProjectInfo[]>([]);
   const [readOnlyProject, setReadOnlyProject] = useState<string | null>(null);
   // A spec folder that cannot be pushed to opens read only (src/frontend/
-  // repoReadOnly.ts, git-operations.md): no remote, or a remote that turns
-  // this computer down. Its specs lock like the read-only site's — every
+  // repoReadOnly.ts, git-operations.md): a remote that turns this computer
+  // down. A folder with no remote stays editable, kept on this computer only
+  // (issue #505). Its specs lock like the read-only site's — every
   // create, edit, move and delete hidden, editors opened as pages — while
   // the rest of the app stays: Settings, the folder switch, Sync's pulls.
   const repoReadOnly = useRepoReadOnly();

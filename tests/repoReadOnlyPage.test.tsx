@@ -214,8 +214,6 @@ test("a folder this account cannot push to opens read only with a dialog, and Ch
 test("the listing carries why the folder is read only, and null when it is not", async () => {
   const reply = (body: object) =>
     (async () => new Response(JSON.stringify(body), { status: 200 })) as unknown as typeof fetch;
-  const noRemote = await fetchListing(reply({ features: [], readOnlyRepo: { kind: "no-remote" } }));
-  expect("listing" in noRemote && noRemote.listing.readOnlyRepo).toEqual({ kind: "no-remote" });
   const denied = await fetchListing(
     reply({ features: [], readOnlyRepo: { kind: "denied", remote: "git@github.com:o/r.git", reason: "ERROR: no" } }),
   );
