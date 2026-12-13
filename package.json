@@ -1,6 +1,6 @@
 {
   "name": "specdriven",
-  "version": "0.1.323",
+  "version": "0.1.324",
   "description": "Enterprise spec-driven development workspace",
   "homepage": "https://github.com/SpecDriven/specdriven-app",
   "module": "src/index.ts",

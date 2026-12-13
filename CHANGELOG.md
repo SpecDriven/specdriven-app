@@ -4,6 +4,11 @@ What changed in each release of SpecDriven, newest first. `bun run bump` writes
 each version's section from the pull requests merged since the version before
 it ([docs/releasing.md](docs/releasing.md)).
 
+## v0.1.324 — 2026-12-12
+
+- The Jira plugin pauses between its calls to a site, and waits once when Jira says it is asked too often ([#565](https://github.com/SpecDriven/specdriven-app/pull/565))
+- Jira is a built-in plugin: switched on in Settings → Plugins, with the import reading issues through it ([#564](https://github.com/SpecDriven/specdriven-app/pull/564))
+
 ## v0.1.323 — 2026-12-12
 
 - A page published to Confluence leads with the feature's Jira number ([#563](https://github.com/SpecDriven/specdriven-app/pull/563))
