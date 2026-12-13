@@ -5,7 +5,6 @@
 
 import type { PluginManifest } from "../manifest";
 import { manifest as issues } from "./issues/manifest";
-import { manifest as jira } from "./jira/manifest";
 import { manifest as notebook } from "./notebook/manifest";
 import { manifest as project } from "./project/manifest";
 import { manifest as roadmap } from "./roadmap/manifest";
@@ -23,7 +22,6 @@ export const builtinManifests: readonly PluginManifest[] = [
   tests,
   selfFix,
   project,
-  jira,
 ];
 
 /** The manifest of a built-in plugin, by id. */
@@ -35,13 +33,13 @@ export function builtinManifest(id: string): PluginManifest | undefined {
  * Built-ins that left the tree for the marketplace — the Event Models, now
  * the `event-model` plugin of the SpecDriven/plugins index, the three coding
  * agents (specs/agents/agent-plugins.feature.md), which the app installs by
- * itself where it finds their commands, and qTest's publishing, which the
- * app installs by itself where qTest was on (`autoInstall`). Kept for the
- * profile alone: a settings file from before plugins with the old switch on
- * (`models: true`, `qtestLinks: true`) still lists the plugin, a folder's
- * list from when the agents were built in still names them, and Settings →
- * Plugins names each and offers to install it rather than reporting an
- * unknown id.
+ * itself where it finds their commands, and qTest's publishing and Jira's
+ * issue reading, which the app installs by itself where they were on
+ * (`autoInstall`). Kept for the profile alone: a settings file from before
+ * plugins with the old switch on (`models: true`, `qtestLinks: true`,
+ * `jiraEnabled: true`) still lists the plugin, a folder's list from when
+ * the agents or Jira were built in still names them, and Settings → Plugins
+ * names each and offers to install it rather than reporting an unknown id.
  */
 export const retiredManifests: readonly PluginManifest[] = [
   {
@@ -64,6 +62,20 @@ export const retiredManifests: readonly PluginManifest[] = [
     description: "A feature's scenarios published as qTest test cases, with the qTest token in Settings",
     defaultEnabled: false,
     legacyKey: "qtestLinks",
+    autoInstall: true,
+  },
+  // Jira (specs/jira-integration/jira-plugin.feature.md): built in as a
+  // plugin in 0.1.324, now the `jira` plugin of the SpecDriven/plugins
+  // index. Import from Jira/Wiki, the ticket links and what makes a url an
+  // issue's stayed in the core; the plugin reads the issues and keeps the
+  // tokens. `jiraEnabled` is the switch Settings → Jira had before plugins.
+  {
+    id: "jira",
+    api: "1",
+    displayName: "Jira",
+    description: "Jira issues read into a new feature from a folder's ⋯ menu, with a Jira token per site in Settings",
+    defaultEnabled: false,
+    legacyKey: "jiraEnabled",
     autoInstall: true,
   },
   {

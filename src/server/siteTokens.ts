@@ -2,8 +2,7 @@
 // (src/server/persistence/Credentials.ts) for one kind of site.
 // confluenceTokens.ts and ahaTokens.ts each make one and export its
 // functions under the names the app and the tests use; a plugin makes its
-// own (Jira's, in the `jira` plugin; qTest's, in the `qtest` marketplace
-// plugin).
+// own (Jira's and qTest's, in the `jira` and `qtest` marketplace plugins).
 //
 // The default backend is a 0600 JSON file under the app's home; the desktop
 // app swaps in an OS-encrypted one (Electron safeStorage) through

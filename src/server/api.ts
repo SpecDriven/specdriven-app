@@ -950,7 +950,9 @@ async function persistAutoInstalled(s: Record<string, unknown>): Promise<void> {
 /**
  * Install the retired built-ins a profile has on — qTest
  * (specs/external-links/qtest-test-cases.feature.md "An app that had qTest
- * on installs it from the marketplace") — then mount what arrived: at
+ * on installs it from the marketplace") and Jira
+ * (specs/jira-integration/jira-plugin.feature.md "An app that had Jira on
+ * installs it from the marketplace") — then mount what arrived: at
  * start, or, with `ids`, for a switch just turned on, whatever was
  * installed before. Same gates as the agent plugins.
  */
@@ -5291,8 +5293,8 @@ const coreRoutes: [method: string, pattern: string, handler: Handler][] = [
   ["POST", "/api/aha/import", unlessHosted(postAhaImport)],
   ["GET", "/api/openspec/specs", unlessHosted(getOpenSpecSpecs)],
   ["POST", "/api/openspec/import", unlessHosted(postOpenSpecImport)],
-  // Jira's tokens (/api/jira/tokens) are the Jira plugin's routes, there
-  // while it is on (src/plugins/builtin/jira/host.ts).
+  // Jira's tokens (/api/jira/tokens) are the Jira plugin's routes (`jira`
+  // in the SpecDriven marketplace), there while it is installed and on.
   ["GET", "/api/import/sites", unlessHosted(getImportSites)],
   ["POST", "/api/import/propose", unlessHosted(postImportPropose)],
   ["POST", "/api/import/create", unlessHosted(postImportCreate)],
