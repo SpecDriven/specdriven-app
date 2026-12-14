@@ -10,14 +10,14 @@ import { rm } from "node:fs/promises";
 import { getAuth } from "../auth";
 import { isHostedMode } from "../hostedMode";
 import { elapsedMs, getLogger, withSpan } from "../telemetry";
-import type { GitBackend, PathMove, PullResult, SyncResult, WriteAccess } from "./backend";
+import type { GitBackend, PathMove, PullOptions, PullResult, SyncResult, WriteAccess } from "./backend";
 import { cliBackend, cliGitAvailable, remoteStop } from "./cli";
 import { ghAvailable, ghBackend, resetGhCache } from "./gh";
 import { jsBackend } from "./js";
 import { currentGitAccess, registerEngineLookup } from "./access";
 import { REFUSED_PUSH_HINT, rememberSigned, signatureRefusal } from "./signing";
 
-export type { PathMove, PullResult, SyncResult, WriteAccess } from "./backend";
+export type { PathMove, PullOptions, PullResult, SyncResult, WriteAccess } from "./backend";
 export { cliGitAvailable } from "./cli";
 export { ghAccount, ghAccountInUse, ghAvailable, ghHosts, ghSignedIn } from "./gh";
 export type { GhAccount } from "./gh";
@@ -337,14 +337,21 @@ export function forgetWriteAccess(): void {
  * would ask, that the remote does not answer. The pull then says the same
  * without waiting out the limit a second time (specs: git operations, "a
  * git command that hangs is stopped").
+ *
+ * `commitSaved` is for a data folder: a merge refused because it would
+ * write over edits not committed yet is tried again with them committed
+ * (backend.ts PullOptions).
  */
-export async function pull(repoDir: string, askedAt?: number): Promise<PullResult> {
+export async function pull(
+  repoDir: string,
+  { askedAt, commitSaved }: PullOptions & { askedAt?: number } = {},
+): Promise<PullResult> {
   const stopped = remoteStop(repoDir);
   const stop = stopped && askedAt !== undefined && stopped.at >= askedAt ? stopped : null;
   const pulling =
     stop
       ? async () => ({ ok: false, conflictedFiles: await backend().conflictedFiles(repoDir), message: stop.message })
-      : () => backend().pull(repoDir);
+      : () => backend().pull(repoDir, { commitSaved });
   return traced("pull", repoDir, pulling, (result) => ({
     "git.pull.ok": result.ok,
     "git.pull.conflicted_files": result.conflictedFiles.length,

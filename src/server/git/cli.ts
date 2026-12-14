@@ -29,7 +29,7 @@ import { currentGitAccess, usesAppSignIn } from "./access";
 import { run, which } from "../run";
 import { getLogger } from "../telemetry";
 import type { RunOptions, RunResult } from "../run";
-import type { GitBackend, PathMove, PullResult, SyncResult, WriteAccess } from "./backend";
+import type { GitBackend, PathMove, PullOptions, PullResult, SyncResult, WriteAccess } from "./backend";
 import { isRepoRoot } from "./repoRoot";
 import { resignWaiting } from "./resign";
 import { BUILT_IN_CANNOT_SIGN, SIGN_CONFIG, makesCommit, maySign, signingHint, signsCommitsIn } from "./signing";
@@ -480,6 +480,14 @@ export function writeRefusal(remoteUrl: string, output: string): WriteAccess {
 }
 
 /**
+ * What the bundled engine says of a merge it will not start because a file
+ * it has to write holds an uncommitted edit, or is not tracked yet: "Your
+ * local changes to the following files would be overwritten by merge", "The
+ * following untracked working tree files would be overwritten by merge".
+ */
+const REFUSED_OVER_EDITS = /would be overwritten by merge/;
+
+/**
  * The workflow of every git operation, and who waits for whom on one folder
  * (git-operations.md "git operations on one folder run one at a time",
  * sync/RepoLocks.ts): what changes the index or the working tree — add,
@@ -595,8 +603,16 @@ export function createGitBackend({
   /**
    * Per crud-feature.md: before saving, do a `git pull` and merge.
    * A repo with no upstream (e.g. the local-only starter setup) counts as ok.
+   *
+   * With `commitSaved`, a merge git refuses because it would write over
+   * edits saved in the working tree is tried once more with those edits
+   * committed (specs/ui/ui.feature.md "Edits not committed yet do not
+   * keep a teammate's changes out"). Refused, the pull brought nothing in,
+   * and the commit and push that follow it in a sync were turned down as
+   * behind the remote — on every sync, for as long as the file was edited
+   * again before the next one.
    */
-  async function pull(repoDir: string): Promise<PullResult> {
+  async function pull(repoDir: string, { commitSaved = false }: PullOptions = {}): Promise<PullResult> {
     if (!(await isRepoRoot(repoDir))) {
       return { ok: true, conflictedFiles: [], message: "not a standalone git repository; skipped pull" };
     }
@@ -604,8 +620,19 @@ export function createGitBackend({
       return { ok: true, conflictedFiles: [], message: "no upstream configured; skipped pull" };
     }
     const res = remoteBesideLocal
-      ? await fetchThenMerge(repoDir)
-      : await local(repoDir, async () => noteRemote(repoDir, await git(repoDir, "pull", "--no-rebase")));
+      ? await fetchThenMerge(repoDir, commitSaved)
+      : await local(repoDir, () =>
+          overSaved(
+            repoDir,
+            commitSaved,
+            async () => noteRemote(repoDir, await git(repoDir, "pull", "--no-rebase")),
+            // One command for the fetch and the merge, so a remote out of
+            // reach fails it too — and that is no reason to commit and ask
+            // the remote again. The bundled engine's words are its own, in
+            // one language, so here they can tell the two apart.
+            (failed) => REFUSED_OVER_EDITS.test(failed.stderr + failed.stdout),
+          ),
+        );
     if (res.exitCode === 0) {
       return { ok: true, conflictedFiles: [], message: res.stdout.trim() };
     }
@@ -624,10 +651,52 @@ export function createGitBackend({
    * what it fetched for the index. An edit saved while the fetch waits on
    * the network is committed at once, and merged with what arrives.
    */
-  async function fetchThenMerge(repoDir: string): Promise<RunResult> {
+  async function fetchThenMerge(repoDir: string, commitSaved: boolean): Promise<RunResult> {
     const fetched = await remote(repoDir, async () => noteRemote(repoDir, await git(repoDir, "fetch")));
     if (fetched.exitCode !== 0) return fetched;
-    return local(repoDir, () => git(repoDir, "merge", "FETCH_HEAD"));
+    return local(repoDir, () => overSaved(repoDir, commitSaved, () => git(repoDir, "merge", "FETCH_HEAD")));
+  }
+
+  /**
+   * Run a merge, and once more when it failed without starting — git
+   * touches nothing when a file it has to update holds uncommitted edits —
+   * and committing what is saved in the working tree may be what it needs.
+   * Told by the state the failure left rather than by git's words, which a
+   * git binary says in the user's language: no conflicted file, and a
+   * working tree with changes in it. A failure that was something else
+   * fails the same way again, with the edits committed a moment before the
+   * sync would have committed them anyway. `refusedOverEdits` narrows it
+   * for a command that can fail for other reasons worth no second try.
+   *
+   * A commit that fails here leaves the first answer standing: the pull
+   * says what it said, and the sync's own commit reports why.
+   *
+   * Runs in the folder's local turn, which the caller holds.
+   */
+  async function overSaved(
+    repoDir: string,
+    commitSaved: boolean,
+    merge: () => Promise<RunResult>,
+    refusedOverEdits: (failed: RunResult) => boolean = () => true,
+  ): Promise<RunResult> {
+    const first = await merge();
+    if (first.exitCode === 0 || !commitSaved || first.timedOut || !refusedOverEdits(first)) return first;
+    if ((await conflictedFiles(repoDir)).length > 0) return first;
+    const status = await git(repoDir, "status", "--porcelain");
+    if (status.exitCode !== 0 || status.stdout.trim() === "") return first;
+    try {
+      await commitWorkingTree(repoDir, status.stdout);
+    } catch {
+      return first;
+    }
+    return merge();
+  }
+
+  /** Commit everything the working tree holds, under the auto-save's summary of it. */
+  async function commitWorkingTree(repoDir: string, porcelain: string): Promise<void> {
+    const message = await saveMessage(repoDir, porcelain);
+    await git(repoDir, "add", "-A");
+    await commit(repoDir, "-m", message);
   }
 
   /** Content of a file on the other side of an in-progress merge (theirs). */
@@ -806,9 +875,7 @@ export function createGitBackend({
         if (!branch.includes("...") && (await firstPushTarget(repoDir))) return "earlier";
         return { pushed: false, message: "no saved changes" };
       }
-      const message = await saveMessage(repoDir, changes);
-      await git(repoDir, "add", "-A");
-      await commit(repoDir, "-m", message);
+      await commitWorkingTree(repoDir, changes);
       return "saved";
     });
     if (typeof waiting !== "string") return waiting;

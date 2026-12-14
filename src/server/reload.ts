@@ -194,7 +194,9 @@ async function phases(
   span: Span,
   times: ReturnType<typeof tickTimes>,
 ): Promise<string> {
-  const pulled = await pull(dir, asked);
+  // Edits saved since the last tick are in the working tree, not committed
+  // yet: a merge they stand in the way of is made with them committed.
+  const pulled = await pull(dir, { askedAt: asked, commitSaved: true });
   times.phase("pull");
   if (pulled.ok || pulled.conflictedFiles.length > 0) pullProblems.delete(dir);
   else pullProblems.set(dir, pulled.message);

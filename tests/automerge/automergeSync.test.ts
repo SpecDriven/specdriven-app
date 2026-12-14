@@ -1,7 +1,9 @@
 // Two peers, one origin, real git transport (tests/helpers/fixtures.ts): the
 // Automerge documents ride the repo alongside the markdown projections, and
 // one sync tick (reload.ts syncDataDir) merges concurrent work that used to
-// need the conflict dialog. Also: markdown-only edits (older app versions,
+// need the conflict dialog — one, not two: a save the tick has not committed
+// yet is committed by its pull when the merge needs it out of the way
+// (tests/pullOverSaved.test.ts). Also: markdown-only edits (older app versions,
 // GitHub) are absorbed, published tampering is repaired, deletions win.
 
 import { test, expect, beforeEach, afterEach } from "bun:test";
@@ -39,16 +41,6 @@ async function seededClones() {
   return clones;
 }
 
-/**
- * Two cron ticks, like the real 60s loop needs after a local save: the first
- * refuses to pull over the dirty file and just commits (and its push may be
- * rejected), the second pulls, auto-merges and pushes.
- */
-async function settle(dir: string) {
-  await syncDataDir(dir);
-  await syncDataDir(dir);
-}
-
 test("concurrent edits to the same scenario merge with no conflict dialog", async () => {
   const { a, b } = await seededClones();
 
@@ -57,7 +49,7 @@ test("concurrent edits to the same scenario merge with no conflict dialog", asyn
   await saveFeature(b, "specs/seed.feature.md", SEED.replace("- line one", "- (B) line one"));
 
   await syncDataDir(a); // pushes A's markdown and ops
-  await settle(b); // pull conflicts on the markdown; the doc auto-merges
+  await syncDataDir(b); // pull conflicts on the markdown; the doc auto-merges
   expect(await conflictedFiles(b)).toEqual([]);
   await syncDataDir(a); // A pulls the merge back
 
@@ -80,7 +72,7 @@ test("a concurrent first import (two minted lineages) converges", async () => {
   await saveFeature(a, "specs/seed.feature.md", "# Seed\n\n## From A @v1\n\nalpha\n");
   await saveFeature(b, "specs/seed.feature.md", "# Seed\n\n## From B @v1\n\nbeta\n");
   await syncDataDir(a);
-  await settle(b); // conflicted markdown and docid; both lineages fold
+  await syncDataDir(b); // conflicted markdown and docid; both lineages fold
   expect(await conflictedFiles(b)).toEqual([]);
   await syncDataDir(a);
 
@@ -106,7 +98,7 @@ test("a markdown-only edit from an old-version peer is absorbed three-way", asyn
   await git(b, "commit", "-m", "old-version edit");
   await git(b, "push");
 
-  await settle(a); // pull conflicts; B's edit has no ops: three-way merge
+  await syncDataDir(a); // pull conflicts; B's edit has no ops: three-way merge
   expect(await conflictedFiles(a)).toEqual([]);
   const mdA = await readFeature(a, "specs/seed.feature.md");
   expect(mdA).toContain("line two, from A");
@@ -304,6 +296,32 @@ test("publish over a concurrent edit merges instead of conflicting", async () =>
   expect(await readFeature(b, "specs/seed.feature.md")).toBe(mdA!);
 });
 
+// The publish pulls first, and a save the sync tick has not committed yet
+// used to stand in that pull's way whenever the other side had pushed an
+// edit to the same feature: "Publish failed — git pull: error: Your local
+// changes to the following files would be overwritten by merge".
+test("publish over a concurrent edit merges when this side's last save is not committed yet", async () => {
+  const { a, b } = await seededClones();
+
+  await saveFeature(b, "specs/seed.feature.md", SEED.replace("- line two", "- line two, from B"));
+  await syncDataDir(b);
+  // A's save is on disk and in its document, and no tick has run since.
+  const saved = SEED.replace("- line one", "- line one, from A");
+  await saveFeature(a, "specs/seed.feature.md", saved);
+  expect((await git(a, "status", "--porcelain")).text()).toContain("specs/seed.feature.md");
+
+  const result = await publishFeature(a, "specs/seed.feature.md", saved);
+
+  expect(result.status).toBe("published");
+  const mdA = await readFeature(a, "specs/seed.feature.md");
+  expect(mdA).toContain("[published]");
+  expect(mdA).toContain("line one, from A");
+  expect(mdA).toContain("line two, from B");
+
+  await syncDataDir(b);
+  expect(await readFeature(b, "specs/seed.feature.md")).toBe(mdA!);
+});
+
 // When the other side's push carried operations, its markdown folds in
 // against its own document's projection, not the git merge base: what that
 // document already holds — here B's body edit — must not read as an edit to
@@ -321,7 +339,7 @@ test("a rename racing an in-app edit of the same line merges with no conflict di
     SEED.replace("## Story @v1", "## Story renamed @v1").replace("- line two", "- line two, from A"),
     { name: "Story renamed", version: 1, id },
   );
-  await settle(a);
+  await syncDataDir(a);
   expect(await conflictedFiles(a)).toEqual([]);
 
   const mdA = (await readFeature(a, "specs/seed.feature.md"))!;
@@ -344,7 +362,7 @@ test("a move racing an in-app edit of the moved scenario merges with no conflict
   await saveFeature(b, "specs/seed.feature.md", SEED.replace("- line two", "- line two, from B"));
   await syncDataDir(b);
   await moveScenario(a, "specs/seed.feature.md", { name: "Story", version: 1 }, other);
-  await settle(a);
+  await syncDataDir(a);
   expect(await conflictedFiles(a)).toEqual([]);
   expect(await readFeature(a, other)).toContain("## S2: Story @v1");
 });

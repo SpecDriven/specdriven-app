@@ -1757,7 +1757,9 @@ export async function publishFeature(
   // The pre-pull file is the merge base for the user's buffer if the pull
   // brings a conflict this tick can auto-merge.
   const baseText = await readFeature(dataDir, name);
-  const pullResult = await pull(dataDir);
+  // An edit saved a moment ago and not committed yet must not fail the
+  // publish: a merge it stands in the way of is made with it committed.
+  const pullResult = await pull(dataDir, { commitSaved: true });
   if (!pullResult.ok) {
     // A pull can fail without leaving a merge behind — no credentials, no
     // network, a missing remote. That is an error to report, not a conflict
