@@ -4,6 +4,10 @@ What changed in each release of SpecDriven, newest first. `bun run bump` writes
 each version's section from the pull requests merged since the version before
 it ([docs/releasing.md](docs/releasing.md)).
 
+## v0.1.327 — 2026-12-14
+
+- A saved edit not committed yet no longer keeps a teammate's push out ([#570](https://github.com/SpecDriven/specdriven-app/pull/570))
+
 ## v0.1.326 — 2026-12-14
 
 - Folders open by the File menu; any folder that is not a specs folder opens as code, and Initialize as Specs Folder sets one up ([#569](https://github.com/SpecDriven/specdriven-app/pull/569))
