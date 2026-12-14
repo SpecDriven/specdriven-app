@@ -33,9 +33,8 @@ export interface SpecDrivenState {
   /**
    * Every folder opened before, newest first, each with its kind — a
    * specifications folder or a code repository (specs/app/spec-folders
-   * .feature.md "Manage specification folders", specs/ui/ui.feature.md
-   * "Recent folder list"): what the folder dialog and the ▾ beside the
-   * folder name list. The order is the recency; at most
+   * .feature.md "The recent folders menu", specs/ui/ui.feature.md
+   * "Recent folder list"): what the ▾ beside the folder name lists. The order is the recency; at most
    * MAX_RECENT_DATA_REPOS entries of each kind. The same path may be on it
    * twice, once per kind. Replaces `recentDataRepos`, `recentCodeRepos` and
    * `recentFolderOpenedAt` (settings version 1, migrateRecentFolders).
@@ -798,7 +797,7 @@ export function recentDataRepos(state: SpecDrivenState): string[] {
 }
 
 /**
- * The code repositories as the folder dialog lists them
+ * The code repositories as the recent folders menu lists them
  * (specs/app/code-repo-mode.feature.md "Open a code repository"): the open
  * one first, then the stored entries.
  */
@@ -823,17 +822,6 @@ export function rememberDataRepo(state: SpecDrivenState, repo: string): void {
   remember(state, "spec", repo);
 }
 
-/**
- * Takes a folder out of the list (specs/app/spec-folders.feature.md "Manage
- * specification folders"): the app forgets it, the folder itself stays on
- * disk. Returns whether it was there. The current folder is not removable —
- * the list always offers the folder that is open — so callers refuse that
- * before getting here.
- */
-export function forgetDataRepo(state: SpecDrivenState, repo: string): boolean {
-  return forget(state, "spec", repo);
-}
-
 /** Keeps only the specifications folders among `keep`, every entry where it was. */
 export function keepDataRepos(state: SpecDrivenState, keep: readonly string[]): void {
   const on = new Set(keep.map(normalizeDataRepo));
@@ -842,8 +830,8 @@ export function keepDataRepos(state: SpecDrivenState, keep: readonly string[]): 
 
 /**
  * Every folder the app knows, spec and code together, newest first
- * (specs/app/spec-folders.feature.md "Manage specification folders"): what
- * the folder dialog lists and the recent ▾ menu draws from. The open folder
+ * (specs/app/spec-folders.feature.md "The recent folders menu"): what the
+ * recent ▾ menu and File → Open Recent draw from. The open folder
  * comes first, then the stored list in its order; `spec` and `code` say
  * which paths of each kind to show (one entry per repository, none in the
  * demo), and any of them the stored list lacks follow it. The same path may

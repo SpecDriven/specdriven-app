@@ -137,7 +137,7 @@ describe("POST /api/extract/analyse", () => {
   });
 
   test("a specification folder that is already there is reported", async () => {
-    await mkdir(join(root, "work", "specs-shop", ".specdriven"), { recursive: true });
+    await mkdir(join(root, "work", "specs-shop", ".specdriven", "automerge"), { recursive: true });
     await mkdir(join(root, "work", "specs-shop", "specs"), { recursive: true });
     expect((await call("POST", "/api/extract/analyse", { codeDir: code })).body.targetState).toBe("spec");
   });
@@ -150,7 +150,7 @@ describe("POST /api/extract/analyse", () => {
     expect((await call("POST", "/api/extract/analyse", { codeDir: "shop" })).status).toBe(400);
     expect((await call("POST", "/api/extract/analyse", {})).body.error).toBe("Choose the code project's folder");
     const specs = join(root, "work", "specs-old");
-    await mkdir(join(specs, ".specdriven"), { recursive: true });
+    await mkdir(join(specs, ".specdriven", "automerge"), { recursive: true });
     await mkdir(join(specs, "specs"), { recursive: true });
     expect((await call("POST", "/api/extract/analyse", { codeDir: specs })).body.error).toBe(
       `${specs} is a specification folder, not a code project`,
@@ -228,7 +228,7 @@ describe("POST /api/extract/repo", () => {
     const taken = await call("POST", "/api/extract/repo", { codeDir: code, name: "specs-shop", folders });
     expect(taken.status).toBe(409);
     expect(taken.body).toMatchObject({ existing: "taken", error: `There is already something at ${join(root, "work", "specs-shop")} — choose another name` });
-    await mkdir(join(root, "work", "specs-two", ".specdriven"), { recursive: true });
+    await mkdir(join(root, "work", "specs-two", ".specdriven", "automerge"), { recursive: true });
     await mkdir(join(root, "work", "specs-two", "specs"), { recursive: true });
     const spec = await call("POST", "/api/extract/repo", { codeDir: code, name: "specs-two", folders });
     expect(spec.status).toBe(409);
@@ -264,7 +264,7 @@ describe("POST /api/extract/repo with a specification folder that already exists
   beforeEach(async () => {
     specs = join(root, "work", "specs-acme");
     other = join(root, "work", "other");
-    await mkdir(join(specs, ".specdriven"), { recursive: true });
+    await mkdir(join(specs, ".specdriven", "automerge"), { recursive: true });
     await put(specs, "README.md", "# Acme specs\n");
     await put(specs, "project-settings.yaml", "members: []\ncode-repos:\n  - ../other\n");
     await put(specs, "specs/api/display-name.txt", "Public API\n");
@@ -314,7 +314,7 @@ describe("POST /api/extract/repo with a specification folder that already exists
       const res = await call("POST", "/api/extract/repo", { codeDir: code, existing, folders: chosen });
       return [res.status, res.body.error];
     };
-    expect(await said(other)).toEqual([400, `${other} is not a specification folder — it has no .specdriven and specs folders`]);
+    expect(await said(other)).toEqual([400, `${other} is not a specification folder — specdriven.app keeps no data in it`]);
     expect(await said(join(root, "work", "nowhere"))).toEqual([404, `There is no folder at ${join(root, "work", "nowhere")}`]);
     expect(await said("specs-acme")).toEqual([400, "The specification folder must be an absolute path or a GitHub url"]);
     expect(await said("  ")).toEqual([400, "Name the specification folder to add to"]);
@@ -329,7 +329,7 @@ describe("POST /api/extract/repo with a specification folder that already exists
     expect((await call("POST", "/api/extract/analyse", { codeDir: code })).body.existing).toBe(specs);
     await rm(join(code, "specs"));
     // By a folder of the suggested name beside it.
-    await mkdir(join(root, "work", "specs-shop", ".specdriven"), { recursive: true });
+    await mkdir(join(root, "work", "specs-shop", ".specdriven", "automerge"), { recursive: true });
     await mkdir(join(root, "work", "specs-shop", "specs"), { recursive: true });
     expect((await call("POST", "/api/extract/analyse", { codeDir: code })).body.existing).toBe(join(root, "work", "specs-shop"));
   });
@@ -602,11 +602,23 @@ describe("a fresh repository named as the existing folder", () => {
     await put(fresh, "notes.txt", "mine\n");
     const notes = await call("POST", "/api/extract/repo", { codeDir: code, existing: fresh, folders: chosen, initialize: true });
     expect(notes.status).toBe(400);
-    expect(notes.body.error).toBe(`${fresh} is not a specification folder — it has no .specdriven and specs folders`);
+    expect(notes.body.error).toBe(`${fresh} is not a specification folder — specdriven.app keeps no data in it`);
     expect((await specsTarget(code, "specs-jitter")).state).toBe("taken");
     await rm(join(fresh, "notes.txt"));
     await symlink(join(root, "elsewhere"), join(fresh, "specs"));
     expect((await call("POST", "/api/extract/repo", { codeDir: code, existing: fresh, folders: chosen, initialize: true })).status).toBe(400);
+  });
+
+  test("a fresh repository that is a plugin marketplace or holds a src folder is not offered set-up", async () => {
+    await put(fresh, "marketplace.json", "{}\n");
+    const market = await call("POST", "/api/extract/repo", { codeDir: code, existing: fresh, folders: chosen, initialize: true });
+    expect(market.status).toBe(400);
+    expect((await specsTarget(code, "specs-jitter")).state).toBe("taken");
+    await rm(join(fresh, "marketplace.json"));
+    await mkdir(join(fresh, "src"));
+    expect((await call("POST", "/api/extract/repo", { codeDir: code, existing: fresh, folders: chosen })).status).toBe(400);
+    expect((await specsTarget(code, "specs-jitter")).state).toBe("taken");
+    expect((await readdir(fresh)).sort()).toEqual([".git", "src"]);
   });
 
   test("a new folder is not made over it; the answer offers to add to it instead", async () => {

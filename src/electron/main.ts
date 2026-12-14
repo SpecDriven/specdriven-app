@@ -73,7 +73,7 @@ import { setAhaTokenBackend } from "../server/ahaTokens";
 import { LEGACY_SECRET_FILES, setSecretBackendFactory } from "../server/secrets";
 import { appPagePath, DESKTOP_SCHEME } from "../frontend/route";
 import { appMenuTemplate } from "./appMenu";
-import { EXTRACT_SPECS_EVENT } from "../server/intentNames";
+import { EXTRACT_SPECS_EVENT, INIT_SPECS_EVENT } from "../server/intentNames";
 import { contextMenuTemplate } from "./contextMenu";
 import { startInspector, devtoolsUrl } from "./debugger";
 import { parseDesktopLink } from "./deepLink";
@@ -736,6 +736,15 @@ function installAppMenu(): void {
             label: f.kind === "code" ? `${f.path} — code repository` : f.path,
             onOpen: () => void openFolderWindow({ path: f.path, kind: f.kind }),
           })),
+          // specs/app/code-repo-mode.feature.md "Initialize a code folder as
+          // a specs folder": the window in front is asked, and says itself
+          // when it shows no folder opened as code.
+          onInitSpecs: () => {
+            const front = frontWindow();
+            if (!front || front.win.isDestroyed()) return;
+            front.win.focus();
+            void front.win.webContents.executeJavaScript(`window.dispatchEvent(new Event(${JSON.stringify(INIT_SPECS_EVENT)}))`);
+          },
           // specs/app/extract-specs-from-code.feature.md: the dialog is the
           // page's own, so the window in front is told to open it — a new
           // window, which starts on the screen that offers it, when none is.
@@ -989,7 +998,7 @@ if (!app.requestSingleInstanceLock()) {
           : await dialog.showOpenDialog(opts);
       return picked.canceled ? null : (picked.filePaths[0] ?? null);
     });
-    // "Open in new window" in the folder dialog, and a folder picked that
+    // "New window" in the recent folders menu, and a folder picked that
     // another window shows (src/server/windows.ts): the routes ask here.
     setWindowOpener((folder) => openFolderWindow(folder));
     // Signing out in one window closes the others.

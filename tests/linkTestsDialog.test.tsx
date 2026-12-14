@@ -11,7 +11,6 @@ import type { ExtractionJob, JobFolder, JobLink } from "../src/server/intentExtr
 import { ExtractSpecsDialog, lastAgent, type ExtractAnalysis } from "../src/frontend/ExtractSpecsDialog";
 import { ExtractionFolders, ExtractionProgress, type Extraction } from "../src/frontend/ExtractionProgress";
 import { LinkTestsDialog, type LinkChoices } from "../src/frontend/LinkTestsDialog";
-import { SpecFoldersDialog } from "../src/frontend/SpecFolders";
 import {
   ENTER_GITHUB_URL,
   NOT_A_GITHUB_URL,
@@ -210,12 +209,6 @@ describe("Link tests to specs", () => {
     const markup = html(<LinkTestsDialog agents={[agent("claude", "Claude")]} onStarted={noop} onClose={noop} />);
     expect(markup).toContain("Looking for tests…");
     expect(markup).toMatch(/disabled="">Link tests<\/button>/);
-  });
-
-  test("the folders dialog offers linking only where a specification folder is open", () => {
-    const props = { folders: [], current: null, busy: false, onOpen: noop, onRemove: noop, onAdd: noop, onClose: noop } as unknown as Parameters<typeof SpecFoldersDialog>[0];
-    expect(html(<SpecFoldersDialog {...props} onLinkTests={noop} />)).toContain("Link tests to specs…");
-    expect(html(<SpecFoldersDialog {...props} />)).not.toContain("Link tests to specs…");
   });
 });
 

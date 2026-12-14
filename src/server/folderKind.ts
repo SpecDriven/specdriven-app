@@ -2,42 +2,40 @@
 // field opens a specification folder or a code repository"): the first-run
 // screen has one field for both, and tells them apart by what is inside.
 //
-// - A specification folder holds a `.specdriven` folder AND a `specs`
-//   folder. A `specs` symlink does not count: that is the link a code
-//   repository carries to the specs it implements (src/server/specsLink.ts).
-// - A code repository holds neither pair, and a file a well-known build
-//   tool reads — Maven's pom.xml, npm's package.json, and so on.
-// - An empty folder named `specs-…` is probably a specification folder
-//   someone just made; the screen asks, and on a yes the two folders are
-//   added (initSpecFolder).
-// - Anything else cannot be told, and the screen asks which it is.
+// - A specification folder is one specdriven.app keeps its data in: its
+//   `.specdriven` folder holds the Automerge store or the data format
+//   marker every set-up writes (src/server/dataFormat.ts). A `specs` folder
+//   alone, or a `specs` symlink — the link a code repository carries to the
+//   specs it implements (src/server/specsLink.ts) — does not make one.
+// - Every other folder opens as a code repository; a file a well-known
+//   build tool reads — Maven's pom.xml, npm's package.json, and so on —
+//   names the tool. Nothing is asked: a folder is made a specification
+//   folder on purpose, with File → Initialize as Specs Folder…
+//   (specsSetUpRefusal, setUpSpecFolder).
 //
-// Reading only: nothing here writes, except initSpecFolder, which the
-// caller runs once the user agreed.
+// Reading only: nothing here writes, except initSpecFolder and
+// setUpSpecFolder, which the caller runs once the user asked.
 
-import { lstat, mkdir, readdir, stat } from "node:fs/promises";
+import { mkdir, readdir, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, join, resolve } from "node:path";
+import { AUTOMERGE_ROOT } from "./automerge/storeLayout";
+import { DATA_FORMAT_FILE, LEGACY_DATA_FORMAT_FILE, stampDataFormat } from "./dataFormat";
+import { writeTextFile } from "./fsx";
+import { ensureProjectSettings, PROJECT_SETTINGS_FILE } from "./members";
 import { looksLikeRepoUrl, parseGitHubUrl } from "./repo";
 import { SPECS_FOLDER } from "./walk";
 
 /** The folder a specification folder keeps the app's own data in. */
 const SPEC_DATA_FOLDER = ".specdriven";
 
-/** What an empty folder's name starts with when it is meant for specs. */
-const SPECS_NAME_PREFIX = "specs-";
-
 export type FolderKindVerdict =
   /** A repository url: cloned and opened as a specification folder. */
   | "url"
-  /** `.specdriven` and `specs` are both there. */
+  /** `.specdriven` holds the Automerge store or the data format marker. */
   | "spec"
-  /** No spec folders, and a build tool's file. */
+  /** Any other folder; `buildTool` names the build tool whose file is there. */
   | "code"
-  /** Empty, and named `specs-…`: ask whether to set it up for specs. */
-  | "empty-specs"
-  /** A folder that is neither: ask which kind it is. */
-  | "unknown"
   /** Nothing at the path. */
   | "missing"
   /** Something other than a folder. */
@@ -113,15 +111,17 @@ const BUILD_FILE_SUFFIXES: ReadonlyArray<readonly [suffix: string, tool: string]
   [".gemspec", "RubyGems"],
 ];
 
-/** What a folder may hold and still count as empty: git's own, and Finder's. */
-const IGNORED_WHEN_EMPTY = new Set([".git", ".DS_Store", "Thumbs.db", "desktop.ini"]);
-
 /** The build tool whose file is among `names`, or null. */
 export function buildToolAmong(names: readonly string[]): string | null {
+  return buildFileAmong(names)?.tool ?? null;
+}
+
+/** The first build tool's file among `names`, with its tool, or null. */
+function buildFileAmong(names: readonly string[]): { file: string; tool: string } | null {
   const have = new Set(names);
-  for (const [file, tool] of BUILD_FILES) if (have.has(file)) return tool;
+  for (const [file, tool] of BUILD_FILES) if (have.has(file)) return { file, tool };
   for (const name of names) {
-    for (const [suffix, tool] of BUILD_FILE_SUFFIXES) if (name.endsWith(suffix)) return tool;
+    for (const [suffix, tool] of BUILD_FILE_SUFFIXES) if (name.endsWith(suffix)) return { file: name, tool };
   }
   return null;
 }
@@ -148,27 +148,84 @@ export async function folderKind(input: string, rootDir: string): Promise<Folder
   if (s === null) return { kind: "missing", ...base };
   if (!s.isDirectory()) return { kind: "not-a-folder", ...base };
 
+  if (await isSpecDataFolder(path)) return { kind: "spec", ...base };
   const names = await readdir(path).catch(() => [] as string[]);
-  if (names.includes(SPEC_DATA_FOLDER) && names.includes(SPECS_FOLDER)) {
-    const [data, specs] = await Promise.all([
-      stat(join(path, SPEC_DATA_FOLDER)).catch(() => null),
-      // lstat: a code repository's `specs` link is not a specs folder.
-      lstat(join(path, SPECS_FOLDER)).catch(() => null),
-    ]);
-    if (data?.isDirectory() && specs?.isDirectory()) return { kind: "spec", ...base };
-  }
   const buildTool = buildToolAmong(names);
-  if (buildTool) return { kind: "code", ...base, buildTool };
-  const empty = names.every((n) => IGNORED_WHEN_EMPTY.has(n));
-  if (empty && base.name.startsWith(SPECS_NAME_PREFIX)) return { kind: "empty-specs", ...base };
-  return { kind: "unknown", ...base };
+  return { kind: "code", ...base, ...(buildTool ? { buildTool } : {}) };
+}
+
+/**
+ * Whether specdriven.app keeps a folder's specifications: its `.specdriven`
+ * folder holds the Automerge store, or the data format marker that every
+ * set-up writes (an empty store is not in git, the marker is).
+ */
+export async function isSpecDataFolder(dir: string): Promise<boolean> {
+  const [store, yaml, json] = await Promise.all([
+    stat(join(dir, AUTOMERGE_ROOT)).catch(() => null),
+    stat(join(dir, DATA_FORMAT_FILE)).catch(() => null),
+    stat(join(dir, LEGACY_DATA_FORMAT_FILE)).catch(() => null),
+  ]);
+  return store?.isDirectory() === true || yaml?.isFile() === true || json?.isFile() === true;
+}
+
+/** The files at a folder's root that make it a plugin marketplace (src/plugins/marketplace.ts, Claude Code's own). */
+export const MARKETPLACE_FILES = ["marketplace.json", ".claude-plugin/marketplace.json"] as const;
+
+/** A folder of source code: it is the code, never its specifications. */
+const SOURCE_FOLDER = "src";
+
+/**
+ * Why a folder cannot be set up as a specification folder, or null when it
+ * can (specs/app/code-repo-mode.feature.md "Initialize a code folder as a
+ * specs folder", specs/app/extract-specs-from-code.feature.md "Target specs
+ * repo is not initialized"): one already, a plugin marketplace, or a code
+ * project — a `src` folder, or a build tool's file (BUILD_FILES).
+ */
+export async function specsSetUpRefusal(dir: string): Promise<string | null> {
+  const info = await stat(dir).catch(() => null);
+  if (!info?.isDirectory()) return `There is no folder at ${dir}`;
+  const name = basename(dir);
+  if (await isSpecDataFolder(dir)) return `${name} is a specs folder already`;
+  for (const file of MARKETPLACE_FILES) {
+    if ((await stat(join(dir, file)).catch(() => null))?.isFile()) {
+      return `${name} is a plugin marketplace (it has ${file}), not a specs folder`;
+    }
+  }
+  if ((await stat(join(dir, SOURCE_FOLDER)).catch(() => null))?.isDirectory()) {
+    return `${name} holds source code (it has a ${SOURCE_FOLDER} folder), not specs`;
+  }
+  const names = await readdir(dir).catch(() => [] as string[]);
+  const buildFile = buildFileAmong(names);
+  if (buildFile) return `${name} is a code project (it has ${buildFile.file}, ${buildFile.tool}'s), not a specs folder`;
+  return null;
 }
 
 /**
  * Make a folder a specification folder: `.specdriven` and `specs` inside
- * it, each left alone when already there. The folder itself must exist.
+ * it, each left alone when already there, and the data format marker that
+ * says specdriven.app keeps it (isSpecDataFolder). The folder itself must
+ * exist. Returns the marker files written, relative to the folder.
  */
-export async function initSpecFolder(dir: string): Promise<void> {
+export async function initSpecFolder(dir: string): Promise<string[]> {
   await mkdir(join(dir, SPEC_DATA_FOLDER), { recursive: true });
   await mkdir(join(dir, SPECS_FOLDER), { recursive: true });
+  return (await stampDataFormat(dir)) ? [DATA_FORMAT_FILE, LEGACY_DATA_FORMAT_FILE] : [];
+}
+
+/**
+ * Set a folder up as a specification folder, as a fresh one is made
+ * (src/server/intentRepo.ts): its two folders and the data format marker,
+ * project-settings.yaml, and a README when it has none — what is there is
+ * left as it is. Returns the files written, relative to the folder, for a
+ * commit of those alone.
+ */
+export async function setUpSpecFolder(dir: string, readme: (name: string) => string): Promise<string[]> {
+  const written = await initSpecFolder(dir);
+  if ((await ensureProjectSettings(dir)) === "created") written.push(PROJECT_SETTINGS_FILE);
+  const hasReadme = (await readdir(dir)).some((n) => /^readme(\.[\w-]+)?$/i.test(n));
+  if (!hasReadme) {
+    await writeTextFile(join(dir, "README.md"), readme(basename(dir)));
+    written.push("README.md");
+  }
+  return written;
 }

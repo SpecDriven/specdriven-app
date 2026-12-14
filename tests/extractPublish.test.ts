@@ -399,7 +399,7 @@ describe("an existing specification folder named by its GitHub url", () => {
     await makeRemote("acme", "plain", 2);
     const res = await call("POST", "/api/extract/repo", { codeDir: code, existing: "https://github.com/acme/plain", folders });
     expect(res.status).toBe(400);
-    expect(res.body.error).toBe(`${join(root, "repos", "plain")} is not a specification folder — it has no .specdriven and specs folders`);
+    expect(res.body.error).toBe(`${join(root, "repos", "plain")} is not a specification folder — specdriven.app keeps no data in it`);
   });
 
   test("an empty repository named by its url is asked about, then set up, pushed and opened by its url", async () => {
