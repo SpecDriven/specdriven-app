@@ -92,17 +92,16 @@ test("create/save/load round-trips under the testing kind", async () => {
 });
 
 // The module's first use on two machines before either pushes: each mints
-// the document, and the sync ticks union the two. Like any local save, the
-// second peer needs two ticks (tests/automerge/automergeSync.test.ts settle):
-// git refuses to pull over its still-untracked chunk files, so the first
-// tick only commits them and the second pulls, merges and pushes — and the
-// merge is clean, since both peers' genesis files are byte-identical.
+// the document, and the sync ticks union the two. The second peer's one
+// tick is enough: git refuses to merge over its still-untracked chunk
+// files, so the pull commits them and merges again
+// (tests/pullOverSaved.test.ts) — cleanly, since both peers' genesis files
+// are byte-identical.
 test("two clones that each start the module converge through the sync tick", async () => {
   const clones = await twoClones(root);
   await createCase(clones.a, { title: "Quote totals" });
   await createPlan(clones.b, { name: "Release 1" });
   await syncDataDir(clones.a);
-  await syncDataDir(clones.b);
   await syncDataDir(clones.b);
   await syncDataDir(clones.a);
   const a = await readTesting(clones.a);

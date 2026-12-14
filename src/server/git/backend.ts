@@ -11,6 +11,16 @@ export interface PullResult {
   message: string;
 }
 
+export interface PullOptions {
+  /**
+   * Commit what is saved in the working tree when the merge is refused for
+   * it, and merge once more — for a data folder, whose every saved edit the
+   * app commits anyway. Left off for a folder the app only reads (the
+   * plugin marketplace's clone), where a change is not the app's to commit.
+   */
+  commitSaved?: boolean;
+}
+
 export interface SyncResult {
   pushed: boolean;
   message: string;
@@ -53,7 +63,7 @@ export interface GitBackend {
   readonly name: "cli" | "gh" | "js";
   /** Clone url into dir; throws with a user-facing message on failure. */
   clone(url: string, dir: string): Promise<void>;
-  pull(repoDir: string): Promise<PullResult>;
+  pull(repoDir: string, options?: PullOptions): Promise<PullResult>;
   push(repoDir: string): Promise<SyncResult>;
   /** Content of a file on the other side of an in-progress merge. */
   theirsVersion(repoDir: string, relPath: string): Promise<string | null>;

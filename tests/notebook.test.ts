@@ -336,8 +336,8 @@ test("an entry edited outside the app is absorbed on the next tick", async () =>
 // Scenario "Entries are shared through git": "when both edit the same entry
 // at once, their edits merge at the document level and neither sees a
 // conflict, as for any page". Sequenced like the feature-document test
-// (tests/automerge/automergeSync.test.ts): the side that pulls a dirty file
-// needs the second tick to merge and push.
+// (tests/automerge/automergeSync.test.ts): the side whose pull meets its own
+// save, not committed yet, merges and pushes in that one tick.
 test("two clones editing one entry merge instead of conflicting", async () => {
   const clones = await twoClones(root);
   const fileName = await createEntry(clones.a, "Spec first", "Observation", {
@@ -352,7 +352,6 @@ test("two clones editing one entry merge instead of conflicting", async () => {
 
   await syncDataDir(clones.a); // pushes A's markdown and ops
   await syncDataDir(clones.b); // pull conflicts on the markdown; the doc merges
-  await syncDataDir(clones.b); // pushes the merge
   await syncDataDir(clones.a); // A pulls it back
 
   const text = await Bun.file(join(clones.a, fileName)).text();
