@@ -4,6 +4,10 @@ What changed in each release of SpecDriven, newest first. `bun run bump` writes
 each version's section from the pull requests merged since the version before
 it ([docs/releasing.md](docs/releasing.md)).
 
+## v0.1.326 — 2026-12-14
+
+- Folders open by the File menu; any folder that is not a specs folder opens as code, and Initialize as Specs Folder sets one up ([#569](https://github.com/SpecDriven/specdriven-app/pull/569))
+
 ## v0.1.325 — 2026-12-12
 
 - A spec folder with no remote stays editable, and a remote added later gets what was saved meanwhile ([#567](https://github.com/SpecDriven/specdriven-app/pull/567))
