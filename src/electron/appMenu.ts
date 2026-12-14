@@ -3,6 +3,7 @@
 // standard roles, plus Check for Updates… where each platform keeps it — the
 // app menu on macOS, Help elsewhere — the File menu's New Window, Open
 // Folder… and Open Recent (specs/app/multiple-windows.feature.md), its
+// Initialize as Specs Folder… (specs/app/code-repo-mode.feature.md), its
 // Extract Specs from Code Project… (specs/app/extract-specs-from-code.
 // feature.md) and, in a development run, the Debug menu
 // (src/electron/debugger.ts). A template, so it tests without Electron.
@@ -28,6 +29,11 @@ export interface FileMenuInput {
   /** The recent folders, most recent first. */
   recent: RecentItem[];
   /**
+   * Initialize the folder the window in front has open as a specs folder
+   * (specs/app/code-repo-mode.feature.md); absent, no such item.
+   */
+  onInitSpecs?: () => void;
+  /**
    * Start "Extract specs from a code project" in the window in front
    * (specs/app/extract-specs-from-code.feature.md); absent, no such item.
    */
@@ -38,6 +44,7 @@ export const NEW_WINDOW = "New Window";
 export const OPEN_FOLDER = "Open Folder…";
 export const OPEN_RECENT = "Open Recent";
 export const EXTRACT_SPECS = "Extract Specs from Code Project…";
+export const INIT_SPECS = "Initialize as Specs Folder…";
 
 function fileMenu(input: FileMenuInput, mac: boolean): MenuItemConstructorOptions {
   return {
@@ -53,12 +60,9 @@ function fileMenu(input: FileMenuInput, mac: boolean): MenuItemConstructorOption
             ? input.recent.map((r) => ({ label: r.label, click: r.onOpen }))
             : [{ label: "No Recent Folders", enabled: false }],
       },
-      ...(input.onExtractSpecs
-        ? [
-            { type: "separator" as const },
-            { id: "extract-specs", label: EXTRACT_SPECS, click: input.onExtractSpecs },
-          ]
-        : []),
+      ...(input.onInitSpecs || input.onExtractSpecs ? [{ type: "separator" as const }] : []),
+      ...(input.onInitSpecs ? [{ id: "init-specs", label: INIT_SPECS, click: input.onInitSpecs }] : []),
+      ...(input.onExtractSpecs ? [{ id: "extract-specs", label: EXTRACT_SPECS, click: input.onExtractSpecs }] : []),
       { type: "separator" },
       // What the standard File menu holds: Close Window on macOS, Quit elsewhere.
       mac ? { role: "close" } : { role: "quit" },

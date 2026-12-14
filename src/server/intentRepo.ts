@@ -15,7 +15,7 @@ import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { stampDataFormat } from "./dataFormat";
 import { createSpecFolders } from "./features";
-import { initSpecFolder } from "./folderKind";
+import { initSpecFolder, isSpecDataFolder, setUpSpecFolder, specsSetUpRefusal } from "./folderKind";
 import { writeTextFile } from "./fsx";
 import { clone, commitAllAndPublish, commitAndPush, isRepoRoot } from "./git";
 import { originUrl } from "./git/origin";
@@ -94,15 +94,13 @@ async function canSetUp(dir: string): Promise<boolean> {
     if (!names.includes(folder)) continue;
     if (!(await lstat(join(dir, folder))).isDirectory()) return false;
   }
-  return true;
+  // Never a plugin marketplace or a folder of source code, whatever else.
+  return (await specsSetUpRefusal(dir)) === null;
 }
 
+/** A specification folder: specdriven.app keeps its data there (src/server/folderKind.ts). */
 async function isSpecFolder(dir: string): Promise<boolean> {
-  const [data, specs] = await Promise.all([
-    stat(join(dir, ".specdriven")).catch(() => null),
-    stat(join(dir, SPECS_FOLDER)).catch(() => null),
-  ]);
-  return data?.isDirectory() === true && specs?.isDirectory() === true;
+  return isSpecDataFolder(dir);
 }
 
 export type TargetState =
@@ -196,7 +194,7 @@ export async function resolveSpecsFolder(
       if (initialize) return { dir, open, setUp: true };
       throw new ExtractError(409, `${dir} is not set up as a specification folder yet`, { initialize: true, dir });
     }
-    throw new ExtractError(400, `${dir} is not a specification folder — it has no .specdriven and specs folders`);
+    throw new ExtractError(400, `${dir} is not a specification folder — specdriven.app keeps no data in it`);
   }
   return { dir, open };
 }
@@ -493,13 +491,7 @@ export async function addToSpecsFolder(options: {
 }): Promise<CreatedSpecs> {
   const { codeDir, dir } = options;
   const project = basename(codeDir);
-  if (options.setUp) {
-    await initSpecFolder(dir);
-    await stampDataFormat(dir);
-    await ensureProjectSettings(dir);
-    const hasReadme = (await readdir(dir)).some((n) => /^readme(\.[\w-]+)?$/i.test(n));
-    if (!hasReadme) await writeTextFile(join(dir, "README.md"), readme(basename(dir), project));
-  }
+  if (options.setUp) await setUpSpecFolder(dir, (name) => readme(name, project));
   const settings = await readProjectSettings(dir);
   let settingsChanged = false;
   if (!settings.codeRepos.some((repo) => resolve(repo.dir) === resolve(codeDir))) {

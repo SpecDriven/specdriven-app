@@ -2,7 +2,7 @@
 // repository opened directly (PUT /api/state openCodeRepo) takes the place
 // of the specifications folder. Nothing syncs or is written into it, the
 // specification routes answer that no specifications folder is open, the
-// folder dialog's list of code repositories is kept, a specifications
+// recent list of code repositories is kept, a specifications
 // folder takes its place again, and the coding agent pane works in it.
 
 import { test, expect, beforeEach, afterEach } from "bun:test";
@@ -17,7 +17,6 @@ import { run } from "../src/server/run";
 import {
   codeRepoMode,
   forgetCodeRepo,
-  forgetDataRepo,
   mergeRecentFolders,
   needsDataRepo,
   needsFolder,
@@ -146,8 +145,8 @@ test("the code repositories list keeps the open one first, each once, and forget
   expect(recentCodeRepos(state)).toEqual(["/c/b"]);
 });
 
-// One folder list (specs/app/spec-folders.feature.md "Manage specification
-// folders"): spec folders and code repositories together, newest first.
+// One folder list (specs/app/spec-folders.feature.md "The recent folders
+// menu"): spec folders and code repositories together, newest first.
 test("spec folders and code repositories make one list, the open one first, then newest first", () => {
   const state: SpecDrivenState = {};
   rememberDataRepo(state, "/s/old");
@@ -227,14 +226,13 @@ test("an older file's two lists and open times become the one list, in the order
   expect(migrateRecentFolders({ recentFolders: [] })).toBe(false);
 });
 
-test("forgetting a folder takes only that kind's entry off the list", () => {
+test("forgetting a code repository takes only that kind's entry off the list", () => {
   const state: SpecDrivenState = {};
   rememberDataRepo(state, "/a");
   rememberCodeRepo(state, "/a");
-  expect(forgetDataRepo(state, "/a")).toBe(true);
-  expect(state.recentFolders).toEqual([{ path: "/a", kind: "code" }]);
   expect(forgetCodeRepo(state, "/a/")).toBe(true);
-  expect(state.recentFolders).toEqual([]);
+  expect(state.recentFolders).toEqual([{ path: "/a", kind: "spec" }]);
+  expect(forgetCodeRepo(state, "/a")).toBe(false);
 });
 
 test("a code repository keeps a plugin list of its own", () => {
@@ -359,17 +357,6 @@ test("another code repository can be opened from the open one, and the old one f
   const forgot = await api("/api/state", "PUT", { forgetCodeRepo: code });
   expect(forgot.status).toBe(200);
   expect(((await forgot.json()) as Record<string, unknown>).recentCodeRepos).toEqual([other]);
-});
-
-test("with a code repository open, the last specifications folder can be removed from the list", async () => {
-  await api("/api/state", "PUT", { dataRepo: data });
-  await openCode();
-  const res = await api("/api/state", "PUT", { forgetDataRepo: data });
-  expect(res.status).toBe(200);
-  const state = (await res.json()) as Record<string, unknown>;
-  expect(state.recentDataRepos).toEqual([]);
-  expect(state.dataRepo).toBeNull();
-  expect(state.codeRepoMode).toBe(true);
 });
 
 // --- The coding agent -----------------------------------------------------------

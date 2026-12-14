@@ -37,7 +37,6 @@ import {
   normalizeSpecsMcp,
   normalizeShowTestLinks,
   normalizeSyncServerUrl,
-  forgetDataRepo,
   normalizeDataRepo,
   recentDataRepos,
   rememberDataRepo,
@@ -49,7 +48,7 @@ import type { SpecDrivenState } from "./state";
 import { upgradeSettingsFile } from "./settingsUpgrade";
 import { onePerRepo, sameRepoAs } from "./sameRepo";
 import { dataRepoDir, ensureDataRepoFolder, MissingDataRepoError, parseGitHubUrl, resolveDataRepo } from "./repo";
-import { folderKind, initSpecFolder } from "./folderKind";
+import { folderKind, initSpecFolder, setUpSpecFolder, specsSetUpRefusal } from "./folderKind";
 import { isDemoMode, reseedDemo } from "./demo";
 import { HOSTED_REFUSAL, isHostedMode } from "./hostedMode";
 import { usesGithubApp } from "./hostedToken";
@@ -62,6 +61,7 @@ import {
   readOnlyWorkspace,
 } from "./readOnlyMode";
 import { canChooseFolder, chooseFolder } from "./folderChooser";
+import { run } from "./run";
 import {
   checkSigningPassphrase,
   clearSigningPassphrase,
@@ -74,6 +74,7 @@ import {
   ghHosts,
   ghSignedIn,
   isRepoRoot,
+  commitAndPush as commitPathsAndPush,
   jsGitAvailable,
   normalizeGitAccess,
   normalizeGitEngine,
@@ -113,7 +114,6 @@ import {
   openProjects,
   openWindow,
   projectDir,
-  shownElsewhere,
   syncedDir,
   windowShowing,
 } from "./windows";
@@ -359,7 +359,7 @@ import {
   incompatibility,
 } from "./dataFormat";
 import { homedir } from "node:os";
-import { isAbsolute, join, resolve } from "node:path";
+import { basename, isAbsolute, join, resolve } from "node:path";
 import { bodyOf, json, type Handler, type Params } from "./http";
 import {
   importReaders,
@@ -1264,7 +1264,7 @@ async function stateFields(state: SpecDrivenState) {
     needsDataRepo: needsDataRepo(state),
     // Code repository mode (specs/app/code-repo-mode.feature.md): a code
     // repository opened directly, in place of a specifications folder — its
-    // absolute path, and the ones opened before for the folder dialog.
+    // absolute path, and the ones opened before for the recent folders menu.
     codeRepoMode: codeRepoMode(state),
     codeRepoDir: codeRepoMode(state) ? state.openCodeRepo! : null,
     recentCodeRepos: codeRecent,
@@ -1359,19 +1359,13 @@ async function stateFields(state: SpecDrivenState) {
     // Recent folder list (specs/ui/ui.feature.md "Recent folder list"):
     // most recent first, the current folder included, at most 10.
     recentDataRepos: recent,
-    // Both lists as one (specs/app/spec-folders.feature.md "Manage
-    // specification folders"): every folder the app knows, each with its
-    // kind, the open one first, then newest first — what the folder dialog
-    // and the recent ▾ menu list.
+    // Both lists as one (specs/app/spec-folders.feature.md "The recent
+    // folders menu"): every folder the app knows, each with its kind, the
+    // open one first, then newest first — what the recent ▾ menu lists.
     recentFolders: folders,
-    // Those of them another window shows (specs/app/multiple-windows.feature.md
-    // "Opening a window"): the folder dialog marks each and offers its
-    // window, since a folder is open in at most one.
-    otherWindowFolders: shownElsewhere(folders, currentWorkspace()),
     // Where each GitHub url on that list is cloned on this computer
-    // (specs/app/spec-folders.feature.md "Manage specification folders"),
-    // which the Spec folders dialog shows under the url. The hosted server's
-    // disk is not the user's, so it reports none.
+    // — the folder a url opens as. The hosted server's disk is not the
+    // user's, so it reports none.
     recentDataRepoDirs: isHostedMode() ? {} : cloneDirs(recent),
     // The open folder as an absolute path on this computer: settings may
     // name it relative to the app (".../specs"), and the coding agent pane
@@ -1489,8 +1483,6 @@ function readOnlyFields() {
     recentDataRepos: repo ? [repo] : [],
     recentCodeRepos: [],
     recentFolders: repo ? [{ path: repo, kind: "spec" }] : [],
-    // The other projects are workspaces too, but no visitor's windows.
-    otherWindowFolders: [],
     canOpenCodeRepo: false,
     recentDataRepoDirs: {},
     reloadFrequencySeconds: site?.refreshSeconds ?? 0,
@@ -1576,7 +1568,7 @@ function openElsewhere(folder: PendingFolder): Response | null {
 }
 
 // POST /api/windows (specs/app/multiple-windows.feature.md "Opening a
-// window"): the folder dialog's "Open in new window" — a window of its own
+// window"): the recent folders menu's "New window" — a window of its own
 // for `path`, or the window that already shows it brought forward; with no
 // path, a new window that asks for a folder. The desktop app's alone: with
 // no shell to open a window the route is not there.
@@ -1600,15 +1592,13 @@ const putState: Handler = async (req) => {
     /** Make the picked folder when it does not exist yet — the user agreed. */
     createDataRepo?: boolean;
     /**
-     * Add `.specdriven` and `specs` to the picked folder — the user said it
-     * is a specification folder (specs/ui/app-start.feature.md "an empty
-     * specs- folder is set up on a yes").
+     * Set the picked folder up as a specification folder — a folder made on
+     * request (specs/app/spec-folders.feature.md "Switch spec folder").
      */
     initSpecFolder?: boolean;
-    forgetDataRepo?: string;
     /** Open a code repository directly (specs/app/code-repo-mode.feature.md): an absolute path. */
     openCodeRepo?: string;
-    /** Take a code repository off the folder dialog's list. */
+    /** Take a code repository off the folder list (it became a specs folder). */
     forgetCodeRepo?: string;
     reloadFrequencySeconds?: number;
     scenarioPreviewLines?: number;
@@ -1657,7 +1647,6 @@ const putState: Handler = async (req) => {
   };
   if (
     body.dataRepo === undefined &&
-    body.forgetDataRepo === undefined &&
     body.openCodeRepo === undefined &&
     body.forgetCodeRepo === undefined &&
     body.reloadFrequencySeconds === undefined &&
@@ -1701,7 +1690,7 @@ const putState: Handler = async (req) => {
     return json(
       {
         error:
-          "dataRepo, forgetDataRepo, openCodeRepo, forgetCodeRepo, reloadFrequencySeconds, scenarioPreviewLines, autosaveIntervalSeconds, gitEngine, gitAccess, signedCommitRepos, showTestLinks, openTestsInIdea, ghostty, specsMcp, projectManagement, projectManagementTool, publishExternalLinks, ahaLinks, ahaImport, figmaLinks, qtestLinks, jiraEnabled, confluenceEnabled, confluencePauseSeconds, codeGen, codeGenTarget, deletePublished, assignments, featureFlags, scenarioPolarity, githubAccount, plugins, pluginSettings, roadmap, tasks, notebook, models, testing, googleCalendar, issues or syncServerUrl is required",
+          "dataRepo, openCodeRepo, forgetCodeRepo, reloadFrequencySeconds, scenarioPreviewLines, autosaveIntervalSeconds, gitEngine, gitAccess, signedCommitRepos, showTestLinks, openTestsInIdea, ghostty, specsMcp, projectManagement, projectManagementTool, publishExternalLinks, ahaLinks, ahaImport, figmaLinks, qtestLinks, jiraEnabled, confluenceEnabled, confluencePauseSeconds, codeGen, codeGenTarget, deletePublished, assignments, featureFlags, scenarioPolarity, githubAccount, plugins, pluginSettings, roadmap, tasks, notebook, models, testing, googleCalendar, issues or syncServerUrl is required",
       },
       400,
     );
@@ -1712,7 +1701,6 @@ const putState: Handler = async (req) => {
   if (
     isDemoMode() &&
     (body.dataRepo !== undefined ||
-      body.forgetDataRepo !== undefined ||
       body.openCodeRepo !== undefined ||
       body.forgetCodeRepo !== undefined ||
       body.gitEngine !== undefined ||
@@ -1853,32 +1841,6 @@ const putState: Handler = async (req) => {
     // One entry per repository (specs/app/spec-folders.feature.md): the
     // picked folder replaces the url or folder it shares a repository with.
     keepDataRepos(state, await onePerRepo(recentDataRepos(state), getAppRoot()));
-  }
-  // Manage specification folders (specs/app/spec-folders.feature.md): take
-  // a folder off the list. Only the list entry goes — nothing on disk is
-  // touched — and the folder that is open stays: switch away from it first.
-  if (body.forgetDataRepo !== undefined) {
-    if (typeof body.forgetDataRepo !== "string" || !body.forgetDataRepo.trim()) {
-      return json({ error: "forgetDataRepo must be a folder path or url" }, 400);
-    }
-    const target = normalizeDataRepo(body.forgetDataRepo);
-    // The open folder stays. With a code repository open, the last
-    // specifications folder is not open: it may go, and is forgotten.
-    const last = state.dataRepo ? normalizeDataRepo(state.dataRepo) : null;
-    const open = specsOpen(state) ? last : null;
-    if (target === open) {
-      return json({ error: "the open folder cannot be removed — switch to another folder first" }, 409);
-    }
-    if (windowShowing({ path: target, kind: "spec" }, currentWorkspace())) {
-      return json({ error: OPEN_IN_A_WINDOW }, 409);
-    }
-    // Any other name the list kept for that repository goes with it, so it
-    // never comes back in its place — the open folder excepted.
-    const names = await sameRepoAs(target, recentDataRepos(state), getAppRoot());
-    for (const entry of names) {
-      if (entry !== open) forgetDataRepo(state, entry);
-    }
-    if (!open && last && (last === target || names.includes(last))) delete state.dataRepo;
   }
   // Code repository mode (specs/app/code-repo-mode.feature.md "Open a code
   // repository"): an existing folder, named by its absolute path, opens in
@@ -5087,6 +5049,87 @@ const postFolderKind: Handler = async (req) => {
   return json(await folderKind(path, getAppRoot()));
 };
 
+// Initialize a code folder as a specs folder (specs/app/code-repo-mode
+// .feature.md): the code repository this window has open is set up as a
+// specification folder — its two folders, the data format marker,
+// project-settings.yaml, a README when it has none — and those files alone
+// are committed. Refused for a plugin marketplace, a folder with a `src`
+// folder, one that is a specs folder already (specsSetUpRefusal), and a git
+// repository with uncommitted changes: a specs folder's sync commits and
+// pushes everything in it, so work in progress would go with it. The client
+// then opens it as a specification folder.
+/**
+ * Whether the code repository this window has open can be initialized as a
+ * specs folder: its path, or why not with the status the routes answer.
+ */
+async function initSpecsCheck(): Promise<{ dir: string; repo: boolean } | { status: number; error: string }> {
+  if (isDemoMode() || isReadOnlyMode()) return { status: 403, error: "folders on this computer cannot be set up here" };
+  const state = await readState(getAppRoot());
+  if (!codeRepoMode(state)) {
+    return { status: 409, error: "Open the folder first: only a folder opened as code can be initialized as a specs folder" };
+  }
+  const dir = state.openCodeRepo!;
+  const refusal = await specsSetUpRefusal(dir);
+  if (refusal) return { status: 400, error: refusal };
+  const repo = await isRepoRoot(dir);
+  if (repo && (await hasUncommittedChanges(dir))) {
+    return {
+      status: 409,
+      error: `${basename(dir)} has uncommitted changes: commit or stash them first — a specs folder's sync commits and pushes everything in it`,
+    };
+  }
+  return { dir, repo };
+}
+
+// Asked before the question (GET): whether the open folder can be
+// initialized, and why not — a plugin marketplace is never offered the
+// question, only the reason. Writes nothing.
+const getInitSpecs: Handler = async () => {
+  const check = await initSpecsCheck();
+  if ("error" in check) return check.status === 403 ? json({ error: check.error }, 403) : json({ ok: false, error: check.error });
+  return json({ ok: true, dir: check.dir });
+};
+
+const postInitSpecs: Handler = async () => {
+  const check = await initSpecsCheck();
+  if ("error" in check) return json({ error: check.error }, check.status);
+  const { dir, repo } = check;
+  const written = await setUpSpecFolder(dir, specsReadme);
+  let committed = false;
+  if (written.length > 0 && repo) {
+    // A push that fails is the sync's to retry once the folder is open.
+    committed = await commitPathsAndPush(dir, written, "Set up specifications")
+      .then(() => true)
+      .catch((e: Error) => {
+        openLog.warn(`init-specs: ${dir}: ${e.message}`);
+        return false;
+      });
+  }
+  return json({ dir, written, committed });
+};
+
+/** Whether git reports anything uncommitted in `dir`; false where git cannot say. */
+async function hasUncommittedChanges(dir: string): Promise<boolean> {
+  const r = await run("git", ["-C", dir, "status", "--porcelain"], {
+    env: { ...process.env, GIT_TERMINAL_PROMPT: "0" },
+    timeoutMs: 30_000,
+  }).catch(() => null);
+  return r !== null && r.exitCode === 0 && r.stdout.trim() !== "";
+}
+
+/** The README a folder initialized as a specs folder gets when it has none. */
+function specsReadme(name: string): string {
+  return [
+    `# ${name}`,
+    "",
+    "Specifications kept with [SpecDriven](https://specdriven.app).",
+    "",
+    "- `specs/` holds the features: one `.feature.md` file each, its scenarios inside.",
+    "- `project-settings.yaml` holds the project's settings.",
+    "",
+  ].join("\n");
+}
+
 /**
  * 403 in a hosted worker (src/server/hostedMode.ts) — routes that run code
  * on the host, open something on its desktop, or sign in to GitHub, which
@@ -5282,6 +5325,8 @@ const coreRoutes: [method: string, pattern: string, handler: Handler][] = [
   ["POST", "/api/choose-folder", unlessHosted(postChooseFolder)],
   ["POST", "/api/windows", unlessHosted(postWindow)],
   ["POST", "/api/folder-kind", unlessHosted(postFolderKind)],
+  ["GET", "/api/folder/init-specs", unlessHosted(getInitSpecs)],
+  ["POST", "/api/folder/init-specs", unlessHosted(postInitSpecs)],
   ["GET", "/api/confluence/tokens", unlessHosted(getConfluenceTokens)],
   ["POST", "/api/confluence/tokens", unlessHosted(postConfluenceToken)],
   ["DELETE", "/api/confluence/tokens", unlessHosted(deleteConfluenceToken)],

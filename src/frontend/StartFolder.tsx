@@ -14,7 +14,7 @@ import { FOLDER_KIND_LABEL, FolderKindIcon, type FolderEntry, type FolderKind } 
 
 /** What POST /api/folder-kind answers (src/server/folderKind.ts FolderKindResult). */
 export interface FolderVerdict {
-  kind: "url" | "spec" | "code" | "empty-specs" | "unknown" | "missing" | "not-a-folder";
+  kind: "url" | "spec" | "code" | "missing" | "not-a-folder";
   /** What to open: the input as typed, a leading `~` expanded. */
   open: string;
   /** The folder's absolute path. */
@@ -28,7 +28,7 @@ export interface FolderVerdict {
 export function parseFolderVerdict(value: unknown): FolderVerdict | null {
   if (!value || typeof value !== "object") return null;
   const v = value as Record<string, unknown>;
-  const kinds = ["url", "spec", "code", "empty-specs", "unknown", "missing", "not-a-folder"];
+  const kinds = ["url", "spec", "code", "missing", "not-a-folder"];
   if (typeof v.kind !== "string" || !kinds.includes(v.kind)) return null;
   if (typeof v.open !== "string" || typeof v.path !== "string" || typeof v.name !== "string") return null;
   return {
@@ -44,13 +44,11 @@ export function parseFolderVerdict(value: unknown): FolderVerdict | null {
  * What the screen does with a verdict:
  * - "spec": open `open` as a specification folder (a url is cloned first;
  *   a missing folder is asked about before it is made)
- * - "code": open `path` as a code repository
- * - "confirm-specs": an empty `specs-…` folder — ask whether it is a
- *   specification folder, and set it up on a yes
- * - "ask": the folder is neither — ask which kind it is
+ * - "code": open `path` as a code repository — every folder that is not a
+ *   specification folder; nothing is asked
  * - "refuse": the path names something that is not a folder
  */
-export type StartFolderStep = "spec" | "code" | "confirm-specs" | "ask" | "refuse";
+export type StartFolderStep = "spec" | "code" | "refuse";
 
 export function startFolderStep(verdict: FolderVerdict): StartFolderStep {
   switch (verdict.kind) {
@@ -60,10 +58,6 @@ export function startFolderStep(verdict: FolderVerdict): StartFolderStep {
       return "spec";
     case "code":
       return "code";
-    case "empty-specs":
-      return "confirm-specs";
-    case "unknown":
-      return "ask";
     case "not-a-folder":
       return "refuse";
   }
@@ -85,53 +79,37 @@ export function recentKindOf(recent: readonly FolderEntry[], path: string): Fold
  * (specs/app/multiple-windows.feature.md "Opening a window") while it is
  * opening that folder: it shows the app's loading look and then the folder,
  * and never the question of where the work is. The screen comes up after
- * all when the folder did not open — it is missing, or cannot be told
- * apart — so the reason, or the question, has somewhere to be read.
+ * all when the folder did not open, so the reason has somewhere to be read.
  */
 export function showsFirstRun(needsFolder: boolean, openingOwnFolder: boolean): boolean {
   return needsFolder && !openingOwnFolder;
 }
 
-/** A folder that is neither kind by its contents: the screen asks which. */
-export interface KindQuestion {
-  /** What to open as a specification folder. */
-  open: string;
-  /** What to open as a code repository: the absolute path. */
-  path: string;
-  name: string;
-}
-
 /**
  * The folder field of the first-run screen, inside the screen's form: the
  * path, the recent folders behind a ▾ on the field, Browse… where there is
- * a native chooser, and the one button that opens the folder. When a folder
- * cannot be told apart, the question — a specification folder, or a code
- * repository — takes the place of the button's hint.
+ * a native chooser, and the one button that opens the folder.
  */
 export function StartFolderField({
   inputRef,
   recent,
   busy,
   error,
-  question,
   onPickRecent,
   onEdit,
   onBrowse,
-  onAnswer,
 }: {
   inputRef: RefObject<HTMLInputElement | null>;
   /** The folders opened before, newest first. */
   recent: readonly FolderEntry[];
   busy: boolean;
   error: string | null;
-  question: KindQuestion | null;
   /** A recent folder was picked: the field is already filled with its path. */
   onPickRecent: (folder: FolderEntry) => void;
-  /** The path was edited by hand: any question about the old one is moot. */
+  /** The path was edited by hand: the kind a recent pick carried no longer holds. */
   onEdit: () => void;
   /** The native folder chooser, where there is one. */
   onBrowse?: () => void;
-  onAnswer: (kind: FolderKind) => void;
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const items = recent.slice(0, 10).map(
@@ -198,37 +176,10 @@ export function StartFolderField({
       <button type="submit" className="btn btn-primary" disabled={busy}>
         {busy ? "Opening…" : "Open this folder"}
       </button>
-      {question ? (
-        <div className="start-kind-question" role="group" aria-label="What kind of folder this is">
-          <p>
-            Can't tell what <strong>{question.name}</strong> is: it has no <code>.specdriven</code> and{" "}
-            <code>specs</code> folders, and no build file. Open it as:
-          </p>
-          <div className="start-kind-answers">
-            <button
-              type="button"
-              className="btn btn-secondary"
-              disabled={busy}
-              title="Adds a .specdriven folder and a specs folder inside it"
-              onClick={() => onAnswer("spec")}
-            >
-              <FolderKindIcon kind="spec" size={13} /> A specification folder
-            </button>
-            <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => onAnswer("code")}>
-              <FolderKindIcon kind="code" size={13} /> A code repository
-            </button>
-          </div>
-          <p className="hint">
-            A specification folder gets a <code>.specdriven</code> and a <code>specs</code> folder added. A code
-            repository is left as it is.
-          </p>
-        </div>
-      ) : (
-        <p className="hint">
-          A folder with <code>.specdriven</code> and <code>specs</code> inside opens as specifications; one with
-          a build file (Maven, npm, Gradle…) opens as a code repository.
-        </p>
-      )}
+      <p className="hint">
+        A folder specdriven.app keeps specifications in (its <code>.specdriven</code> folder holds them) opens as
+        specifications; any other folder opens as a code repository.
+      </p>
       {error && <p className="error">{error}</p>}
     </>
   );

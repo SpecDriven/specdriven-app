@@ -20,7 +20,14 @@ export const LANGUAGE_LABEL: Record<Language, string> = {
  */
 export const EXTRACT_SPECS_EVENT = "specdriven:extract-specs";
 
-/** What a specification folder's name starts with (src/server/folderKind.ts knows the same prefix). */
+/**
+ * The window event the desktop app's File → Initialize as Specs Folder…
+ * sends the page (specs/app/code-repo-mode.feature.md "Initialize a code
+ * folder as a specs folder").
+ */
+export const INIT_SPECS_EVENT = "specdriven:init-specs";
+
+/** What a specification folder's name starts with . */
 const SPECS_REPO_PREFIX = "specs-";
 
 /** The longest name GitHub takes for a repository. */

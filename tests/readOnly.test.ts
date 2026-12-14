@@ -245,7 +245,6 @@ test("the state says read-only, names the repo and no one signed in", async () =
     { id: "origin", repo: origin },
     { id: "other", repo: second },
   ]);
-  expect(state.otherWindowFolders).toEqual([]);
   expect(state.recentDataRepoDirs).toEqual({});
   expect(state.auth).toEqual({ signedIn: false });
   expect(state.agents).toEqual([]);

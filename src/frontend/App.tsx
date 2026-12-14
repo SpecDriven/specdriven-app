@@ -178,7 +178,6 @@ import {
   FolderKindIcon,
   FolderSwitchDialog,
   parseRecentFolders,
-  SpecFoldersDialog,
   type FolderEntry,
   type FolderKind,
   type SwitchStep,
@@ -189,7 +188,6 @@ import {
   showsFirstRun,
   StartFolderField,
   startFolderStep,
-  type KindQuestion,
 } from "./StartFolder";
 import { FILES_TAB } from "./files/plugin";
 import { SPECS_TAB } from "../plugins/builtin/specs/client";
@@ -209,7 +207,7 @@ import { AhaTokens, fetchAhaTokens, type AhaSite } from "./AhaToken";
 import { ExtractSpecsDialog, type ExtractCreated } from "./ExtractSpecsDialog";
 import { ExtractionProgress, PublishSpecsDialog, useExtraction } from "./ExtractionProgress";
 import { LinkTestsDialog } from "./LinkTestsDialog";
-import { EXTRACT_SPECS_EVENT } from "../server/intentNames";
+import { EXTRACT_SPECS_EVENT, INIT_SPECS_EVENT } from "../server/intentNames";
 import { HostedStartNav, hostedCloneHint, type HostedAccount } from "./HostedStartNav";
 import { copyText, copyWhenReady } from "./clipboard";
 import {
@@ -918,17 +916,12 @@ const READ_ONLY_PALETTE = new RegExp(`^action:(${[...READ_ONLY_SHORTCUTS].join("
 export function App() {
   const [dataRepo, setDataRepo] = useState<string | null>(null);
   // Recent folder list (specs/ui/ui.feature.md "Recent folder list",
-  // specs/app/spec-folders.feature.md "Manage specification folders"): every
+  // specs/app/spec-folders.feature.md "The recent folders menu"): every
   // folder used before, spec folders and code repositories together, each
   // with its kind, the open one first, then most recent first — what the ▾
-  // beside the folder name drops down (up to 10) and the folder dialog lists.
+  // beside the folder name drops down (up to 10).
   const [recentFolders, setRecentFolders] = useState<FolderEntry[]>([]);
-  // Those of them the app's other windows show (specs/app/multiple-windows
-  // .feature.md "The folder dialog and the windows"): the folder dialog
-  // offers each one's window in place of opening it a second time.
-  const [otherWindowFolders, setOtherWindowFolders] = useState<FolderEntry[]>([]);
-  // Where each GitHub url among them is cloned on this computer — what the
-  // Spec folders dialog shows under the url.
+  // Where each GitHub url among them is cloned on this computer.
   const [recentRepoDirs, setRecentRepoDirs] = useState<Record<string, string>>({});
   /**
    * The same two, for a link that names its spec folder
@@ -962,7 +955,6 @@ export function App() {
     codeRepoMode?: unknown;
     codeRepoDir?: unknown;
     recentFolders?: unknown;
-    otherWindowFolders?: unknown;
     canOpenCodeRepo?: unknown;
   }) => {
     // An answer that says (every /api/state one) sets the mode; a code
@@ -973,7 +965,6 @@ export function App() {
       setCodeRepoDir(code);
     }
     if (Array.isArray(state.recentFolders)) setRecentFolders(parseRecentFolders(state.recentFolders));
-    if (Array.isArray(state.otherWindowFolders)) setOtherWindowFolders(parseRecentFolders(state.otherWindowFolders));
     if (typeof state.canOpenCodeRepo === "boolean") setCanOpenCodeRepo(state.canOpenCodeRepo);
     const open = codeRepoRef.current ? null : (state.dataRepo ?? null);
     const recent = Array.isArray(state.recentDataRepos) ? (state.recentDataRepos as string[]) : [];
@@ -982,7 +973,7 @@ export function App() {
     setShareRepo(open);
     setDataRepo(open);
     setRecentRepoDirs(dirs && typeof dirs === "object" ? (dirs as Record<string, string>) : {});
-    // An answer that does not say (the forget-a-folder reply) keeps it.
+    // An answer that does not say keeps it.
     if (state.dataDir !== undefined) setDataDir(typeof state.dataDir === "string" ? state.dataDir : null);
     if (state.homeDir !== undefined) setHomeDir(typeof state.homeDir === "string" ? state.homeDir : null);
   };
@@ -994,9 +985,6 @@ export function App() {
   // computer, or clone a GitHub repository with a personal access token.
   // Or open a code repository directly (specs/app/code-repo-mode.feature.md).
   const [startChoice, setStartChoice] = useState<"folder" | "clone" | "extract">("folder");
-  // The first-run field's folder is neither kind by its contents
-  // (src/server/folderKind.ts): the question the screen asks about it.
-  const [kindQuestion, setKindQuestion] = useState<KindQuestion | null>(null);
   // The recent folder the field was last filled from — its kind is known,
   // even where the list has the same path as both kinds.
   const pickedRecent = useRef<FolderEntry | null>(null);
@@ -1004,9 +992,6 @@ export function App() {
   // runs, a modal covers the app with the folder being opened and the step
   // it is on; null between switches.
   const [switching, setSwitching] = useState<{ folder: string; step: SwitchStep } | null>(null);
-  // Manage specification folders (specs/app/spec-folders.feature.md): the
-  // dialog listing the folders the app knows, from the recent folders menu.
-  const [foldersOpen, setFoldersOpen] = useState(false);
   // Whether the runtime offers a native folder chooser
   // (specs/ui/app-start.feature.md).
   const [canChooseFolder, setCanChooseFolder] = useState(false);
@@ -1826,35 +1811,14 @@ export function App() {
     window.addEventListener(EXTRACT_SPECS_EVENT, onMenu);
     return () => window.removeEventListener(EXTRACT_SPECS_EVENT, onMenu);
   }, [extractSpecs, needsRepo]);
-  const foldersTrapRef = useFocusTrap(foldersOpen);
-  // The folder dialog lists what is so now (specs/app/multiple-windows
-  // .feature.md "The folder dialog and the windows"): a folder another
-  // window opened since this page last asked is on the list, and every
-  // other window's folder is marked. Read as the dialog opens, and again
-  // whenever this window comes back to the front while it is up.
+  // File → Initialize as Specs Folder… in the desktop app (src/electron/
+  // main.ts) asks the window in front (specs/app/code-repo-mode.feature.md
+  // "Initialize a code folder as a specs folder").
   useEffect(() => {
-    if (!foldersOpen) return;
-    let gone = false;
-    const read = async () => {
-      try {
-        const res = await fetch("/api/state");
-        const state = res.ok ? await res.json() : null;
-        if (!state || gone) return;
-        if (Array.isArray(state.recentFolders)) setRecentFolders(parseRecentFolders(state.recentFolders));
-        if (Array.isArray(state.otherWindowFolders)) setOtherWindowFolders(parseRecentFolders(state.otherWindowFolders));
-        const dirs = state.recentDataRepoDirs;
-        if (dirs && typeof dirs === "object") setRecentRepoDirs(dirs as Record<string, string>);
-      } catch {
-        // The list stays as this page last heard it.
-      }
-    };
-    void read();
-    window.addEventListener("focus", read);
-    return () => {
-      gone = true;
-      window.removeEventListener("focus", read);
-    };
-  }, [foldersOpen]);
+    const onMenu = () => void initSpecsFolderRef.current();
+    window.addEventListener(INIT_SPECS_EVENT, onMenu);
+    return () => window.removeEventListener(INIT_SPECS_EVENT, onMenu);
+  }, []);
   const switchTrapRef = useFocusTrap(switching !== null);
   const sessionErrorTrapRef = useFocusTrap(sessionError !== null);
 
@@ -2014,28 +1978,19 @@ export function App() {
     if (picked && repoInputRef.current) {
       repoInputRef.current.value = picked;
       pickedRecent.current = null;
-      setKindQuestion(null);
     }
   };
 
   /**
    * The first-run screen's one folder field (specs/ui/app-start.feature.md
    * "one field opens a specification folder or a code repository"): a
-   * folder opened before opens as the kind it was; any other is told apart
-   * by its contents (src/server/folderKind.ts) — and where they do not say,
-   * the user is asked. `as` is the answer to that question.
+   * folder opened before opens as the kind it was; any other opens as a
+   * specification folder when specdriven.app keeps its data there, and as a
+   * code repository otherwise (src/server/folderKind.ts) — nothing is asked.
    */
-  const openStartFolder = async (input: string, as?: FolderKind) => {
+  const openStartFolder = async (input: string) => {
     const typed = input.trim();
     if (!typed) return;
-    const asked = kindQuestion;
-    setKindQuestion(null);
-    if (as && asked) {
-      // The user said which: a specification folder gets its two folders.
-      if (as === "code") await openCodeRepo(asked.path);
-      else await saveRepo(asked.open, true);
-      return;
-    }
     // Where no code repository can be opened, every folder is a spec folder.
     if (hosted || demo || !canOpenCodeRepo) return saveRepo(typed);
     const known = pickedRecent.current?.path === typed ? pickedRecent.current.kind : recentKindOf(recentFolders, typed);
@@ -2070,20 +2025,6 @@ export function App() {
       case "refuse":
         setRepoError(`Not a folder: ${verdict.path}`);
         return;
-      case "ask":
-        setKindQuestion({ open: verdict.open, path: verdict.path, name: verdict.name });
-        return;
-      case "confirm-specs": {
-        const yes = await confirm({
-          title: "Set up a specification folder?",
-          body: `${verdict.name} is empty. Is it a specification folder? Setting it up adds a .specdriven folder and a specs folder inside ${verdict.path}.`,
-          confirmLabel: "Yes, set it up",
-          danger: false,
-        });
-        // A no leaves the folder as it was, and the screen where it is.
-        if (yes) await saveRepo(verdict.open, true);
-        return;
-      }
     }
   };
 
@@ -2123,14 +2064,14 @@ export function App() {
     }
   };
 
-  // Open another folder — Manage folders → "Open another folder…"
-  // (specs/ui/app-start.feature.md "changing the data repo"): a prompt
-  // pre-filled with the open folder. A specification folder or a code
-  // repository, where both can be opened — told apart as the first-run
-  // screen tells them (openStartFolder above): a folder opened before opens
-  // as the kind it was, any other by what is inside, and one that does not
-  // say is asked about. On success the view resets to home, since the
-  // current selection belonged to the old folder.
+  // Open another folder — "Open folder…" in the recent folders menu, in the
+  // web version, which has no File menu (specs/app/spec-folders.feature.md
+  // "The recent folders menu"): a prompt pre-filled with the open folder. A
+  // specification folder or a code repository, where both can be opened —
+  // told apart as the first-run screen tells them (openStartFolder above):
+  // a folder opened before opens as the kind it was, any other by what is
+  // inside. On success the view resets to home, since the current selection
+  // belonged to the old folder.
   const changeRepo = async () => {
     const both = canOpenCodeRepo && !hosted && !demo;
     const input = await prompt({
@@ -2176,35 +2117,6 @@ export function App() {
       case "refuse":
         toast.error(`Not a folder: ${verdict.path}`);
         return;
-      case "ask": {
-        const kind = await pick({
-          title: `Open ${verdict.name} as…`,
-          hint: "Can't tell what this folder is: it has no .specdriven and specs folders, and no build file.",
-          placeholder: "Specification folder or code repository",
-          options: [
-            {
-              value: "spec",
-              label: "A specification folder",
-              hint: "Adds a .specdriven folder and a specs folder inside it",
-            },
-            { value: "code", label: "A code repository", hint: "Left as it is" },
-          ],
-        });
-        if (kind === "code") await openCodeRepo(verdict.path);
-        else if (kind === "spec") await switchRepo(verdict.open, undefined, true);
-        return;
-      }
-      case "confirm-specs": {
-        const yes = await confirm({
-          title: "Set up a specification folder?",
-          body: `${verdict.name} is empty. Is it a specification folder? Setting it up adds a .specdriven folder and a specs folder inside ${verdict.path}.`,
-          confirmLabel: "Yes, set it up",
-          danger: false,
-        });
-        // A no leaves the folder as it was, and the open one open.
-        if (yes) await switchRepo(verdict.open, undefined, true);
-        return;
-      }
     }
   };
 
@@ -2412,7 +2324,6 @@ export function App() {
    */
   const afterExtract = async ({ created, codeDir, folders, agent, model, linkTests, githubUrl, instructions, maxScenarios }: ExtractCreated) => {
     setExtractOpen(null);
-    setFoldersOpen(false);
     // A repository that was cloned opens by its url, as it would from the folder field.
     const open = created.open ?? created.dir;
     if (needsRepo) await saveRepo(open);
@@ -2458,7 +2369,7 @@ export function App() {
     setExtractKick((k) => k + 1);
   };
 
-  /** Take a code repository off the folder dialog's list — the folder stays on disk. */
+  /** Take a code repository off the folder list — the folder stays on disk. */
   const forgetCodeRepo = async (repo: string) => {
     setSettingRepo(true);
     try {
@@ -2475,30 +2386,74 @@ export function App() {
     }
   };
 
-  // Manage specification folders (specs/app/spec-folders.feature.md): take a
-  // folder off the list. The server keeps the open folder on it, so the
-  // dialog never offers to remove that one.
-  const forgetRepo = async (repo: string) => {
-    setSettingRepo(true);
+  /**
+   * Initialize a code folder as a specs folder (specs/app/code-repo-mode
+   * .feature.md): on a yes, the server sets up the code repository this
+   * window has open (POST /api/folder/init-specs — never a plugin
+   * marketplace or a folder with a `src` folder), then it opens as a
+   * specification folder and leaves the list as a code repository.
+   */
+  const initSpecsFolder = async () => {
+    const dir = codeRepoRef.current;
+    if (hosted || demo || readOnly) return;
+    if (!dir) {
+      toast.error(
+        needsRepo
+          ? "Open a folder first, then initialize it as a specs folder"
+          : "This folder is a specs folder already: only a folder opened as code can be initialized",
+      );
+      return;
+    }
+    // Asked first: a folder that cannot be one — a plugin marketplace, a
+    // folder of source code, uncommitted work — is told why, never asked.
+    type InitCheck = { ok?: boolean; error?: string };
+    let check: InitCheck | null = null;
     try {
-      const res = await fetch("/api/state", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ forgetDataRepo: repo }),
+      const res = await fetch("/api/folder/init-specs");
+      const body = (await res.json().catch(() => null)) as InitCheck | null;
+      check = body && !res.ok ? { ok: false, error: body.error } : body;
+    } catch {
+      check = null;
+    }
+    if (!check) {
+      toast.error("Could not check this folder — the app did not answer");
+      return;
+    }
+    if (check.ok !== true) {
+      await confirm({
+        title: `${repoDisplayName(dir)} can't be a specs folder`,
+        body: check.error ?? "This folder cannot be initialized as a specs folder.",
+        notice: true,
       });
-      const state = await res.json();
-      if (res.ok) applyRepos({
-          dataRepo: reposRef.current.open,
-          recentDataRepos: state.recentDataRepos,
-          recentDataRepoDirs: state.recentDataRepoDirs,
-          recentFolders: state.recentFolders,
-        });
-      else toast.error(state.error ?? "Could not remove this folder");
+      return;
+    }
+    const yes = await confirm({
+      title: "Initialize as a specs folder?",
+      body: `${repoDisplayName(dir)} becomes a specs folder: a .specdriven folder, a specs folder, project-settings.yaml and, when it has none, a README.md are added and committed. From then on the app syncs it like any specs folder, committing and pushing what changes in it.`,
+      confirmLabel: "Initialize",
+      danger: false,
+    });
+    if (!yes) return;
+    setSettingRepo(true);
+    let ok = false;
+    try {
+      const res = await fetch("/api/folder/init-specs", { method: "POST" });
+      const body = await res.json().catch(() => null);
+      if (res.ok) ok = true;
+      else toast.error((body as { error?: string } | null)?.error ?? "Could not initialize this folder");
+    } catch {
+      toast.error("Could not initialize this folder — the app did not answer");
     } finally {
       setSettingRepo(false);
     }
+    if (!ok) return;
+    await switchRepo(dir);
+    // Open as specifications now, it is no longer listed as code.
+    if (codeRepoRef.current === null && reposRef.current.open !== null) await forgetCodeRepo(dir);
   };
-
+  const initSpecsFolderRef = useRef(initSpecsFolder);
+  initSpecsFolderRef.current = initSpecsFolder;
+  const canInitSpecs = codeRepoDir !== null && !hosted && !demo && !readOnly;
 
   // How the Specs tab opens a feature from its url (src/plugins/builtin/
   // specs/client.tsx) — a link, Back, a palette hit: published here, before
@@ -4033,7 +3988,6 @@ export function App() {
     publishOpen ||
     linkTestsOpen ||
     tokenSignInOpen ||
-    foldersOpen ||
     switching !== null ||
     modalOpen ||
     startDialog ||
@@ -4694,11 +4648,10 @@ export function App() {
     ...(!demo && codeRepoDir === null
       ? [action("sync", "Sync now", <RefreshCw size={14} />, () => void syncNow())]
       : []),
-    // Manage folders (specs/app/spec-folders.feature.md) is the one way to
-    // open, add or remove a folder — and the way back to the specs from a
-    // code repository.
-    ...(!demo && !readOnly
-      ? [action("manage-folders", "Manage folders…", <FolderInput size={14} />, () => setFoldersOpen(true))]
+    // Initialize a code folder as a specs folder (specs/app/code-repo-mode
+    // .feature.md): the palette's way to it, in the web version too.
+    ...(canInitSpecs
+      ? [action("init-specs", "Initialize folder as specs folder…", <FolderInput size={14} />, () => void initSpecsFolder())]
       : []),
     shortcutAction("go-home", <Home size={14} />),
     // The plugins' tabs: the way there, and each tab's own commands —
@@ -5056,7 +5009,6 @@ export function App() {
                     onClick={() => {
                       setStartChoice(choice);
                       setRepoError(null);
-                      setKindQuestion(null);
                     }}
                   >
                     {choice === "folder"
@@ -5077,18 +5029,14 @@ export function App() {
                     recent={recentFolders}
                     busy={settingRepo}
                     error={repoError}
-                    question={kindQuestion}
                     onPickRecent={(folder) => {
                       pickedRecent.current = folder;
-                      setKindQuestion(null);
                       setRepoError(null);
                     }}
                     onEdit={() => {
                       pickedRecent.current = null;
-                      if (kindQuestion) setKindQuestion(null);
                     }}
                     onBrowse={canChooseFolder ? () => void browseIntoRepoInput("folder") : undefined}
-                    onAnswer={(kind) => void openStartFolder(kindQuestion?.open ?? "", kind)}
                   />
                 ) : (
                   folderForm
@@ -6938,7 +6886,7 @@ export function App() {
                   items={[
                     // Every kind of folder, the newest ten, each marked
                     // by its kind's icon (specs/app/spec-folders.feature.md
-                    // "Manage specification folders").
+                    // "The recent folders menu").
                     ...recentFolders.slice(0, 10).map((folder): MenuItem => {
                       const current =
                         folder.kind === "code" ? folder.path === codeRepoDir : codeRepoDir === null && folder.path === dataRepo;
@@ -6959,15 +6907,32 @@ export function App() {
                         },
                       };
                     }),
-                    // Manage specification folders
-                    // (specs/app/spec-folders.feature.md): the list as a
-                    // dialog, where folders can be opened, removed or added.
-                    {
-                      id: "manage-folders",
-                      label: "Manage folders…",
-                      icon: <FolderInput size={13} />,
-                      onSelect: () => setFoldersOpen(true),
-                    },
+                    // Another folder, by its path — the web version's way,
+                    // which has no File menu (specs/app/spec-folders
+                    // .feature.md "The recent folders menu"); the desktop
+                    // app opens one with File → Open Folder….
+                    ...(canOpenWindows
+                      ? []
+                      : [
+                          {
+                            id: "open-folder",
+                            label: "Open folder…",
+                            icon: <FolderInput size={13} />,
+                            onSelect: () => void changeRepo(),
+                          } satisfies MenuItem,
+                        ]),
+                    // A code folder made a specs folder
+                    // (specs/app/code-repo-mode.feature.md).
+                    ...(canInitSpecs
+                      ? [
+                          {
+                            id: "init-specs",
+                            label: "Initialize as specs folder…",
+                            icon: <FolderKindIcon kind="spec" size={13} />,
+                            onSelect: () => void initSpecsFolder(),
+                          } satisfies MenuItem,
+                        ]
+                      : []),
                     // Another window, which asks for its folder
                     // (specs/app/multiple-windows.feature.md "Opening a
                     // window") — the desktop app's alone.
@@ -7587,70 +7552,6 @@ export function App() {
           onClose={() => setReadOnlyDialogOpen(false)}
           onCheckAgain={checkRepoAccessAgain}
           onOpenSettings={hosted ? undefined : () => openSettingsAt("settings-git")}
-        />
-      )}
-      {/* Manage specification folders (specs/app/spec-folders.feature.md):
-          open, remove or add spec folders. Opening one closes this and runs
-          the same switch the recent menu does. */}
-      {foldersOpen && (
-        <SpecFoldersDialog
-          folders={recentFolders}
-          current={
-            codeRepoDir !== null
-              ? { path: codeRepoDir, kind: "code" }
-              : dataRepo
-                ? { path: dataRepo, kind: "spec" }
-                : null
-          }
-          elsewhere={otherWindowFolders}
-          dirs={recentRepoDirs}
-          busy={settingRepo}
-          // Code repositories opened directly (specs/app/code-repo-mode
-          // .feature.md "Open a code repository"), where they can be.
-          codeRepos={canOpenCodeRepo}
-          trapRef={foldersTrapRef}
-          {...(extractSpecs
-            ? {
-                onExtract: () => {
-                  setFoldersOpen(false);
-                  setExtractOpen({ codeDir: codeRepoDir });
-                },
-              }
-            : {})}
-          {...(canLinkTests
-            ? {
-                onLinkTests: () => {
-                  setFoldersOpen(false);
-                  setLinkTestsOpen(true);
-                },
-              }
-            : {})}
-          onClose={() => setFoldersOpen(false)}
-          onOpen={(folder) => {
-            setFoldersOpen(false);
-            void (folder.kind === "code" ? openCodeRepo(folder.path) : switchRepo(folder.path));
-          }}
-          onRemove={(folder) => void (folder.kind === "code" ? forgetCodeRepo(folder.path) : forgetRepo(folder.path))}
-          // A window of its own for a folder, in the desktop app
-          // (specs/app/multiple-windows.feature.md "Opening a window").
-          {...(canOpenWindows
-            ? {
-                onOpenInNewWindow: (folder: FolderEntry) => {
-                  setFoldersOpen(false);
-                  void openInNewWindow(folder);
-                },
-                // A folder another window shows: asking for its window
-                // brings that one forward.
-                onShowWindow: (folder: FolderEntry) => {
-                  setFoldersOpen(false);
-                  void openInNewWindow(folder);
-                },
-              }
-            : {})}
-          onAdd={() => {
-            setFoldersOpen(false);
-            void changeRepo();
-          }}
         />
       )}
       {/* Error box (specs/agents/claude.feature.md): what the coding agent said

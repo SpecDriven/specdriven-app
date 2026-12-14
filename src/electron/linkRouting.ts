@@ -42,7 +42,7 @@ export function navigationTarget(url: string, appOrigins: readonly string[]): Li
 /**
  * A request for a new window (target=_blank, window.open). A page never
  * opens a window of the app by itself — that is the File menu's and the
- * folder dialog's to do — so even one of its own urls is not followed.
+ * recent folders menu's to do — so even one of its own urls is not followed.
  */
 export function windowOpenTarget(url: string): LinkTarget {
   return outside(url);

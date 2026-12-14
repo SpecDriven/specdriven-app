@@ -2,7 +2,7 @@
 // each platform keeps it, the Debug menu only where it is given.
 import { describe, expect, test } from "bun:test";
 import type { MenuItemConstructorOptions } from "electron";
-import { appMenuTemplate, CHECK_FOR_UPDATES, EXTRACT_SPECS, NEW_WINDOW, OPEN_FOLDER, OPEN_RECENT } from "../src/electron/appMenu";
+import { appMenuTemplate, CHECK_FOR_UPDATES, EXTRACT_SPECS, INIT_SPECS, NEW_WINDOW, OPEN_FOLDER, OPEN_RECENT } from "../src/electron/appMenu";
 
 function labels(items: MenuItemConstructorOptions[] | undefined): (string | undefined)[] {
   return (items ?? []).map((i) => (i.type === "separator" ? "separator" : (i.label ?? i.role)));
@@ -75,6 +75,25 @@ describe("the File menu's window items", () => {
     expect(labels(items)).toEqual([NEW_WINDOW, OPEN_FOLDER, OPEN_RECENT, "separator", EXTRACT_SPECS, "separator", "close"]);
     (items[4]!.click as () => void)();
     expect(heard).toEqual(["extract"]);
+  });
+
+  // specs/app/code-repo-mode.feature.md "Initialize a code folder as a specs folder".
+  test("File offers Initialize as Specs Folder… above Extract Specs, where the shell can start it", () => {
+    const heard: string[] = [];
+    const menu = appMenuTemplate({
+      platform: "darwin",
+      onCheckForUpdates: () => {},
+      file: {
+        ...file(["/specs/a"], heard),
+        onInitSpecs: () => heard.push("init"),
+        onExtractSpecs: () => heard.push("extract"),
+      },
+    });
+    const items = menu[1]!.submenu as MenuItemConstructorOptions[];
+    expect(labels(items)).toEqual([NEW_WINDOW, OPEN_FOLDER, OPEN_RECENT, "separator", INIT_SPECS, EXTRACT_SPECS, "separator", "close"]);
+    (items[4]!.click as () => void)();
+    expect(heard).toEqual(["init"]);
+    expect(INIT_SPECS).toBe("Initialize as Specs Folder…");
   });
 
   test("without them the standard File menu stays", () => {

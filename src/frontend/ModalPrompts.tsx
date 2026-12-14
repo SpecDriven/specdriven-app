@@ -60,6 +60,11 @@ export interface ConfirmOptions {
   confirmLabel?: string;
   /** False for a confirm that makes rather than destroys — a plain button. */
   danger?: boolean;
+  /**
+   * Only tells: one button (confirmLabel, "OK" by default) and no Cancel —
+   * for saying why something cannot be done. Resolves true when closed.
+   */
+  notice?: boolean;
 }
 
 /**
@@ -315,12 +320,20 @@ function ModalDialog({
           <>
             {request.opts.body && <p className="modal-body">{request.opts.body}</p>}
             <div className="dialog-actions">
-              <button className="btn btn-secondary" onClick={cancel}>
-                Cancel
-              </button>
-              <button className={request.opts.danger === false ? "btn btn-primary" : "btn btn-danger-solid"} onClick={confirm}>
-                {request.opts.confirmLabel ?? "Delete"}
-              </button>
+              {request.opts.notice ? (
+                <button className="btn btn-primary" autoFocus onClick={confirm}>
+                  {request.opts.confirmLabel ?? "OK"}
+                </button>
+              ) : (
+                <>
+                  <button className="btn btn-secondary" onClick={cancel}>
+                    Cancel
+                  </button>
+                  <button className={request.opts.danger === false ? "btn btn-primary" : "btn btn-danger-solid"} onClick={confirm}>
+                    {request.opts.confirmLabel ?? "Delete"}
+                  </button>
+                </>
+              )}
             </div>
           </>
         )}

@@ -16,7 +16,6 @@ import {
   StartFolderField,
   startFolderStep,
   type FolderVerdict,
-  type KindQuestion,
 } from "../src/frontend/StartFolder";
 
 const noop = () => {};
@@ -30,10 +29,8 @@ const field = (props: Partial<Parameters<typeof StartFolderField>[0]> = {}) => (
     recent={recent}
     busy={false}
     error={null}
-    question={null}
     onPickRecent={noop}
     onEdit={noop}
-    onAnswer={noop}
     {...props}
   />
 );
@@ -74,8 +71,7 @@ describe("StartFolderField — one field for both kinds of folder", () => {
     expect(markup).not.toContain("Open this code repository");
     // How the two are told apart is said under the button.
     expect(markup).toContain("<code>.specdriven</code>");
-    expect(markup).toContain("<code>specs</code>");
-    expect(markup).toContain("build file");
+    expect(markup).toContain("any other folder opens as a code repository");
   });
 
   test("Browse… is there only where there is a native chooser", () => {
@@ -95,32 +91,12 @@ describe("StartFolderField — one field for both kinds of folder", () => {
   });
 });
 
-describe("StartFolderField — the folder that cannot be told apart", () => {
-  const question: KindQuestion = { open: "/work/notes", path: "/work/notes", name: "notes" };
-
-  test("the screen asks which kind it is, naming the folder", () => {
-    const markup = html({ question });
-    expect(markup).toContain('role="group"');
-    expect(markup).toContain("<strong>notes</strong>");
-    expect(markup).toContain("A specification folder</button>");
-    expect(markup).toContain("A code repository</button>");
-    // What a yes to "specification folder" does to the folder.
-    expect(markup).toContain('title="Adds a .specdriven folder and a specs folder inside it"');
-  });
-
-  test("each answer hands back its kind", () => {
-    const answers: string[] = [];
-    inDom(field({ question, onAnswer: (kind) => answers.push(kind) }), (host) => {
-      const buttons = [...host.querySelectorAll(".start-kind-answers button")] as unknown as HTMLButtonElement[];
-      expect(buttons).toHaveLength(2);
-      act(() => buttons[0]!.click());
-      act(() => buttons[1]!.click());
-    });
-    expect(answers).toEqual(["spec", "code"]);
-  });
-
-  test("with no question, nothing is asked", () => {
-    expect(html()).not.toContain("start-kind-question");
+describe("StartFolderField — nothing is asked", () => {
+  test("no folder is asked about, and the hint says any folder that is not a specs folder opens as code", () => {
+    const markup = html();
+    expect(markup).not.toContain("start-kind-question");
+    expect(markup).not.toContain("A specification folder</button>");
+    expect(markup).toContain("any other folder opens as a code repository");
   });
 });
 
@@ -186,8 +162,6 @@ describe("what the screen does with the server's answer", () => {
     // A missing folder goes the specification way, which asks before making it.
     expect(startFolderStep(verdict("missing"))).toBe("spec");
     expect(startFolderStep(verdict("code"))).toBe("code");
-    expect(startFolderStep(verdict("empty-specs"))).toBe("confirm-specs");
-    expect(startFolderStep(verdict("unknown"))).toBe("ask");
     expect(startFolderStep(verdict("not-a-folder"))).toBe("refuse");
   });
 
@@ -206,6 +180,8 @@ describe("what the screen does with the server's answer", () => {
       name: "a",
     });
     expect(parseFolderVerdict({ kind: "other", open: "/a", path: "/a", name: "a" })).toBeNull();
+    // The kinds an older server asked about are no verdict now.
+    expect(parseFolderVerdict({ kind: "unknown", open: "/a", path: "/a", name: "a" })).toBeNull();
     expect(parseFolderVerdict({ kind: "spec" })).toBeNull();
     expect(parseFolderVerdict({ error: "nope" })).toBeNull();
     expect(parseFolderVerdict(null)).toBeNull();
@@ -220,13 +196,12 @@ describe("what the screen does with the server's answer", () => {
   });
 });
 
-// specs/app/multiple-windows.feature.md "a folder opens in a window of its
-// own from the folder dialog".
+// specs/app/spec-folders.feature.md "Open a folder from the File menu".
 describe("the first-run screen and a window opened for a folder", () => {
   test("a window opening the folder it was opened for does not show the first-run screen", () => {
     // No folder yet, and it is on its way: the loading look, not the question.
     expect(showsFirstRun(true, true)).toBe(false);
-    // The folder did not open — missing, or of no clear kind: the screen comes up, to say so.
+    // The folder did not open — it is missing, say: the screen comes up, to say so.
     expect(showsFirstRun(true, false)).toBe(true);
     // A window with its folder open never shows it.
     expect(showsFirstRun(false, false)).toBe(false);
