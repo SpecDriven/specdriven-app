@@ -187,7 +187,7 @@ test("the desktop app's ▾ menu has no Open folder… — File → Open Folder�
   const dir = await openOnCodeFolder();
   const labels = await openMenu();
   expect(labels).not.toContain("Open folder…");
-  expect(labels).toContain("New window");
+  expect(labels).not.toContain("New window");
   expect(labels).toContain("Initialize as specs folder…");
   await act(async () => toggle()!.click());
 

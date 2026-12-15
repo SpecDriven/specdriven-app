@@ -112,7 +112,6 @@ import {
   closeOtherWindows,
   focusWindow,
   openProjects,
-  openWindow,
   projectDir,
   syncedDir,
   windowShowing,
@@ -1566,25 +1565,6 @@ function openElsewhere(folder: PendingFolder): Response | null {
   focusWindow(other);
   return json({ error: "That folder is open in another window", openElsewhere: true }, 409);
 }
-
-// POST /api/windows (specs/app/multiple-windows.feature.md "Opening a
-// window"): the recent folders menu's "New window" — a window of its own
-// for `path`, or the window that already shows it brought forward; with no
-// path, a new window that asks for a folder. The desktop app's alone: with
-// no shell to open a window the route is not there.
-const postWindow: Handler = async (req) => {
-  if (!canOpenWindows()) return json({ error: "not found" }, 404);
-  const body = (await req.json().catch(() => null)) as { path?: unknown; kind?: unknown } | null;
-  if (body?.path !== undefined && (typeof body.path !== "string" || !normalizeDataRepo(body.path))) {
-    return json({ error: "path must be a folder path or url" }, 400);
-  }
-  if (body?.kind !== undefined && body.kind !== "spec" && body.kind !== "code") {
-    return json({ error: "kind must be spec or code" }, 400);
-  }
-  const path = typeof body?.path === "string" ? normalizeDataRepo(body.path) : null;
-  const kind = body?.kind as "spec" | "code" | undefined;
-  return json({ window: openWindow(path ? { path, ...(kind ? { kind } : {}) } : undefined) });
-};
 
 const putState: Handler = async (req) => {
   const body = (await req.json()) as {
@@ -5323,7 +5303,6 @@ const coreRoutes: [method: string, pattern: string, handler: Handler][] = [
   ["POST", "/api/plugins/:id/update", unlessHosted(market.postUpdate)],
   ["DELETE", "/api/plugins/:id", unlessHosted(market.deletePlugin)],
   ["POST", "/api/choose-folder", unlessHosted(postChooseFolder)],
-  ["POST", "/api/windows", unlessHosted(postWindow)],
   ["POST", "/api/folder-kind", unlessHosted(postFolderKind)],
   ["GET", "/api/folder/init-specs", unlessHosted(getInitSpecs)],
   ["POST", "/api/folder/init-specs", unlessHosted(postInitSpecs)],

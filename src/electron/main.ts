@@ -998,8 +998,8 @@ if (!app.requestSingleInstanceLock()) {
           : await dialog.showOpenDialog(opts);
       return picked.canceled ? null : (picked.filePaths[0] ?? null);
     });
-    // "New window" in the recent folders menu, and a folder picked that
-    // another window shows (src/server/windows.ts): the routes ask here.
+    // A folder picked that another window shows (src/server/windows.ts):
+    // the routes ask here to bring that window forward.
     setWindowOpener((folder) => openFolderWindow(folder));
     // Signing out in one window closes the others.
     setWindowCloser((except) => {
