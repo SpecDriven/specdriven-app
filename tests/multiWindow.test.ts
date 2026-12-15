@@ -369,29 +369,9 @@ function fakeShell() {
   };
 }
 
-test("Open in new window asks the shell for a window on the folder, or for one that asks for a folder", async () => {
-  const one = openWorkspace("1", { dataRepo: alpha });
-  const shell = fakeShell();
-  try {
-    expect(((await (await api(one, "/api/state")).json()) as { canOpenWindows: boolean }).canOpenWindows).toBe(true);
-    let res = await api(one, "/api/windows", "POST", { path: `${beta}/`, kind: "spec" });
-    expect([res.status, await res.json()]).toEqual([200, { window: "opened" }]);
-    res = await api(one, "/api/windows", "POST", {});
-    expect(res.status).toBe(200);
-    expect(shell.asked).toEqual([{ path: beta, kind: "spec" }, "new"]);
-    expect((await api(one, "/api/windows", "POST", { path: 7 })).status).toBe(400);
-    expect((await api(one, "/api/windows", "POST", { path: beta, kind: "other" })).status).toBe(400);
-    // Asking opened nothing by itself: this window is where it was.
-    expect(one.folder).toEqual({ dataRepo: alpha });
-  } finally {
-    shell.restore();
-  }
-});
-
-test("where there is no shell to open a window, the action is not offered and the route is not there", async () => {
+test("where there is no shell to open a window, the page is told windows cannot be opened", async () => {
   const body = (await (await api(null, "/api/state")).json()) as { canOpenWindows: boolean };
   expect(body.canOpenWindows).toBe(false);
-  expect((await api(null, "/api/windows", "POST", { path: beta })).status).toBe(404);
 });
 
 test("a window opened for a folder tells its page once, as it boots, and opens it like a folder picked by hand", async () => {

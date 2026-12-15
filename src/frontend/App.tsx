@@ -25,7 +25,6 @@ import {
 } from "./codeGenTarget";
 import { Logo } from "./Logo";
 import {
-  AppWindow,
   Activity,
   Import,
   Timer,
@@ -2045,24 +2044,6 @@ export function App() {
       .finally(() => setOpeningOwnFolder(false));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pendingFolder, needsRepo, settingRepo]);
-
-  /**
-   * Open a folder in a window of its own, or — with none named — a new
-   * window that asks for one. The window that already shows the folder
-   * comes forward instead (the shell's answer either way).
-   */
-  const openInNewWindow = async (folder?: FolderEntry) => {
-    try {
-      const res = await fetch("/api/windows", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(folder ? { path: folder.path, kind: folder.kind } : {}),
-      });
-      if (!res.ok) toast.error((await res.json().catch(() => null))?.error ?? "Could not open a window");
-    } catch {
-      toast.error("Could not open a window — the app did not answer");
-    }
-  };
 
   // Open another folder — "Open folder…" in the recent folders menu, in the
   // web version, which has no File menu (specs/app/spec-folders.feature.md
@@ -6930,19 +6911,6 @@ export function App() {
                             label: "Initialize as specs folder…",
                             icon: <FolderKindIcon kind="spec" size={13} />,
                             onSelect: () => void initSpecsFolder(),
-                          } satisfies MenuItem,
-                        ]
-                      : []),
-                    // Another window, which asks for its folder
-                    // (specs/app/multiple-windows.feature.md "Opening a
-                    // window") — the desktop app's alone.
-                    ...(canOpenWindows
-                      ? [
-                          {
-                            id: "new-window",
-                            label: "New window",
-                            icon: <AppWindow size={13} />,
-                            onSelect: () => void openInNewWindow(),
                           } satisfies MenuItem,
                         ]
                       : []),

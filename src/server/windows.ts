@@ -85,13 +85,9 @@ export function setWindowOpener(fn: WindowOpener | null): WindowOpener | null {
   return before;
 }
 
-/** Whether "Open in new window" can be offered at all (surfaced via /api/state). */
+/** Whether this run has windows to open — the desktop app (surfaced via /api/state). */
 export function canOpenWindows(): boolean {
   return opener !== null;
-}
-
-export function openWindow(folder?: PendingFolder): WindowOpened | null {
-  return opener ? opener(folder) : null;
 }
 
 /** Bring the window of a workspace to the front; false where no shell is there to do it. */
