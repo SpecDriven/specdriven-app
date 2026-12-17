@@ -1,7 +1,7 @@
 // The Start session dialog (src/frontend/StartSessionDialog.tsx): one dialog
 // for one thing, an AI session, with the old dialog's words and gating
 // (specs/launch-ai-agent-session.feature.md). Timing your own work is the
-// Pomodoro, which has no dialog to start it (tests/pomodoroSettings.test.tsx).
+// Pomodoro, a plugin with no dialog to start it (SpecDriven/plugins plugins/pomodoro).
 // Static markup only — bun test has no DOM.
 import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";

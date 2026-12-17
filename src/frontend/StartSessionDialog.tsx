@@ -1,8 +1,8 @@
 // The Start session dialog (specs/launch-ai-agent-session.feature.md): a
 // name, "Run in", and the selection the session runs over. It is about
 // handing specs to a coding agent, and nothing else — timing your own work is
-// the Pomodoro (src/frontend/PomodoroBar.tsx), a feature of the app with its
-// own button, not a kind of session.
+// the Pomodoro, a plugin of the marketplace (SpecDriven/plugins
+// plugins/pomodoro), not a kind of session.
 //
 // The pieces are pure and exported so bun test can render them without a
 // DOM (tests/startSessionDialog.test.tsx).

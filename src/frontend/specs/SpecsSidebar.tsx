@@ -1196,8 +1196,8 @@ export function SpecsSidebar(props: SpecsSidebarProps) {
           whole specs in the tree or single scenarios on their cards,
           then Start session asks for a name and where to run; the
           count of checked specs rides on its button. Timing your own
-          work is the Pomodoro at the foot of the sidebar
-          (specs/app/pomodoro.feature.md), not a kind of session. */
+          work is the Pomodoro plugin (specs/app/pomodoro.feature.md),
+          not a kind of session. */
       actions={!locked && (<>
         <Tooltip label={selectedFolder ? `New folder in "${selectedFolder}"` : "New folder"}>
           <button type="button" className="ibtn" aria-label="New folder" onClick={createFolder}>

@@ -51,6 +51,12 @@ export type {
   FolderActionContext,
   FolderActionFeature,
 } from "../client/folderActions";
+// The shell's own places, for a plugin with no tab (the Pomodoro): parts of
+// the sidebar and the rail, commands with a key or a palette entry, and text
+// in front of the window title.
+export type { ShellApp, ShellWidget, ShellWidgetProps } from "../client/shellWidgets";
+export type { ShellCommand } from "../client/commands";
+export type { TitlePrefix } from "../client/titlePrefix";
 // Publishing a feature to Confluence from a plugin's dialog: the Confluence
 // plugin's own, and qTest's "Publish to Wiki & qTest…", the same way.
 export {
