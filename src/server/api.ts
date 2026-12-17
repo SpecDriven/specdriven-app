@@ -911,11 +911,13 @@ async function persistAutoInstalled(s: Record<string, unknown>): Promise<void> {
 /**
  * Install the retired built-ins a profile has on — qTest
  * (specs/external-links/qtest-test-cases.feature.md "An app that had qTest
- * on installs it from the marketplace") and Jira
+ * on installs it from the marketplace"), Jira
  * (specs/jira-integration/jira-plugin.feature.md "An app that had Jira on
- * installs it from the marketplace") — then mount what arrived: at
- * start, or, with `ids`, for a switch just turned on, whatever was
- * installed before. Same gates as the agent plugins.
+ * installs it from the marketplace") and Confluence
+ * (specs/external-links/confluence-wiki.feature.md "An app that had
+ * Confluence on installs it from the marketplace") — then mount what
+ * arrived: at start, or, with `ids`, for a switch just turned on, whatever
+ * was installed before. Same gates as the agent plugins.
  */
 async function installRetiredPlugins(state: SpecDrivenState, ids?: readonly string[]): Promise<void> {
   if (!startupReachesMarketplaces()) return;
@@ -4924,7 +4926,8 @@ const coreRoutes: [method: string, pattern: string, handler: Handler][] = [
   ["GET", "/api/openspec/specs", unlessHosted(getOpenSpecSpecs)],
   ["POST", "/api/openspec/import", unlessHosted(postOpenSpecImport)],
   // Jira's tokens (/api/jira/tokens) are the Jira plugin's routes (`jira`
-  // in the SpecDriven marketplace), there while it is installed and on.
+  // in the SpecDriven marketplace), there while it is installed and on; so
+  // are Confluence's (/api/confluence/*, the `confluence` plugin).
   ["GET", "/api/import/sites", unlessHosted(getImportSites)],
   ["POST", "/api/import/propose", unlessHosted(postImportPropose)],
   ["POST", "/api/import/create", unlessHosted(postImportCreate)],

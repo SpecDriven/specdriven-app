@@ -1,8 +1,8 @@
 // Tokens kept per site — a Confluence wiki, an Aha! site, a qTest site — as
 // data: what a record is, how a stored list is read back, where its file
-// lives, and the core's one kind (a plugin brings its own: Confluence's, in
-// src/plugins/builtin/confluence/server/tokens.ts, and qTest's, in the
-// `qtest` marketplace plugin). No I/O beyond naming a path.
+// lives, and the core's one kind (a plugin brings its own: Confluence's,
+// Jira's and qTest's, in the `confluence`, `jira` and `qtest` marketplace
+// plugins). No I/O beyond naming a path.
 //
 // The stores are the SiteTokens service (src/server/persistence/
 // Credentials.ts); ahaTokens.ts is its Promise form for Aha!.

@@ -138,7 +138,7 @@ test("the specs server is off until it is switched on in Settings", async () => 
 });
 
 test("Confluence on, with a wiki token saved, brings no server of its own", async () => {
-  // The app had a Confluence server until 0.1.327; an old settings file still has the switch.
+  // The app had a Confluence server until 0.1.327; an old settings file still has the switch, and a token may be kept.
   await writeSettings({ confluenceEnabled: true });
   await writeFile(join(home, "confluence-tokens.json"), JSON.stringify([{ base: "https://wiki.acme.com", token: "pat", user: "me" }]));
   expect(await agentMcpServers(await specFolder())).toEqual([]);
