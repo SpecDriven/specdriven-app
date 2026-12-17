@@ -513,6 +513,42 @@ for (const engine of ["cli", "js"] as GitEngine[]) {
   });
 }
 
+// `git fetch` leaves `git maintenance run --auto --detach` behind, which takes
+// its .git/objects/maintenance.lock away a moment after the fetch has answered.
+// Bun's recursive rm ends early, and says it succeeded, when a file it has
+// listed is gone by the time it gets there. Here another process deletes
+// files in the plugin's .git for as long as the removal runs, so it meets one.
+test("Remove deletes the whole folder while another process is still deleting files in it", async () => {
+  const market = join(work, "market");
+  await marketplaceRepo(market, [{ name: "busy", source: "./plugins/busy", version: "1.0.0" }], { busy: { version: "1.0.0" } });
+  await boot([{ name: "local", source: market }]);
+  for (let round = 0; round < 5; round++) {
+    expect((await json(await api("POST", "/api/plugins/install", { marketplace: "local", name: "busy", step: "confirm" }))).status).toBe(200);
+    const objects = join(pluginsHome(), "busy", ".git", "objects");
+    await mkdir(objects, { recursive: true });
+    await Promise.all(Array.from({ length: 3000 }, (_, i) => writeFile(join(objects, String(i)), "")));
+    const other = Bun.spawn(
+      [
+        process.execPath,
+        "-e",
+        `const { readdirSync, unlinkSync } = require("node:fs");
+         const names = readdirSync(process.argv[1]);
+         console.log("deleting");
+         for (const name of names) { try { unlinkSync(process.argv[1] + "/" + name); } catch {} Bun.sleepSync(0.02); }`,
+        objects,
+      ],
+      { stdout: "pipe", stderr: "ignore" },
+    );
+    await other.stdout.getReader().read();
+    const removed = await json(await api("DELETE", "/api/plugins/busy"));
+    other.kill();
+    await other.exited;
+    expect(removed.status).toBe(200);
+    expect(await installedFolders()).toEqual([]);
+    expect(row("busy")).toBeUndefined();
+  }
+});
+
 test("Remove is for marketplace installs; a linked folder is unlinked instead, and an unknown id is 404", async () => {
   const linked = join(work, "linked");
   await pluginFolder(linked, "linked", "1.0.0");

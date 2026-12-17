@@ -22,10 +22,11 @@
 // clone already, so putting an older version back needs no network.
 
 import { createHash } from "node:crypto";
-import { cp, lstat, mkdir, readdir, readFile, realpath, rename, rm, stat, writeFile } from "node:fs/promises";
+import { cp, lstat, mkdir, readdir, readFile, realpath, rename, stat, writeFile } from "node:fs/promises";
 import { join, resolve, sep } from "node:path";
 import { version as appVersion } from "../../../package.json";
 import { checkoutRef, clonePluginRepo, commitAllAndPublish, headCommit, pull } from "../../server/git";
+import { removeTree } from "../../server/fsx";
 import { bodyOf, json, type Handler } from "../../server/http";
 import { builtinManifests, profileManifests } from "../builtin/manifests";
 import {
@@ -105,7 +106,7 @@ async function cacheMarketplace(
 ): Promise<void> {
   const cached = await exists(join(dir, ".git"));
   if (!cached) {
-    await rm(dir, { recursive: true, force: true });
+    await removeTree(dir);
     await mkdir(marketplacesHome(), { recursive: true });
     await clonePluginRepo(entry.source, dir);
   } else if (refresh) {
@@ -132,15 +133,15 @@ async function cacheMarketplace(
 async function recloneMarketplace(entry: MarketplaceRef, dir: string): Promise<void> {
   await exclusive(`marketplace ${entry.name}`, "re-cloned", async () => {
     const fresh = join(marketplacesHome(), `.${entry.name}.reclone`);
-    await rm(fresh, { recursive: true, force: true });
+    await removeTree(fresh);
     await mkdir(marketplacesHome(), { recursive: true });
     try {
       await clonePluginRepo(entry.source, fresh);
     } catch (e) {
-      await rm(fresh, { recursive: true, force: true });
+      await removeTree(fresh);
       throw e;
     }
-    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    await removeTree(dir);
     await rename(fresh, dir);
   });
 }
@@ -313,7 +314,7 @@ export async function stageInstall(
     if (early) throw new Error(early);
 
     const staging = stagingDir(name);
-    await rm(staging, { recursive: true, force: true });
+    await removeTree(staging);
     await mkdir(join(pluginsHome(), ".staging"), { recursive: true });
     try {
       const { commit, release } = await fetchInto(row, status.dir, staging, version);
@@ -359,7 +360,7 @@ export async function stageInstall(
         ...(replaces ? { replaces } : {}),
       };
     } catch (e) {
-      await rm(staging, { recursive: true, force: true });
+      await removeTree(staging);
       throw e;
     }
   });
@@ -367,7 +368,7 @@ export async function stageInstall(
 
 /** Throw away a staged plugin the user did not confirm. */
 export async function discardStaged(name: string): Promise<void> {
-  await rm(stagingDir(name), { recursive: true, force: true });
+  await removeTree(stagingDir(name));
 }
 
 /**
@@ -395,25 +396,23 @@ export async function confirmInstall(
   return exclusive(name, "installed", async () => {
     const found = await readPluginFolder(staging, "home", appVersion);
     if (!found?.manifest) {
-      await rm(staging, { recursive: true, force: true });
+      await removeTree(staging);
       throw new Error(found?.error ?? "the staged plugin has no manifest");
     }
     const id = found.manifest.id;
     const dir = join(pluginsHome(), safeId(id));
     const there = await installedPlugin(id).catch(async (e) => {
-      await rm(staging, { recursive: true, force: true });
+      await removeTree(staging);
       throw e;
     });
     const present = there !== null || (await exists(dir));
     if (present && !opts.replace) {
-      await rm(staging, { recursive: true, force: true });
+      await removeTree(staging);
       throw new Error(`${id} is already installed; confirm with replace to reinstall it`);
     }
     if (present) {
       await assertUnderHome(dir);
-      // Windows refuses a folder a handle is still open on for a moment
-      // after the plugin unwinds: retry before giving up.
-      await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+      await removeTree(dir);
     }
     await rename(staging, dir);
     return { id, dir, replaced: present };
@@ -583,7 +582,7 @@ export async function updatePlugin(
       await refuseEscapingSymlinks(known.dir);
     } else {
       const staging = stagingDir(record.name);
-      await rm(staging, { recursive: true, force: true });
+      await removeTree(staging);
       await mkdir(join(pluginsHome(), ".staging"), { recursive: true });
       try {
         ({ commit, release } = await fetchInto(row, status.dir, staging, asked));
@@ -592,10 +591,10 @@ export async function updatePlugin(
         if (problem) throw new Error(problem);
         refuseMislabelled(release, found!.manifest!.version);
       } catch (e) {
-        await rm(staging, { recursive: true, force: true });
+        await removeTree(staging);
         throw e;
       }
-      await rm(known.dir, { recursive: true, force: true });
+      await removeTree(known.dir);
       await rename(staging, known.dir);
     }
     const manifest = (await readPluginFolder(known.dir, "home", appVersion))?.manifest;
@@ -642,7 +641,7 @@ export async function removePluginFolder(id: string): Promise<string> {
       );
     }
     await assertUnderHome(known.dir);
-    await rm(known.dir, { recursive: true, force: true });
+    await removeTree(known.dir);
     return known.dir;
   });
 }
@@ -774,7 +773,7 @@ export async function initMarketplace(
   return exclusive(`marketplace ${url}`, "initialized", async () => {
     const template = opts.templateDir ?? (await specdrivenClone(opts.configured));
     const work = join(marketplacesHome(), `.${name}.init`);
-    await rm(work, { recursive: true, force: true });
+    await removeTree(work);
     await mkdir(marketplacesHome(), { recursive: true });
     try {
       await clonePluginRepo(url, work);
@@ -798,7 +797,7 @@ export async function initMarketplace(
       if (!res.pushed) throw new Error(`Could not push to ${url}: ${res.failure ?? res.message}`);
       return { name, source: url, index: parseMarketplaceIndex(index) };
     } finally {
-      await rm(work, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+      await removeTree(work);
     }
   });
 }
