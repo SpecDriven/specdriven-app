@@ -67,10 +67,18 @@ export type {
   AiStatus,
   AiUseSpec,
 } from "../host/ai";
-export { agentConnection, agentOfConnection } from "../../server/aiTypes";
+// A chat turn asked with the caller's tools (`AiHandle.turn`), and the
+// failure a model's own server answers with.
+export { AiModelError } from "../host/aiModels/types";
+export type { AiMessage, AiTool, AiToolCall, AiTurnEvent, AiTurnRequest } from "../host/aiModels/types";
+export { agentConnection, agentOfConnection, endpointConnection, isEndpointConnection } from "../../server/aiTypes";
 export type {
   AiConnectionInfo,
   AiDescription,
+  AiEndpointCheck,
+  AiEndpointDraft,
+  AiEndpointInfo,
+  AiEndpointKind,
   AiNeed,
   AiPatch,
   AiPick,

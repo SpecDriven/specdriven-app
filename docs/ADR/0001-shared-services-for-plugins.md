@@ -1,8 +1,12 @@
 # ADR 0001: Shared services for plugins, starting with AI
 
-**Status:** Accepted, 2026-12-17. Step 1 of the rollout is built: the AI
-service over the agent plugins, with Settings → AI. The rest is not. The
-rollout is in
+**Status:** Accepted, 2026-12-17. The app's side of the rollout is built:
+the AI service over the agent plugins and over a model's own server, with
+Settings → AI (steps 1 and 2), `provides` and `requires` in the manifest
+with a waiting plugin saying why (step 3), and the marketplace and
+per-folder parts (step 5). The Jira plugin's move onto the service (step 4)
+is built in the plugins repository, as jira 3.0.0, and is released once an
+app release carries the service. The rollout is in
 [0001-shared-services-for-plugins-plan.md](0001-shared-services-for-plugins-plan.md).
 
 A **shared service** is a component that is configured once and that
@@ -19,7 +23,7 @@ are set up.
 | --- | --- | --- |
 | Import from Jira/Wiki, Extract specs, Refine, Estimate (the app) | One answer held to a JSON schema, through an agent plugin's `oneShot` | The agent and model are picked per dialog and the agent is kept in the browser (`specdriven.importAgent`). Estimate is hard-wired to Claude ([estimate.ts](../../src/server/estimate.ts)). |
 | The Jira plugin's chat | A streamed turn with tool calls | Its own list of models, its own keys, and its own OpenAI-compatible and Anthropic clients (`plugins/jira/src/server/llm/` in the plugins repository) |
-| The time-tracking plugin | One JSON answer from LM Studio | Its own address and model in its plugin settings |
+| The time-tracking plugin (since removed from the marketplace) | One JSON answer from LM Studio | Its own address and model in its plugin settings |
 
 The same address, model and key are entered more than once. Each consumer
 fails in its own words when no model answers. A new consumer (Confluence
@@ -116,6 +120,16 @@ reports that: "Waiting for the AI service — turn on or install *X*".
 Turning a plugin on turns on what it requires, in that folder. Turning a
 provider off while a dependent is on asks first; the dependent then waits.
 
+As built ([requirements.ts](../../src/plugins/requirements.ts)), the row
+says one of three things: "Waiting for the greeter service — switch on
+Greeter", "… — install a plugin that provides it", or "… — Greeter is on
+but has not started". A service at another major is not a wait but a
+refusal, shown as the row's error: "Needs the ai service 2; this app
+provides 1 — update the app". The loader mounts a provider before what
+requires it whatever the tab order says, never mounts a refused plugin, and
+leaves the rest to the kernel: a waiting plugin starts when its service
+appears and unwinds when it goes, a provider's rebuild included.
+
 ### 5. Marketplace installs and per-folder gating come with the first plugin-provided service
 
 Two parts are only needed once a marketplace plugin provides a service:
@@ -128,6 +142,13 @@ Two parts are only needed once a marketplace plugin provides a service:
 
 The AI service is built in and always on, so neither is needed for it.
 They are decided here and built later.
+
+As built, the index rows carry `provides` as well as `requires`, which is
+how an install finds the row to bring. The per-folder part is done by the
+gate rather than by the service: a plugin whose required service no plugin
+on the folder's own list provides counts as waiting in that folder — its
+row says so and its routes do not answer that folder's window — though the
+provider runs for another open folder.
 
 ### 6. The AI service
 

@@ -27,9 +27,11 @@
 // `PUT /api/state` for one release. An older file with neither, that names a
 // folder but has no per-folder lists, showed the manifests' defaults (the
 // Notebook), and is read as those the same way. Shared by the server, the
-// Electron main process and the browser; no imports beyond the manifest.
+// Electron main process and the browser; no imports beyond the manifest and the
+// services' rules (requirements.ts).
 
 import type { PluginManifest } from "./manifest";
+import { providersToEnable, type ServiceMap, type ServiceParty } from "./requirements";
 
 /** The settings key the profile lives under. */
 export const PROFILE_KEY = "plugins";
@@ -445,6 +447,23 @@ export function legacyFields(
 export function withPlugin(enabled: readonly string[], id: string, on: boolean): string[] {
   const rest = enabled.filter((x) => x !== id);
   return specsFirst(on ? [...rest, id] : rest);
+}
+
+/**
+ * A list with a plugin switched on and, before it, the installed plugins
+ * that provide what it requires and are off (specs/app/plugins.feature.md
+ * "Switching a plugin on brings what it requires"): a plugin switched on
+ * alone would only wait.
+ */
+export function withPluginAndProviders(
+  enabled: readonly string[],
+  id: string,
+  parties: readonly ServiceParty[],
+  app: ServiceMap,
+): string[] {
+  const rows = parties.map((p) => ({ ...p, enabled: enabled.includes(p.id) }));
+  const providers = providersToEnable(id, rows, app).filter((p) => !enabled.includes(p));
+  return specsFirst([...enabled.filter((x) => x !== id), ...providers, id]);
 }
 
 /** Whether two lists name the same plugins in the same order. */

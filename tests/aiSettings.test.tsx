@@ -16,6 +16,8 @@ const DOM_GLOBALS = [
   "Node",
   "Event",
   "MutationObserver",
+  "FocusEvent",
+  "KeyboardEvent",
   "requestAnimationFrame",
   "cancelAnimationFrame",
   "IS_REACT_ACT_ENVIRONMENT",
@@ -49,13 +51,21 @@ import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { AgentDescriptor } from "../src/server/agentTypes";
-import type { AiDescription, AiPatch } from "../src/server/aiTypes";
+import type { AiDescription, AiEndpointInfo, AiPatch } from "../src/server/aiTypes";
 import { AiPicker, connectionLabel } from "../src/frontend/AiPicker";
 import { ExtractSpecsDialog, type ExtractAnalysis } from "../src/frontend/ExtractSpecsDialog";
 import { ImportFromJiraWikiDialog } from "../src/frontend/ImportFromJiraWikiDialog";
 import { aiStore, keptPick, useAgentPick, useAi } from "../src/frontend/ai";
 import { agentChat } from "../src/frontend/agentChat";
-import { AiSettings, answeredBy, firstThatAnswers, followsDefault } from "../src/plugins/builtin/ai/client";
+import {
+  AiServers,
+  AiSettings,
+  addressNote,
+  answeredBy,
+  firstThatAnswers,
+  followsDefault,
+  serverLine,
+} from "../src/plugins/builtin/ai/client";
 
 const html = (el: React.ReactElement) => renderToStaticMarkup(el);
 const noop = () => {};
@@ -96,6 +106,7 @@ const connection = (id: string, label: string, available = true) => ({
 function described(over: Partial<AiDescription> = {}): AiDescription {
   return {
     connections: [connection("claude", "Claude"), connection("codex", "Codex")],
+    endpoints: [],
     default: null,
     uses: [
       { id: "tasks.estimate", label: "Estimate a task", needs: [], override: null, resolved: { connection: "agent:claude", label: "Claude" } },
@@ -209,6 +220,62 @@ describe("Settings → AI", () => {
   });
 });
 
+const LM: AiEndpointInfo = {
+  id: "endpoint:ab12cd34",
+  kind: "openai",
+  baseUrl: "http://localhost:1234/v1",
+  model: "qwen3",
+  label: "qwen3 (localhost:1234)",
+  hasKey: false,
+  remote: false,
+};
+const OPUS: AiEndpointInfo = {
+  id: "endpoint:ef56ab78",
+  kind: "anthropic",
+  baseUrl: "https://api.anthropic.com",
+  model: "claude-opus-5-5",
+  label: "Opus",
+  hasKey: true,
+  remote: true,
+};
+
+describe("the models' own servers in Settings → AI", () => {
+  test("a kept server says what it speaks, where it is and whether a key is held, never the key", () => {
+    expect(serverLine(LM)).toBe("OpenAI-compatible · http://localhost:1234/v1 · qwen3 · no key · on this device");
+    expect(serverLine(OPUS)).toBe(
+      "Anthropic API · https://api.anthropic.com · claude-opus-5-5 · key kept on this device · outside this device",
+    );
+    const page = html(<AiServers endpoints={[LM, OPUS]} />);
+    expect(page).toContain('aria-label="Check qwen3 (localhost:1234)"');
+    expect(page).toContain('aria-label="Remove Opus"');
+    // The key field is a password field and starts empty.
+    expect(page).toMatch(/<input type="password" aria-label="Server key" autoComplete="off" value=""\/>/);
+  });
+
+  test("the form says whether what a use asks would leave this device", () => {
+    expect(addressNote("openai", "http://localhost:1234/v1")).toBe("This server is on this device: nothing a use asks leaves it.");
+    expect(addressNote("openai", "https://llm.example.com/v1")).toBe(
+      "This server is outside this device: what a use asks is sent to it.",
+    );
+    expect(addressNote("anthropic", "")).toBe("This server is outside this device: what a use asks is sent to it.");
+    expect(addressNote("openai", "localhost:1234")).toBe("An http or https address is needed.");
+    // With nothing typed the form shows LM Studio's own address.
+    expect(html(<AiServers endpoints={[]} />)).toContain('placeholder="http://localhost:1234/v1"');
+  });
+
+  test("with no agent installed the section still offers to add a server", () => {
+    const page = html(<AiSettingsWith now={described({ connections: [], uses: [] })} />);
+    expect(page).toContain("or add a model&#x27;s own server below");
+    expect(page).toContain('aria-label="Add a server"');
+  });
+});
+
+/** Settings → AI over a description already held, for the static renders. */
+function AiSettingsWith({ now }: { now: AiDescription }) {
+  aiStore.set(now);
+  return <AiSettings settings={{}} />;
+}
+
 describe("a dialog that asks a model", () => {
   const importDialog = () =>
     html(<ImportFromJiraWikiDialog folder="billing" jiraSites={[]} wikis={[]} agents={TWO} onCreated={noop} onClose={noop} />);
@@ -285,6 +352,14 @@ async function mount(el: React.ReactElement): Promise<{ host: HTMLElement; unmou
   };
 }
 
+// React's onChange under happy-dom: focus, the prototype setter, then keyup.
+const type = (el: HTMLInputElement, value: string) =>
+  act(() => {
+    el.focus();
+    Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")!.set!.call(el, value);
+    el.dispatchEvent(new window.KeyboardEvent("keyup", { key: "a", bubbles: true }) as unknown as Event);
+  });
+
 async function choose(host: HTMLElement, label: string, value: string): Promise<void> {
   const select = host.querySelector(`select[aria-label="${label}"]`) as HTMLSelectElement | null;
   if (!select) throw new Error(`no menu named ${label}`);
@@ -338,6 +413,60 @@ describe("with a DOM", () => {
       await act(async () => aiStore.set(described({ uses: described().uses.map((u) => ({ ...u, resolved: codex })) })));
       expect(page.host.textContent).toBe("Codex");
       expect(seen.gets).toBe(1);
+    } finally {
+      await page.unmount();
+    }
+  });
+
+  test("a server is added with its key from the form, checked and removed through the routes", async () => {
+    const calls: { method: string; url: string; body: unknown }[] = [];
+    let endpoints: AiEndpointInfo[] = [];
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      const method = init?.method ?? "GET";
+      if (method !== "GET") calls.push({ method, url, body: init?.body ? JSON.parse(String(init.body)) : null });
+      if (url === "/api/ai/models") return Response.json({ models: ["qwen3", "gemma"] });
+      if (url.endsWith("/check")) return Response.json({ ok: false, message: "qwen3 answered in words where it was to call a tool" });
+      if (url === "/api/ai/endpoints") endpoints = [LM];
+      if (method === "DELETE") endpoints = [];
+      return Response.json(described({ endpoints }));
+    }) as unknown as typeof fetch;
+    const page = await mount(<AiSettings settings={{}} />);
+    const field = (label: string) => page.host.querySelector(`input[aria-label="${label}"]`) as HTMLInputElement;
+    const press = async (label: string) => {
+      const button = [...page.host.querySelectorAll("button")].find(
+        (b) => b.textContent === label || b.getAttribute("aria-label") === label,
+      );
+      if (!button) throw new Error(`no button ${label}`);
+      await act(async () => button.click());
+      await act(async () => {});
+    };
+    try {
+      // The server lists its models; the first becomes the model's name.
+      await type(field("Server key"), "sk-local");
+      await press("List models");
+      expect(calls[0]).toEqual({ method: "POST", url: "/api/ai/models", body: { kind: "openai", baseUrl: "http://localhost:1234/v1", key: "sk-local" } });
+      expect(field("Model name").value).toBe("qwen3");
+      expect(page.host.textContent).toContain("The server lists 2 models.");
+
+      await press("Add");
+      expect(calls[1]).toEqual({
+        method: "POST",
+        url: "/api/ai/endpoints",
+        body: { kind: "openai", baseUrl: "http://localhost:1234/v1", model: "qwen3", key: "sk-local" },
+      });
+      // Kept: listed, the key field emptied, and offered in the menus above.
+      expect(page.host.querySelector('[data-endpoint="endpoint:ab12cd34"]')?.textContent).toContain("qwen3 (localhost:1234)");
+      expect(field("Server key").value).toBe("");
+      expect(page.host.textContent).not.toContain("sk-local");
+
+      await press("Check qwen3 (localhost:1234)");
+      expect(calls[2]).toMatchObject({ method: "POST", url: "/api/ai/endpoints/endpoint%3Aab12cd34/check" });
+      expect(page.host.querySelector(".ai-use-problem")?.textContent).toBe("qwen3 answered in words where it was to call a tool");
+
+      await press("Remove qwen3 (localhost:1234)");
+      expect(calls[3]).toMatchObject({ method: "DELETE", url: "/api/ai/endpoints/endpoint%3Aab12cd34" });
+      expect(page.host.querySelector("[data-endpoint]")).toBeNull();
     } finally {
       await page.unmount();
     }

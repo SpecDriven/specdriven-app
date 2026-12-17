@@ -100,7 +100,8 @@ import { ImagesPage } from "./ImagesPage";
 import { WhatsNewPage, hasUnseenNotes, markNotesSeen } from "./WhatsNewPage";
 import { UpdatesPage } from "./UpdatesPage";
 import type { MarketplaceRef } from "../plugins/marketplace";
-import { specsFirst } from "../plugins/profile";
+import { specsFirst, withPluginAndProviders } from "../plugins/profile";
+import { appServices } from "../plugins/builtin/manifests";
 import type { PromptOptions } from "./ModalPrompts";
 import { StartSessionDialog, aiTabState, hostedSessionPick } from "./StartSessionDialog";
 import { renderMarkdown } from "./markdown";
@@ -3851,9 +3852,15 @@ export function App() {
     });
     if (!(await patchSettings({ plugins: { enabled } }))) setPlugins(previous);
   };
+  // Switched on, a plugin brings the installed plugins that provide what it
+  // requires (specs/app/plugins.feature.md "Switching a plugin on brings
+  // what it requires"); switching a provider off is asked about in the
+  // Plugins page, which knows who needs it.
   const setPluginEnabled = (id: string, on: boolean) => {
-    const rest = enabledPluginIds().filter((x) => x !== id);
-    return setProfile(on ? [...rest, id] : rest);
+    const enabled = enabledPluginIds();
+    return setProfile(
+      on ? withPluginAndProviders(enabled, id, plugins, appServices) : enabled.filter((x) => x !== id),
+    );
   };
   /** Move an enabled plugin one place up (-1) or down (+1) in tab order. */
   const movePlugin = (id: string, delta: -1 | 1) => {

@@ -14,4 +14,5 @@ export const manifest: PluginManifest = {
   displayName: "AI",
   description: "The model the app and its plugins ask, set once in Settings → AI",
   defaultEnabled: true,
+  provides: { ai: "1" },
 };

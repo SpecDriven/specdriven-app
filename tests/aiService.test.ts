@@ -106,7 +106,7 @@ test("with nothing picked the first agent that answers one-shot turns answers", 
   const { ai } = service();
   const use = ai.use({ id: "tasks.estimate", label: "Estimate a task" });
 
-  expect(ai.connections.list().map((c) => c.id)).toEqual(["agent:claude", "agent:codex"]);
+  expect((await ai.connections.list()).map((c) => c.id)).toEqual(["agent:claude", "agent:codex"]);
   expect(await use.status()).toEqual({ ready: true, connection: "agent:claude", label: "Claude" });
   const answer = await use.complete({ ...REQUEST, cwd: "/tmp/data", schema: { type: "object" } });
   expect(answer.text).toBe("Claude answered");
@@ -235,7 +235,7 @@ test("a use that needs tools is refused on an agent's one-shot turns, with the r
   await chat.complete(REQUEST);
   expect(lm.asked).toEqual(["qwen3"]);
   await remove();
-  expect(ai.connections.list().map((c) => c.id)).toEqual(["agent:claude"]);
+  expect((await ai.connections.list()).map((c) => c.id)).toEqual(["agent:claude"]);
 });
 
 test("the description lists the connections, the default and every use with what answers it", async () => {
@@ -252,6 +252,7 @@ test("the description lists the connections, the default and every use with what
       { id: "agent:claude", label: "Claude", kind: "agent", agent: "claude", available: true, capabilities: { schema: true, tools: false } },
       { id: "agent:codex", label: "Codex", kind: "agent", agent: "codex", available: false, capabilities: { schema: true, tools: false } },
     ],
+    endpoints: [],
     default: null,
     uses: [
       {

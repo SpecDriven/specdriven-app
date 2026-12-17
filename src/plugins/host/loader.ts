@@ -29,7 +29,8 @@ import {
 } from "../profile";
 import aiRoutes from "../builtin/ai/host";
 import { builtinHostPlugins } from "../builtin/host";
-import { builtinManifests, profileManifests, retiredManifest } from "../builtin/manifests";
+import { appServices, builtinManifests, profileManifests, retiredManifest } from "../builtin/manifests";
+import { mountOrder, unmet, type ServiceMap, type ServiceParty, type Unmet } from "../requirements";
 import * as hostSdk from "../sdk/host";
 import { DOCUMENTS_EVENT, SDK_GLOBAL } from "../shared";
 import { addSearchScope } from "../../server/search";
@@ -140,6 +141,16 @@ export interface PluginState {
   rev?: string;
   /** What the manifest declares; shown, not enforced. */
   permissions?: string[];
+  /** The shared services the plugin provides, with their contract versions. */
+  provides?: ServiceMap;
+  /** The shared services the plugin needs before it runs. */
+  requires?: ServiceMap;
+  /**
+   * For a plugin that is on and not running because a service it requires
+   * is not there: the sentence saying which, and what would bring it
+   * (specs/app/plugins.feature.md "A plugin says which services it needs").
+   */
+  waitingFor?: string;
   error?: string;
 }
 
@@ -257,7 +268,17 @@ export function pluginGate(): PluginGate | undefined {
   if (ungated) return undefined;
   const workspace = currentWorkspace();
   const enabled = workspace ? profiles.get(keyOf(workspace.folder as Record<string, unknown>)) : undefined;
-  return enabled ? (plugin) => enabled.includes(plugin) : undefined;
+  return enabled ? gateOf(enabled) : undefined;
+}
+
+/**
+ * A folder's gate: the plugins on its list, less one whose required service
+ * no plugin on that list provides — the provider may be mounted for another
+ * open folder, and what it serves is that folder's
+ * (specs/app/plugins.feature.md "A plugin says which services it needs").
+ */
+function gateOf(enabled: readonly string[]): PluginGate {
+  return (plugin) => enabled.includes(plugin) && unmetFor(plugin, enabled) === null;
 }
 
 /**
@@ -270,7 +291,7 @@ export function pluginGateFor(dir: string): PluginGate | undefined {
   if (ungated || workspaces().length === 0) return undefined;
   const key = [...folderDirs].find(([, d]) => d === dir)?.[0];
   const enabled = (key === undefined ? undefined : profiles.get(key)) ?? [];
-  return (plugin) => enabled.includes(plugin);
+  return gateOf(enabled);
 }
 
 export interface SyncOptions {
@@ -422,18 +443,24 @@ export function syncPlugins(
         await scope.dispose();
       }
     }
-    for (const id of all) {
+    // A provider before what requires it, whatever the tab order says.
+    for (const id of mountOrder(all, manifestOf)) {
       const builtin = builtinHostPlugins.find((p) => p.manifest.id === id);
       if (builtin) {
+        const gap = unmetFor(id, all);
+        if (await refuse(id, gap)) continue;
         if (mounted.has(id)) continue;
-        const scope = mount(id, builtin.plugin, hostConfigFor(builtin.manifest, ""));
+        const scope = mount(id, withRequired(builtin.plugin, builtin.manifest), hostConfigFor(builtin.manifest, ""));
         mounted.set(id, { scope });
-        await scope.ready;
+        // A plugin that waits for a service has not applied, and may never.
+        if (!gap) await scope.ready;
         continue;
       }
       const entry = external.get(id);
       if (entry && entry.manifest && entry.trusted && !entry.error) await mountExternal(entry);
     }
+    // One that waited and whose service came in this pass has applied too.
+    for (const { scope } of [...mounted.values()]) if (scope.status === "active") await scope.ready;
   });
   turn = run.catch(() => {});
   return run;
@@ -462,6 +489,103 @@ async function pluginsWithData(dataDir: string): Promise<string[]> {
     }),
   );
   return found.filter((id): id is string => id !== null);
+}
+
+// ---- what a plugin requires -------------------------------------------------
+
+/** A plugin's manifest, built in or from a folder. */
+function manifestOf(id: string): PluginManifest | undefined {
+  return builtinHostPlugins.find((p) => p.manifest.id === id)?.manifest ?? external.get(id)?.manifest;
+}
+
+/** Whether a plugin runs and every service its manifest names is there. */
+function providing(id: string): boolean {
+  if (mounted.get(id)?.scope.status !== "active") return false;
+  return Object.keys(manifestOf(id)?.provides ?? {}).every((key) => host.get(key as never) !== undefined);
+}
+
+/**
+ * The plugins as far as their services go, for a list of enabled ids — a
+ * folder's, or every open folder's together, which is what is mounted. With
+ * a data dir, another open folder's own plugins are left out.
+ */
+function parties(enabled: readonly string[], dataDir?: string | null): ServiceParty[] {
+  const party = (manifest: PluginManifest): ServiceParty => ({
+    id: manifest.id,
+    displayName: manifest.displayName,
+    ...(manifest.provides ? { provides: manifest.provides } : {}),
+    ...(manifest.requires ? { requires: manifest.requires } : {}),
+    installed: true,
+    enabled: enabled.includes(manifest.id),
+    // Running for another open folder serves nothing in this one.
+    active: enabled.includes(manifest.id) && providing(manifest.id),
+  });
+  const rows = builtinHostPlugins.map(({ manifest }) => party(manifest));
+  for (const entry of external.values()) {
+    if (!entry.manifest || !entry.trusted || entry.discoveryError) continue;
+    if (dataDir !== undefined && !visibleIn(entry, dataDir)) continue;
+    if (rows.some((row) => row.id === entry.id)) continue;
+    rows.push(party(entry.manifest));
+  }
+  return rows;
+}
+
+/** Why a plugin's requirements are not met among `enabled`, or null when they are. */
+function unmetFor(id: string, enabled: readonly string[], dataDir?: string | null): Unmet | null {
+  const requires = manifestOf(id)?.requires;
+  if (!requires) return null;
+  return unmet(
+    requires,
+    appServices,
+    parties(enabled, dataDir).filter((p) => p.id !== id),
+  );
+}
+
+/**
+ * A plugin whose requirement can never be met as things are — the service
+ * is provided at another major — is not mounted: its `inject` would be
+ * satisfied and it would run against a contract it was not written for.
+ * Answers whether it was refused.
+ */
+async function refuse(id: string, gap: Unmet | null): Promise<boolean> {
+  if (!gap || !("refused" in gap)) return false;
+  const current = mounted.get(id);
+  if (current) {
+    mounted.delete(id);
+    await current.scope.dispose();
+  }
+  return true;
+}
+
+/**
+ * A plugin with what its manifest requires among its `inject`: the kernel
+ * keeps it waiting until those services exist, unwinds it when one goes and
+ * brings it back when the service returns (src/plugins/kernel.ts).
+ */
+function withRequired<Cfg>(plugin: Plugin<Context, Cfg>, manifest: PluginManifest): Plugin<Context, Cfg> {
+  const keys = Object.keys(manifest.requires ?? {});
+  if (keys.length === 0) return plugin;
+  const inject = [...new Set([...(plugin.inject ?? []), ...keys])] as unknown as Plugin["inject"];
+  return { ...plugin, inject };
+}
+
+/**
+ * What a row says about the plugin's services, in the caller's folder: the
+ * maps, and why it waits or is refused there.
+ */
+function serviceFields(
+  manifest: PluginManifest | undefined,
+  enabled: boolean,
+): Pick<PluginState, "provides" | "requires" | "waitingFor"> & { refused?: string } {
+  if (!manifest) return {};
+  const gap =
+    enabled && manifest.requires ? unmetFor(manifest.id, profileNow(), folderDirs.get(keyNow()) ?? null) : null;
+  return {
+    ...(manifest.provides ? { provides: manifest.provides } : {}),
+    ...(manifest.requires ? { requires: manifest.requires } : {}),
+    ...(gap && "waiting" in gap ? { waitingFor: gap.waiting } : {}),
+    ...(gap && "refused" in gap ? { refused: gap.refused } : {}),
+  };
 }
 
 /**
@@ -532,6 +656,11 @@ export function pluginStates(): PluginState[] {
 
 function builtinState(manifest: PluginManifest, enabled: boolean): PluginState {
   const scope = mounted.get(manifest.id)?.scope;
+  const { refused, ...services } = serviceFields(manifest, enabled);
+  // Mounted for another open folder is not active in this one, nor is one
+  // whose service only another folder's plugin provides.
+  const active = enabled && scope?.status === "active" && !services.waitingFor && !refused;
+  const error = enabled ? (scope?.error?.message ?? refused) : undefined;
   return {
     id: manifest.id,
     displayName: manifest.displayName,
@@ -542,15 +671,18 @@ function builtinState(manifest: PluginManifest, enabled: boolean): PluginState {
     installed: true,
     trusted: true,
     enabled,
-    // Mounted for another open folder is not active in this one.
-    active: enabled && scope?.status === "active",
-    ...(enabled && scope?.error ? { error: scope.error.message } : {}),
+    active,
+    ...services,
+    ...(error ? { error } : {}),
   };
 }
 
 function externalState(entry: External, enabled: boolean): PluginState {
   const scope = mounted.get(entry.id)?.scope;
-  const error = entry.error ?? scope?.error?.message;
+  const usable = entry.trusted && !entry.error ? entry.manifest : undefined;
+  const { refused, ...services } = serviceFields(usable, enabled);
+  const active = enabled && scope?.status === "active" && !services.waitingFor && !refused;
+  const error = entry.error ?? scope?.error?.message ?? refused;
   const build = entry.build;
   return {
     id: entry.id,
@@ -563,9 +695,10 @@ function externalState(entry: External, enabled: boolean): PluginState {
     installed: true,
     trusted: entry.trusted,
     enabled,
-    active: enabled && scope?.status === "active",
+    active,
     ...(build?.clientCode ? { client: clientUrl(entry.id, build.rev), rev: build.rev } : {}),
     ...(entry.manifest?.permissions ? { permissions: entry.manifest.permissions } : {}),
+    ...services,
     ...(entry.install ? { install: entry.install } : {}),
     ...(error ? { error } : {}),
   };
@@ -694,6 +827,9 @@ async function forget(entry: External): Promise<void> {
 // ---- building and mounting -------------------------------------------------
 
 async function mountExternal(entry: External): Promise<void> {
+  // Among every open folder's plugins: that is what is mounted.
+  const gap = unmetFor(entry.id, wanted());
+  if (await refuse(entry.id, gap)) return;
   let built: Built;
   try {
     built = await ensureBuilt(entry);
@@ -726,9 +862,10 @@ async function mountExternal(entry: External): Promise<void> {
     // A browser-only plugin still gets a scope, so it reports as active.
     plugin = { name: entry.id, apply() {} };
   }
-  const scope = mount(entry.id, plugin, hostConfigFor(entry.manifest!, entry.dir));
+  const scope = mount(entry.id, withRequired(plugin, entry.manifest!), hostConfigFor(entry.manifest!, entry.dir));
   mounted.set(entry.id, { scope, rev: built.rev });
-  await scope.ready;
+  // A plugin that waits for a service has not applied, and may never.
+  if (!gap) await scope.ready;
   watchSource(entry);
 }
 

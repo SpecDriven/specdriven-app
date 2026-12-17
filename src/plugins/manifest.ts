@@ -3,6 +3,8 @@
 // a packaged one carries it under `specdriven` in its package.json, which
 // `parsePackageManifest` reads and checks against this app.
 
+import { readServiceMap, type ServiceMap } from "./requirements";
+
 export interface PluginManifest {
   /** Stable id: the tab id, the profile entry, the scope name. */
   id: string;
@@ -57,6 +59,20 @@ export interface PluginManifest {
   minAppVersion?: string;
   /** Declarative in v1 — plugins are trusted and run in process. */
   permissions?: string[];
+  /**
+   * The shared services the plugin's host half provides, each with the
+   * version of its contract: `{ "ai": "1" }` (specs/app/plugins.feature.md
+   * "A plugin says which services it needs", docs/ADR/0001-shared-services
+   * -for-plugins.md).
+   */
+  provides?: ServiceMap;
+  /**
+   * The shared services the plugin needs before it runs, each with the
+   * contract version it was written against. The loader keeps the plugin
+   * waiting until every one is there, says what it waits for, and refuses
+   * one whose major differs from what is provided.
+   */
+  requires?: ServiceMap;
   /** The prebuilt host half, relative to the package (`./dist/host.js`). */
   host?: string;
   /** The prebuilt browser half, relative to the package. */
@@ -138,6 +154,8 @@ export function parsePackageManifest(raw: unknown, appVersion: string): PluginMa
   const permissions = Array.isArray(s.permissions)
     ? s.permissions.filter((p): p is string => typeof p === "string")
     : undefined;
+  const provides = readServiceMap(s.provides, "provides");
+  const requires = readServiceMap(s.requires, "requires");
   return {
     id,
     api: "1",
@@ -150,6 +168,8 @@ export function parsePackageManifest(raw: unknown, appVersion: string): PluginMa
     ...(typeof pkg.version === "string" ? { version: pkg.version } : {}),
     ...(minAppVersion ? { minAppVersion } : {}),
     ...(permissions ? { permissions } : {}),
+    ...(provides ? { provides } : {}),
+    ...(requires ? { requires } : {}),
     ...(host ? { host } : {}),
     ...(client ? { client } : {}),
     ...(src ? { src } : {}),

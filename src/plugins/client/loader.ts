@@ -78,6 +78,12 @@ export interface PluginStatus {
   client?: string;
   rev?: string;
   permissions?: string[];
+  /** The shared services the plugin provides, with their contract versions. */
+  provides?: Record<string, string>;
+  /** The shared services the plugin needs before it runs. */
+  requires?: Record<string, string>;
+  /** On and not running: the service it waits for, and what would bring it. */
+  waitingFor?: string;
   /** Where a marketplace install came from, when it was one. */
   install?: {
     marketplace: string;

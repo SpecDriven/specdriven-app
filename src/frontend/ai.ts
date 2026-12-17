@@ -12,6 +12,8 @@ import {
   agentOfConnection,
   isModelName,
   type AiDescription,
+  type AiEndpointCheck,
+  type AiEndpointDraft,
   type AiPatch,
   type AiPick,
 } from "../server/aiTypes";
@@ -77,7 +79,52 @@ export const aiStore = {
       return "Could not reach the server — is it running?";
     }
   },
+  /** Keep a model's own server; the refusal's words when it was refused, else null. */
+  async addEndpoint(draft: AiEndpointDraft): Promise<string | null> {
+    const res = await send("POST", "/api/ai/endpoints", draft);
+    if (typeof res === "string") return res;
+    const next = described(res);
+    if (next) set(next);
+    return null;
+  },
+  /** Forget a model's own server; the refusal's words when it was refused, else null. */
+  async removeEndpoint(connection: string): Promise<string | null> {
+    const res = await send("DELETE", `/api/ai/endpoints/${encodeURIComponent(connection)}`);
+    if (typeof res === "string") return res;
+    const next = described(res);
+    if (next) set(next);
+    return null;
+  },
+  /** Ask a kept server's model to call a tool. */
+  async checkEndpoint(connection: string): Promise<AiEndpointCheck> {
+    const res = await send("POST", `/api/ai/endpoints/${encodeURIComponent(connection)}/check`);
+    if (typeof res === "string") return { ok: false, message: res };
+    const check = res as Partial<AiEndpointCheck> | null;
+    return { ok: check?.ok === true, message: typeof check?.message === "string" ? check.message : "The server answered nothing readable." };
+  },
+  /** The models a server lists, or the sentence that says why it listed none. */
+  async listModels(draft: Partial<AiEndpointDraft>): Promise<string[] | string> {
+    const res = await send("POST", "/api/ai/models", draft);
+    if (typeof res === "string") return res;
+    const models = (res as { models?: unknown } | null)?.models;
+    return Array.isArray(models) ? models.filter((m): m is string => typeof m === "string") : [];
+  },
 };
+
+/** A call to the service's routes: what it answered, or the refusal's words. */
+async function send(method: string, url: string, body?: unknown): Promise<unknown | string> {
+  try {
+    const res = await fetch(url, {
+      method,
+      ...(body === undefined ? {} : { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
+    });
+    const data = (await res.json().catch(() => null)) as { error?: string } | null;
+    if (!res.ok) return data?.error ?? `The server answered HTTP ${res.status}`;
+    return data;
+  } catch {
+    return "Could not reach the server — is it running?";
+  }
+}
 
 /** The service's description, asked for when a component that shows it mounts; null until it comes. */
 export function useAi(): AiDescription | null {

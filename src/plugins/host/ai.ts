@@ -2,7 +2,9 @@
 // -services-for-plugins.md): the one place the app and its plugins ask a
 // model. What can answer is a connection — every agent plugin that takes
 // one-shot turns is one, through its `oneShot` (./agents.ts), and a plugin
-// may add others. What asks is a use: a caller declares it once, and asks
+// may add others; a model's own server the user adds in Settings → AI — an
+// OpenAI-compatible one, or Anthropic's API — is one too (./aiModels). What
+// asks is a use: a caller declares it once, and asks
 // its handle. Which connection answers a use is settled when it is asked:
 // the pick the call names, else the one kept for the use, else the default,
 // else the first connection that can — all kept in the `ai` plugin's
@@ -19,11 +21,16 @@ import type { Disposer } from "../kernel";
 import {
   AI_NEEDS,
   agentConnection,
+  endpointConnection,
   isConnectionId,
+  isRemoteAddress,
   isUseId,
+  normalizeModelUrl,
   readPick,
   type AiConnectionInfo,
   type AiDescription,
+  type AiEndpointCheck,
+  type AiEndpointDraft,
   type AiNeed,
   type AiPatch,
   type AiPick,
@@ -33,9 +40,19 @@ import { isDemoMode } from "../../server/demoMode";
 import { HOSTED_REFUSAL, isHostedMode } from "../../server/hostedMode";
 import { getAppRoot } from "../../server/paths";
 import { READ_ONLY_REFUSAL, isReadOnlyMode } from "../../server/readOnlyMode";
+import { secretStore, type SecretStore } from "../../server/secrets";
 import { readState, writeState } from "../../server/state";
 import type { SpecDrivenState } from "../../server/state";
 import { agents as appAgents, type AgentRegistry } from "./agents";
+import {
+  EndpointError,
+  checkTools,
+  createEndpointStore,
+  endpointIdOf,
+  labelOf,
+  realClient,
+} from "./aiModels/endpoints";
+import { AiModelError, type AiTurnEvent, type AiTurnRequest, type ModelAccess, type ModelClient } from "./aiModels/types";
 import { createPluginSettings, type PluginSettings } from "./pluginSettings";
 
 /** The plugin whose section of the settings file holds the picks. */
@@ -80,6 +97,8 @@ export interface AiBackend {
   remote?: boolean;
   available(): boolean;
   complete(req: AiCompleteRequest & { model?: string }): Promise<AiCompleteResult>;
+  /** One turn of a conversation asked with the caller's tools, where the connection takes one. */
+  turn?(req: AiTurnRequest & { model?: string }): AsyncGenerator<AiTurnEvent>;
 }
 
 /** The connection and model a use was settled on, ready to ask. */
@@ -88,6 +107,8 @@ export interface AiModel extends AiPick {
   label: string;
   remote?: boolean;
   complete(req: AiCompleteRequest): Promise<AiCompleteResult>;
+  /** Absent where the connection takes no conversation (an agent's one-shot turns). */
+  turn?(req: AiTurnRequest): AsyncGenerator<AiTurnEvent>;
 }
 
 export interface AiStatus {
@@ -108,6 +129,13 @@ export interface AiHandle {
   resolve(pick?: Partial<AiPick>): Promise<AiModel | null>;
   /** One answer; an AiError(503) with the reason when nothing answers. */
   complete(req: AiCompleteRequest & { pick?: Partial<AiPick> }): Promise<AiCompleteResult>;
+  /**
+   * One turn of a conversation: the model's words as they arrive, then the
+   * whole turn with the tools it asked for. An AiError(503) with the reason
+   * when nothing answers or what answers takes no conversation; a failed
+   * call to the model's server is an AiModelError.
+   */
+  turn(req: AiTurnRequest & { pick?: Partial<AiPick> }): AsyncGenerator<AiTurnEvent>;
   /** Take the use out of Settings → AI. */
   dispose(): void;
 }
@@ -128,8 +156,19 @@ export interface AiService {
   connections: {
     /** Add something that answers; the same id again replaces the earlier one. */
     add(backend: AiBackend): Disposer;
-    /** Every connection: the agents' by rank, then the added ones. */
-    list(): AiBackend[];
+    /** Every connection: the agents' by rank, the models' own servers, then the added ones. */
+    list(): Promise<AiBackend[]>;
+  };
+  /** The models' own servers kept in Settings → AI; each is a connection `endpoint:<id>`. */
+  endpoints: {
+    /** Keep a server and its key; the connection it is. An AiError(400 | 403) says why not. */
+    save(draft: AiEndpointDraft): Promise<string>;
+    /** Forget a server, its key and the picks that named it. */
+    remove(connection: string): Promise<void>;
+    /** Ask a kept server's model to call a tool, and say whether it did. */
+    check(connection: string): Promise<AiEndpointCheck>;
+    /** The models a server lists, before or after it is kept; a key not given is the kept one's. */
+    models(draft: Partial<AiEndpointDraft> & { connection?: string }): Promise<string[]>;
   };
   /** The connections, the default and every declared use, as Settings → AI shows them. */
   describe(): Promise<AiDescription>;
@@ -143,10 +182,17 @@ export interface AiDeps {
   settings: () => Pick<PluginSettings, "read" | "write">;
   /** Why nothing is asked or set here, or null. */
   off?: () => string | null;
+  /** Where the servers' keys are kept; nowhere when absent. */
+  secrets?: () => SecretStore;
+  /** How a server's client is made (tests); the real ones when absent. */
+  client?: (access: ModelAccess) => ModelClient;
 }
 
+const NO_SECRETS: SecretStore = { load: async () => null, save: async () => {}, clear: async () => {} };
+
 /** What is said when no connection answers at all. */
-export const NO_MODEL = "No model answers here — install an agent plugin such as Claude or Codex in Settings → Plugins";
+export const NO_MODEL =
+  "No model answers here — install an agent plugin such as Claude or Codex in Settings → Plugins, or add a model's own server in Settings → AI";
 
 const LACKS: Record<AiNeed, string> = {
   schema: "cannot hold an answer to a schema",
@@ -180,6 +226,44 @@ type Plan = { backend: AiBackend; model?: string } | { reason: string };
 export function createAiService(deps: AiDeps): AiService {
   const uses = new Map<string, AiUseSpec>();
   const added: AiBackend[] = [];
+  const servers = createEndpointStore({ settings: deps.settings, secrets: () => deps.secrets?.() ?? NO_SECRETS });
+  const clientFor = (access: ModelAccess): ModelClient => (deps.client ?? realClient)(access);
+
+  /** The client for a kept server, on the model the call names or the server's own. */
+  const clientOf = async (id: string, model?: string): Promise<ModelClient> => {
+    const access = await servers.access(id);
+    if (!access) throw new AiError(503, "That model's server is no longer set up in Settings → AI");
+    return clientFor({ ...access, ...(model ? { model } : {}) });
+  };
+
+  /** A model's own server as a connection: it holds an answer to a schema and takes tools. */
+  const endpointBackends = async (): Promise<AiBackend[]> =>
+    (await servers.saved()).map((e) => ({
+      id: endpointConnection(e.id),
+      label: labelOf(e),
+      kind: "endpoint" as const,
+      capabilities: { schema: true, tools: true },
+      remote: isRemoteAddress(e.baseUrl),
+      available: () => true,
+      complete: async (req) => {
+        try {
+          return await (await clientOf(e.id, req.model)).complete({
+            system: req.system,
+            prompt: req.prompt,
+            ...(req.schema ? { schema: req.schema } : {}),
+            timeoutMs: req.timeoutMs,
+            ...(req.signal ? { signal: req.signal } : {}),
+          });
+        } catch (err) {
+          // The server's refusal in its one sentence, as an agent's failed turn is.
+          if (err instanceof AiModelError) return { text: err.message, isError: true };
+          throw err;
+        }
+      },
+      turn: async function* ({ model, ...req }) {
+        yield* (await clientOf(e.id, model)).turn(req);
+      },
+    }));
 
   /** An agent plugin's one-shot turns as a connection. */
   const agentBackends = (): AiBackend[] =>
@@ -207,9 +291,9 @@ export function createAiService(deps: AiDeps): AiService {
           }),
       }));
 
-  const backends = (): AiBackend[] => {
-    const fromAgents = agentBackends();
-    return [...fromAgents, ...added.filter((b) => !fromAgents.some((a) => a.id === b.id))];
+  const backends = async (): Promise<AiBackend[]> => {
+    const own = [...agentBackends(), ...(await endpointBackends())];
+    return [...own, ...added.filter((b) => !own.some((a) => a.id === b.id))];
   };
 
   const stored = async (): Promise<Stored> => {
@@ -233,7 +317,7 @@ export function createAiService(deps: AiDeps): AiService {
     const off = deps.off?.() ?? null;
     if (off) return { reason: off };
     const kept = await stored();
-    const all = backends();
+    const all = await backends();
     const needs = spec.needs ?? [];
     for (const named of [pick, kept.uses[spec.id], kept.default]) {
       if (!named?.connection) continue;
@@ -268,7 +352,13 @@ export function createAiService(deps: AiDeps): AiService {
       ...(model ? { model } : {}),
       ...(backend.remote === undefined ? {} : { remote: backend.remote }),
       complete: (req) => backend.complete({ ...req, ...(model ? { model } : {}) }),
+      ...(backend.turn ? { turn: (req) => backend.turn!({ ...req, ...(model ? { model } : {}) }) } : {}),
     };
+  };
+
+  const refuseOff = (): void => {
+    const off = deps.off?.() ?? null;
+    if (off) throw new AiError(403, off);
   };
 
   const info = (b: AiBackend): AiConnectionInfo => ({
@@ -308,6 +398,15 @@ export function createAiService(deps: AiDeps): AiService {
           if ("reason" in settled) throw new AiError(503, settled.reason);
           return modelOf(settled).complete(req);
         },
+        async *turn({ pick, ...req }) {
+          const settled = await plan(spec, pick);
+          if ("reason" in settled) throw new AiError(503, settled.reason);
+          const model = modelOf(settled);
+          if (!model.turn) {
+            throw new AiError(503, `${model.label} takes no conversation — pick another model for ${spec.label} in Settings → AI`);
+          }
+          yield* model.turn(req);
+        },
         dispose() {
           if (uses.get(spec.id) === spec) uses.delete(spec.id);
         },
@@ -326,6 +425,53 @@ export function createAiService(deps: AiDeps): AiService {
         };
       },
       list: backends,
+    },
+
+    endpoints: {
+      async save(draft) {
+        refuseOff();
+        try {
+          return endpointConnection(await servers.save(draft));
+        } catch (e) {
+          if (e instanceof EndpointError) throw new AiError(400, e.message);
+          throw e;
+        }
+      },
+
+      async remove(connection) {
+        refuseOff();
+        const id = endpointIdOf(connection);
+        if (!id || !(await servers.saved()).some((e) => e.id === id)) throw new AiError(404, `No such server: ${connection.slice(0, 80)}`);
+        await servers.remove(id);
+        // A pick that named it would only ever be passed over: taken away with it.
+        const kept = await stored();
+        const rest = Object.fromEntries(Object.entries(kept.uses).filter(([, pick]) => pick.connection !== connection));
+        const write: Record<string, unknown> = {};
+        if (kept.default?.connection === connection) write.default = null;
+        if (Object.keys(rest).length !== Object.keys(kept.uses).length) write.uses = Object.keys(rest).length > 0 ? rest : null;
+        if (Object.keys(write).length > 0) await deps.settings().write(write);
+      },
+
+      async check(connection) {
+        refuseOff();
+        const id = endpointIdOf(connection);
+        const access = id ? await servers.access(id) : null;
+        if (!access) throw new AiError(404, `No such server: ${connection.slice(0, 80)}`);
+        return checkTools(clientFor(access), access.model);
+      },
+
+      async models(draft) {
+        refuseOff();
+        const id = draft.connection ? endpointIdOf(draft.connection) : null;
+        const kept = id ? await servers.access(id) : null;
+        if (draft.connection && !kept) throw new AiError(404, `No such server: ${draft.connection.slice(0, 80)}`);
+        const kind = kept?.kind ?? draft.kind;
+        if (kind !== "openai" && kind !== "anthropic") throw new AiError(400, 'A server is "openai" or "anthropic"');
+        const baseUrl = kept?.baseUrl ?? normalizeModelUrl(typeof draft.baseUrl === "string" ? draft.baseUrl : "", kind);
+        if (!baseUrl) throw new AiError(400, "The server's address must be an http or https url");
+        const key = (typeof draft.key === "string" && draft.key.trim()) || kept?.key;
+        return clientFor({ kind, baseUrl, model: kept?.model ?? "", ...(key ? { key } : {}) }).models();
+      },
     },
 
     async describe() {
@@ -352,19 +498,19 @@ export function createAiService(deps: AiDeps): AiService {
       }
       return {
         ...(off ? { off } : {}),
-        connections: backends().map(info),
+        connections: (await backends()).map(info),
+        endpoints: await servers.list(),
         default: kept.default,
         uses: rows,
       };
     },
 
     async configure(patch) {
-      const off = deps.off?.() ?? null;
-      if (off) throw new AiError(403, off);
+      refuseOff();
       if (!patch || typeof patch !== "object" || Array.isArray(patch)) {
         throw new AiError(400, "A JSON object body is required");
       }
-      const known = backends();
+      const known = await backends();
       const checked = (raw: unknown, what: string): AiPick | null => {
         if (raw === null) return null;
         const pick = readPick(raw);
@@ -418,6 +564,8 @@ export const ai: AiService = (() => {
           writeState: (state) => writeState(state as SpecDrivenState, getAppRoot()),
         }),
       off: offHere,
+      // The keys of the models' own servers: this device's secret store, never the settings file.
+      secrets: () => secretStore(`${AI_PLUGIN_ID}.keys`),
     });
   }
   return g[SERVICE] as AiService;

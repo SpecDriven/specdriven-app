@@ -3870,6 +3870,17 @@ button.table-add:hover {
   min-width: 0;
 }
 
+.ai-servers-title {
+  margin: 1.25rem 0 0.25rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.settings-row.ai-server > button,
+.settings-row.ai-server-actions > button {
+  flex: none;
+}
+
 .settings-row-hint.ai-use-problem {
   color: var(--danger-fg);
 }
@@ -3912,6 +3923,11 @@ button.table-add:hover {
 
 .plugin-row-error {
   color: var(--danger-fg);
+}
+
+/* On and not running: the service it waits for. */
+.plugin-row-waiting {
+  color: var(--text-1);
 }
 
 .plugin-row-order {

@@ -50,9 +50,89 @@ export interface AiDescription {
   /** Why nothing can be set or asked here (the demo, the hosted app, the read-only site). */
   off?: string;
   connections: AiConnectionInfo[];
+  /** The models' own servers added here; each is one of the connections too. */
+  endpoints: AiEndpointInfo[];
   /** The pick every use follows unless it has its own; null: the first connection that answers. */
   default: AiPick | null;
   uses: AiUseInfo[];
+}
+
+/** What a model's own server speaks: an OpenAI-compatible API (LM Studio, Ollama), or Anthropic's Messages API. */
+export type AiEndpointKind = "openai" | "anthropic";
+
+export const AI_ENDPOINT_KINDS: readonly AiEndpointKind[] = ["openai", "anthropic"];
+
+/** A model's own server as Settings → AI lists it. The key never leaves the server: only whether one is held. */
+export interface AiEndpointInfo {
+  /** The connection it is: `endpoint:<id>`. */
+  id: string;
+  kind: AiEndpointKind;
+  baseUrl: string;
+  model: string;
+  /** The name it goes by in the menus. */
+  label: string;
+  hasKey: boolean;
+  /** Whether the address is somewhere other than this device. */
+  remote: boolean;
+}
+
+/** `POST /api/ai/endpoints`: a server to add. One already kept for the same server and model takes the new key. */
+export interface AiEndpointDraft {
+  kind: AiEndpointKind;
+  /** Empty for Anthropic: its own API. */
+  baseUrl: string;
+  model: string;
+  /** What it goes by; empty, the model's name and the server's host. */
+  name?: string;
+  /** Kept on this device only, in the secret store. */
+  key?: string;
+}
+
+/** `POST /api/ai/endpoints/:id/check`: whether the model called the tool it was offered. */
+export interface AiEndpointCheck {
+  ok: boolean;
+  message: string;
+}
+
+/** LM Studio's own address, the form's until another is typed. */
+export const LM_STUDIO_BASE_URL = "http://localhost:1234/v1";
+
+/** Where Anthropic's API is, until another address is given. */
+export const ANTHROPIC_API_URL = "https://api.anthropic.com";
+
+/** A server's address as typed — http(s), without what follows the path — or null when it is none. */
+export function normalizeModelUrl(raw: string, kind: AiEndpointKind): string | null {
+  const typed = raw.trim() || (kind === "anthropic" ? ANTHROPIC_API_URL : "");
+  try {
+    const url = new URL(typed);
+    if (url.protocol !== "http:" && url.protocol !== "https:") return null;
+    url.hash = "";
+    url.search = "";
+    url.username = "";
+    url.password = "";
+    return url.href.replace(/\/+$/, "");
+  } catch {
+    return null;
+  }
+}
+
+/** Whether an address is somewhere other than this machine. */
+export function isRemoteAddress(baseUrl: string): boolean {
+  try {
+    const host = new URL(baseUrl).hostname.toLowerCase().replace(/^\[|\]$/g, "");
+    return !(host === "localhost" || host.endsWith(".localhost") || host === "::1" || /^127\.\d+\.\d+\.\d+$/.test(host));
+  } catch {
+    return true;
+  }
+}
+
+/** What a server goes by where it was given no name: its model and where it is. */
+export function endpointLabel(model: string, baseUrl: string): string {
+  try {
+    return `${model} (${new URL(baseUrl).host})`;
+  } catch {
+    return model;
+  }
 }
 
 /** `PUT /api/ai`: null takes a pick away. */
@@ -62,6 +142,14 @@ export interface AiPatch {
 }
 
 const AGENT_PREFIX = "agent:";
+const ENDPOINT_PREFIX = "endpoint:";
+
+/** The connection a model's own server is, by the id it was saved under. */
+export const endpointConnection = (id: string): string => `${ENDPOINT_PREFIX}${id}`;
+
+/** Whether a connection is a model's own server. */
+export const isEndpointConnection = (connection: string): boolean =>
+  connection.startsWith(ENDPOINT_PREFIX) && connection.length > ENDPOINT_PREFIX.length;
 
 /** The connection an agent plugin's one-shot turns are. */
 export const agentConnection = (agent: string): string => `${AGENT_PREFIX}${agent}`;

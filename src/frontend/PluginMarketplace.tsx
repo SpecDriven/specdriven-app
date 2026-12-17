@@ -26,6 +26,8 @@ import { ChevronDown } from "lucide-react";
 import type { PluginStatus } from "../plugins/client/loader";
 import type { MarketplaceIndex, MarketplaceRef, PluginRelease } from "../plugins/marketplace";
 import { compareVersions, isDefaultMarketplace, isPrerelease, marketplaceNameFor, releaseOf } from "../plugins/marketplace";
+import { appServices } from "../plugins/builtin/manifests";
+import { dependentsOf, dependentsSentence } from "../plugins/requirements";
 import { Menu, type MenuItem } from "./Menu";
 import type { ConfirmOptions, PromptOptions } from "./ModalPrompts";
 
@@ -43,6 +45,13 @@ interface InstallPreview {
   ref?: string;
   /** What is installed under the id now, which a confirmation replaces. */
   replaces?: { id: string; version?: string; marketplace?: string; name?: string };
+  /** The shared services it provides and requires. */
+  provides?: Record<string, string>;
+  requires?: Record<string, string>;
+  /** The plugins installed with it: each provides a service it requires. */
+  providers?: InstallPreview[];
+  /** The services it requires that nothing installed or listed provides. */
+  unprovided?: string[];
 }
 
 export interface PluginMarketplaceProps {
@@ -123,6 +132,23 @@ export function consentBody(preview: InstallPreview, marketplace: string): strin
     "This is a third-party plugin. It runs inside SpecDriven with the app's own rights: your files, your git and GitHub access, this machine." +
       (preview.ref ? ` It is pinned to ${preview.ref} and is not updated on its own.` : " It is not updated on its own."),
   );
+  // What it requires and nothing installed provides: the plugins that come
+  // with it, each with what it declares, and the services nothing offers.
+  for (const provider of preview.providers ?? []) {
+    const services = Object.keys(provider.provides ?? {}).filter((service) => preview.requires?.[service] !== undefined);
+    const what = services.length ? `the ${services.join(" and ")} service${services.length > 1 ? "s" : ""}` : "a service";
+    lines.push(
+      `It needs ${what}, which ${provider.displayName}${provider.version ? ` v${provider.version}` : ""} provides: ${provider.displayName} is installed with it. ` +
+        (provider.permissions.length
+          ? `Permissions ${provider.displayName} declares: ${provider.permissions.join(", ")}.`
+          : `${provider.displayName} declares no permissions.`),
+    );
+  }
+  for (const service of preview.unprovided ?? []) {
+    lines.push(
+      `It needs the ${service} service, which nothing installed and nothing in ${marketplace} provides. Installed, it waits until a plugin that provides the service is installed and on.`,
+    );
+  }
   if (preview.replaces) {
     const was = preview.replaces;
     const from = was.marketplace ? ` from ${was.marketplace}` : "";
@@ -257,9 +283,14 @@ export function PluginMarketplace({
 
   const remove = (plugin: PluginStatus) =>
     run(plugin.id, async () => {
+      // Removed for every folder: whichever installed plugin needs it would wait.
+      const installed = plugins.filter((p) => p.installed !== false).map((p) => ({ ...p, enabled: true }));
+      const dependents = dependentsOf(plugin.id, installed, appServices);
       const ok = await confirm({
         title: `Remove ${plugin.displayName ?? plugin.id}?`,
-        body: "Its tab, routes and shortcuts go now, and its folder under ~/.specdriven/plugins is deleted. Its files in the data folder stay.",
+        body:
+          "Its tab, routes and shortcuts go now, and its folder under ~/.specdriven/plugins is deleted. Its files in the data folder stay." +
+          (dependents.length ? `\n\n${dependentsSentence(plugin.displayName ?? plugin.id, dependents)}` : ""),
         confirmLabel: "Remove",
       });
       if (!ok) return;

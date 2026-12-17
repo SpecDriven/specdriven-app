@@ -1,6 +1,10 @@
 # Plan: shared services for plugins, starting with AI
 
-**Status:** 2026-12-17. Step 1 is built; steps 2 to 6 are not. It carries out
+**Status:** 2026-12-17. Steps 1, 2, 3 and 5 are built, in this repository.
+Step 4 is the Jira plugin's and is built in the plugins repository, on the
+branch `claude/jira-ai-service` (jira 3.0.0); its release waits for the app
+release that carries the service. Step 6 has nothing to build until
+Confluence gains an AI feature. It carries out
 [ADR 0001](0001-shared-services-for-plugins.md), which holds the decisions
 and the reasons. Written by Claude with David Vydra.
 
@@ -29,6 +33,10 @@ service — and links its tests from them.
 Steps 1 and 2 are in this repository. Step 3 is too. Step 4 is in the
 plugins repository and needs the app release that follows step 2. Steps 5
 and 6 wait for a reason to build them.
+
+As carried out, steps 1, 2, 3 and 5 went into one pull request, at David's
+word: step 5 was built ahead of its reason so that the whole of the app's
+side could be reviewed and released together.
 
 ## Step 1 — The AI service in the app
 
@@ -142,6 +150,27 @@ and a use that needs tools can be given a model.
 **Tests.** The two clients against a `Bun.serve` stub: a plain turn, a turn
 with a tool call, a refused key, a model the server does not list.
 
+As built:
+
+- The clients are in
+  [src/plugins/host/aiModels/](../../src/plugins/host/aiModels/). The
+  Anthropic one uses `@anthropic-ai/sdk`, the app's first dependency on it,
+  at the version the Jira plugin uses; the OpenAI-compatible one is plain
+  `fetch`. A server that refuses a schema is asked once more with the
+  schema said in words.
+- A connection is one server and one of its models (`endpoint:<id>`): the
+  same server with another model is added again. At most twenty are kept.
+- `AiHandle.turn` is the chat turn. An agent's connection takes none and
+  says so; a model's own server takes tools and holds an answer to a
+  schema.
+- The servers are kept in the `ai` section of the settings file and the
+  keys in the secret store `ai.keys`. Removing a server deletes its key and
+  takes away the default or the use's pick that named it.
+- The routes are `POST /api/ai/endpoints`, `DELETE /api/ai/endpoints/:id`,
+  `POST /api/ai/endpoints/:id/check` and `POST /api/ai/models`
+  ([host.ts](../../src/plugins/builtin/ai/host.ts)). Check asks the model
+  to call one tool that does nothing and says whether it did.
+
 ## Step 3 — The thin dependency layer
 
 Afterwards a plugin states what it needs, and a plugin that waits says why.
@@ -164,10 +193,32 @@ Afterwards a plugin states what it needs, and a plugin that waits says why.
 waits and says why, mounts when the provider comes, unwinds when it goes, a
 wrong major is refused, the switch cascade.
 
+As built:
+
+- The rules are one pure module,
+  [requirements.ts](../../src/plugins/requirements.ts), read by the loader,
+  the marketplace and the Plugins page: what is unmet and the sentence for
+  it, which providers to switch on, who depends on a plugin, the mount
+  order.
+- What the app provides itself is `appServices` in
+  [manifests.ts](../../src/plugins/builtin/manifests.ts), taken from the
+  `ai` manifest's `provides`.
+- A plugin that waits is mounted and left pending — the kernel starts it
+  when the service appears — and the loader does not wait for it. One whose
+  service is at another major is not mounted at all.
+- The switch-on cascade is `withPluginAndProviders` in `profile.ts`; the
+  question before a provider is switched off is asked by the Plugins page.
+- The tests are in
+  [pluginRequirements.test.ts](../../tests/pluginRequirements.test.ts) and
+  [pluginRequirementsPage.test.tsx](../../tests/pluginRequirementsPage.test.tsx).
+
 ## Step 4 — Jira and time tracking use the service
 
 In the plugins repository, each plugin its own pull request and its own
 versioned release.
+
+The time-tracking plugin has since been removed from the marketplace, so
+this step is the Jira plugin alone.
 
 **Jira.** `requires: { ai: "1" }` and the raised `minAppVersion`. On its
 first mount it hands its saved models (`assistantModels`) and their keys
@@ -183,6 +234,34 @@ For both: the old keys stay in the settings file for one release, as
 `PluginSettings.adopt` does elsewhere. A marketplace install runs `dist/`,
 so each is rebuilt and released as a zip.
 
+As built (jira 3.0.0, plugins branch `claude/jira-ai-service`):
+
+- The host half injects `ai`, declares the use `jira.chat` ("Jira chat",
+  needing `tools`) and hands its handle to the chat, which asks
+  `AiHandle.turn`. `src/server/llm/`, `src/ui/JiraModels.tsx`, the
+  `/api/jira/models…` routes and the `@anthropic-ai/sdk` dependency are
+  gone; the host bundle went from 1.8 MB to 0.7 MB.
+- The handover is `handOverModels` in `src/server/chatModel.ts`, awaited at
+  the end of `apply` so the first look at the chat finds the servers. It
+  saves each old model through `ai.endpoints.save` with the key from the
+  plugin's `llm` secret store, makes the one picked last the override of
+  `jira.chat` unless the use has one, and notes
+  `assistantModelsHandedOver` in the plugin's settings. The old settings
+  keys and the `llm` secret store are left as they were for one release.
+- The chat field shows the shared `AiPicker` over the connections that
+  take tools; a pick is kept through `PUT /api/ai` for `jira.chat`.
+  `GET /api/jira/pane` answers the sites only, and a message is posted
+  without a model.
+- The manifest names `"requires": { "ai": "1" }` and `minAppVersion`
+  0.1.331, **assumed** to be the release that carries the service: the
+  app's `plugin build` and `plugin release` refuse a plugin that needs a
+  newer app than the checkout, so the release zip and the row in
+  `marketplace.json` are written after that app release, and
+  `minAppVersion` is corrected first if the release has another number.
+  `dist/` is built from the 3.0.0 sources.
+- Its 151 tests run against this branch of the app with a tsconfig that
+  points `@specdriven/*` at it (`bun test --tsconfig-override`).
+
 ## Step 5 — When a marketplace plugin first provides a service
 
 Not before.
@@ -194,6 +273,23 @@ Not before.
 - A service remembers the plugin that provided it, so the per-folder gate
   applies, the way `createImportReaders` keeps each reader's plugin in
   [services.ts](../../src/plugins/host/services.ts).
+
+As built:
+
+- An index row carries `provides` and `requires`. Staging a plugin stages
+  the rows that provide what its manifest requires and nothing installed
+  does — and theirs, by the index — and the preview names them
+  (`providers`) and the services nothing provides (`unprovided`). The
+  confirmation installs the providers first and switches them on in the
+  open folder with the plugin. A service of the app's own at another major
+  refuses the install.
+- Remove names every installed plugin that requires what the removed one
+  provides.
+- The per-folder gate is the loader's (`gateOf`): a plugin whose required
+  service no plugin on the folder's list provides is waiting in that
+  folder, whoever runs the provider.
+- The tests are in
+  [pluginMarketplaceRequires.test.ts](../../tests/pluginMarketplaceRequires.test.ts).
 
 ## Step 6 — Confluence
 
@@ -210,9 +306,18 @@ Its first AI feature declares a use. Nothing else is needed.
 - Step 1 in the sandbox: pick a default in Settings → AI, run an import and
   an estimate, see both use it; set an override for one, see only that one
   change; remove the agent plugin, see the uses say why they are not ready.
-- Step 4 in the sandbox: start with a settings file and secret store from
-  before the change, see the models and keys arrive in Settings → AI and
-  the chat answer.
+- Steps 2, 3 and 5 in the sandbox, as run on 2026-12-17: add the stub
+  server in Settings → AI with a key, list its models, check it, give the
+  task estimate to it and see the estimate come from the stub; with two
+  fixture plugins in the sandbox home, switch on the one that requires a
+  service and see its provider come on, switch the provider off and see the
+  question and then the waiting row.
+- Step 4 in the sandbox, as run on 2026-12-17 with the plugin's build in
+  the sandbox home: start with a settings file and secret store from
+  before the change, see the model and its key arrive in Settings → AI as
+  the pick of "Jira chat", and the chat answer through the stub with its
+  tools; a second start adds nothing; "As in Settings → AI" over a default
+  that takes no tools disables the field and says why.
 - `bun run test:desktop` before a release whose changes touch
   `src/electron`.
 
