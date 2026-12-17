@@ -4,6 +4,11 @@ What changed in each release of SpecDriven, newest first. `bun run bump` writes
 each version's section from the pull requests merged since the version before
 it ([docs/releasing.md](docs/releasing.md)).
 
+## v0.1.330 — 2026-12-17
+
+- The Pomodoro leaves the app for the pomodoro marketplace plugin ([#577](https://github.com/SpecDriven/specdriven-app/pull/577))
+- Removing a plugin deletes its whole folder even while git is still tidying up in it ([#576](https://github.com/SpecDriven/specdriven-app/pull/576))
+
 ## v0.1.329 — 2026-12-17
 
 - Confluence leaves the app: the built-in goes, and an app that had it on installs the marketplace plugin ([#575](https://github.com/SpecDriven/specdriven-app/pull/575))
