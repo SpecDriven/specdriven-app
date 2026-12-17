@@ -15,6 +15,9 @@ import { Registry, type PluginView, type TabPlugin } from "./tabs";
 import { settingsSections } from "./settings";
 import { featureActions, featureDialogs } from "./featureActions";
 import { folderActions } from "./folderActions";
+import { shellWidgets } from "./shellWidgets";
+import { commands } from "./commands";
+import { titlePrefixes } from "./titlePrefix";
 import { filesPlugin } from "../../frontend/files/plugin";
 
 export const client = new Context();
@@ -26,6 +29,9 @@ client.provide("settings", settingsSections);
 client.provide("featureActions", featureActions);
 client.provide("featureDialogs", featureDialogs);
 client.provide("folderActions", folderActions);
+client.provide("shellWidgets", shellWidgets);
+client.provide("commands", commands);
+client.provide("titlePrefixes", titlePrefixes);
 
 const mounted = new Map<string, { scope: Scope; rev?: string }>();
 let turn: Promise<void> = Promise.resolve();

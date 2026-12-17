@@ -27,7 +27,6 @@ import { Logo } from "./Logo";
 import {
   Activity,
   Import,
-  Timer,
   Plus,
   RefreshCw,
   RefreshCwOff,
@@ -104,9 +103,6 @@ import type { MarketplaceRef } from "../plugins/marketplace";
 import { specsFirst } from "../plugins/profile";
 import type { PromptOptions } from "./ModalPrompts";
 import { StartSessionDialog, aiTabState, hostedSessionPick } from "./StartSessionDialog";
-import { pomodoro, titlePrefix, usePomodoro } from "./pomodoro";
-import { PomodoroBar, PomodoroToggle } from "./PomodoroBar";
-import { applyPomodoroEnabled, applyPomodoroShown, usePomodoroEnabled } from "./pomodoroPref";
 import { renderMarkdown } from "./markdown";
 import { AgentPane } from "./AgentPane";
 import {
@@ -131,6 +127,9 @@ import {
   type TabPlugin,
 } from "../plugins/client/tabs";
 import { closeTopAppDialog, useAppDialogsOpen } from "../plugins/client/appDialogs";
+import { shellWidgets, widgetsWith, type ShellApp } from "../plugins/client/shellWidgets";
+import { commandShortcuts, commands as shellCommandRegistry } from "../plugins/client/commands";
+import { useTitlePrefix } from "../plugins/client/titlePrefix";
 import {
   sectionsAfter,
   sectionsBeforeAll,
@@ -1160,16 +1159,12 @@ export function App() {
   const [sessionRunning, setSessionRunning] = useState(false);
   /** The Start session dialog (src/frontend/StartSessionDialog.tsx), open or not. */
   const [startDialog, setStartDialog] = useState(false);
-  // The Pomodoro (src/frontend/pomodoro.ts): a feature of the app, not a kind
-  // of session — its store keeps the clock, and App reads it for the window
-  // title and the bar. The preferences are read once on boot; there is no
-  // timer to pick up, since it lives only as long as the app is open.
-  const pom = usePomodoro();
-  useEffect(() => {
-    pomodoro.load();
-  }, []);
-  /** The Pomodoro settings dialog, opened from the bar's ⋯ or the palette. */
-  const [pomodoroSettings, setPomodoroSettings] = useState(false);
+  // Plugins with no tab (src/plugins/client/shellWidgets.ts, commands.ts,
+  // titlePrefix.ts) — the Pomodoro, say: their parts of the sidebar and the
+  // rail, their keys and palette entries, and their text before the title.
+  const widgets = useRegistry(shellWidgets);
+  const shellCommands = useRegistry(shellCommandRegistry);
+  const titlePrefixText = useTitlePrefix();
   /** Outcome line under the Start session button (started/finished). */
   const [sessionNotice, setSessionNotice] = useState<ReactNode>(null);
   /** A failed session's message, shown in an error box until dismissed. */
@@ -1439,10 +1434,6 @@ export function App() {
   // Spell check (specs/editor/common-editor.feature.md "Spell check"): on by
   // default, device-local; every prose field follows (src/frontend/spellCheckPref.ts).
   const spellCheckOn = useSpellCheck();
-  // The Pomodoro (specs/app/pomodoro.feature.md): off until asked for, and
-  // device-local like the rest (src/frontend/pomodoroPref.ts). Off means the
-  // bar, the `p` key and the palette's entries are all gone.
-  const pomodoroOn = usePomodoroEnabled();
   /** Path whose "Copy link" action just ran — its label shows "Copied". */
   const [copied, setCopied] = useState<string | null>(null);
   // Current user (specs/user-info-settings.feature.md): shown in the sidebar's
@@ -1846,7 +1837,7 @@ export function App() {
 
   // Window title follows what is open (specs/ui/navigation.feature.md) — chat
   // and email link previews show it.
-  const clock = titlePrefix(pom.timer, pom.now);
+  const clock = titlePrefixText;
   useEffect(() => {
     // The open view names the window — a feature and the scenario in its
     // pane (the Specs tab's), a roadmap page or a task — so a shared link
@@ -1856,9 +1847,10 @@ export function App() {
       : pluginView && activeTab
         ? `SpecDriven — ${activeTab.route.title(pluginView.view)}`
         : "SpecDriven";
-    // A running pomodoro puts its clock first, so the tab shows the time
-    // left while the person works elsewhere. This effect is the title's
-    // only writer.
+    // A plugin's text goes first — a running pomodoro's clock, so the tab
+    // shows the time left while the person works elsewhere
+    // (src/plugins/client/titlePrefix.ts). This effect is the title's only
+    // writer.
     document.title = clock ? `${clock} · ${base}` : base;
   }, [selected, feature, paneScenario, pluginView, appPage, activeTab, tabsTick, clock]);
 
@@ -3199,15 +3191,6 @@ export function App() {
   /** Open the Start session dialog — every entry point lands here; the hosted app opens Claude Code on the web instead. */
   const startSession = () => (hosted ? openHostedSession() : setStartDialog(true));
 
-  /**
-   * Start a pomodoro: one click, no dialog and no name. Called straight from
-   * the click or the key, which is also what unlocks the sound.
-   */
-  const startPomodoro = () => {
-    pomodoro.start();
-    toast.success("Pomodoro started");
-  };
-
   // Sync button (specs/ui/ui.feature.md "Main page"): immediate data reload —
   // the server runs one reload tick (pull + push saved), then the view
   // refreshes the way the cron mirror does — open pages and plugin tabs
@@ -3934,7 +3917,6 @@ export function App() {
     switching !== null ||
     modalOpen ||
     startDialog ||
-    pomodoroSettings ||
     conflict !== null ||
     featureLinkOpen ||
     featureQtestOpen ||
@@ -3979,6 +3961,14 @@ export function App() {
       return !c;
     });
   };
+  /** What the shell lends a plugin's widgets and commands (src/plugins/client/shellWidgets.ts). */
+  const shellApp: ShellApp = {
+    openSettings: (sectionId) => (sectionId ? openSettingsAt(`settings-${sectionId}`) : openSettings()),
+    expandSidebar: () => {
+      if (compact) setDrawerOpen(true);
+      else if (sidebarCollapsed) toggleSidebar();
+    },
+  };
   const toggleEditor = () => {
     setEditorHidden((h) => {
       storeEditorHidden(!h);
@@ -4001,7 +3991,6 @@ export function App() {
   const closeTopmost = (e: KeyboardEvent): void | false => {
     if (sessionError !== null) return setSessionError(null);
     if (startDialog) return setStartDialog(false);
-    if (pomodoroSettings) return setPomodoroSettings(false);
     if (conflict) {
       if (resolving) return false;
       dismissConflict();
@@ -4446,15 +4435,14 @@ export function App() {
       palette: () => !quietBehindPalette && extraction.status?.published === false && editing === null,
       run: () => setPublishOpen(true),
     },
-    {
-      id: "pomodoro",
-      keys: "p",
-      label: "Start a pomodoro",
-      group: "Create",
-      when: () => pomodoroOn && !quiet && editing === null && pom.timer === null,
-      palette: () => pomodoroOn && !quietBehindPalette && editing === null && pom.timer === null,
-      run: () => startPomodoro(),
-    },
+    // Plugins' commands that belong to no tab — the Pomodoro's `p`
+    // (src/plugins/client/commands.ts): quiet behind a dialog and while a
+    // scenario is being edited, as a single key is.
+    ...commandShortcuts(
+      shellCommands,
+      { keys: () => !quiet && editing === null, palette: () => !quietBehindPalette },
+      shellApp,
+    ),
     // The feature page's and the editor's own keys, in their place in the sheet.
     ...specsShortcuts,
     {
@@ -4571,18 +4559,9 @@ export function App() {
     ...(codeGen && sessionCount > 0 && !sessionRunning
       ? [action("session", hosted ? "Open Prompt in Claude Code" : "Start AI Session", <StartSessionIcon size={14} />, () => startSession())]
       : []),
-    // Off in Settings: the Pomodoro is not part of this app, so the palette
-    // does not offer it either (src/frontend/pomodoroPref.ts).
-    ...(pomodoroOn
-      ? [
-          ...(pom.timer
-            ? [action("pomodoro-stop", "Stop Pomodoro", <Timer size={14} />, () => pomodoro.stop())]
-            : [shortcutAction("pomodoro", <Timer size={14} />)]),
-          action("pomodoro-settings", "Pomodoro settings…", <Timer size={14} />, () =>
-            setPomodoroSettings(true),
-          ),
-        ]
-      : []),
+    // Plugins' commands that belong to no tab — the Pomodoro's, while it is
+    // installed and on (src/plugins/client/commands.ts).
+    ...shellCommands.map((c) => shortcutAction(c.id, c.icon ?? <Search size={14} />)),
     // A code repository syncs nothing (specs/app/code-repo-mode.feature.md
     // "The app runs no git in a code repository").
     ...(!demo && codeRepoDir === null
@@ -5184,33 +5163,6 @@ export function App() {
               role="switch"
               checked={excalidrawOn}
               onChange={(e) => applyExcalidrawPref(e.target.checked)}
-            />
-            <span className="switch-track" aria-hidden="true" />
-          </span>
-        </label>
-        {/* The Pomodoro (specs/app/pomodoro.feature.md): off by default —
-            a timer nobody asked for is a row of sidebar taken from the
-            work. Turning it on opens the bar, so the switch shows what
-            it just switched on (src/frontend/pomodoroPref.ts). */}
-        <label className="settings-row">
-          <span className="settings-row-label">
-            Pomodoro timer
-            <span className="settings-row-hint">
-              Times your own work in pomodoros: a timer icon in the sidebar header
-              that opens the bar beneath it, the <kbd>p</kbd> key, and the command
-              palette. Close the bar and the icon keeps the clock. Remembered on
-              this device.
-            </span>
-          </span>
-          <span className="switch">
-            <input
-              type="checkbox"
-              role="switch"
-              checked={pomodoroOn}
-              onChange={(e) => {
-                applyPomodoroEnabled(e.target.checked);
-                if (e.target.checked) applyPomodoroShown(true);
-              }}
             />
             <span className="switch-track" aria-hidden="true" />
           </span>
@@ -6571,12 +6523,8 @@ export function App() {
             </Tooltip>
           ))}
           <div className="rail-bottom">
-            <PomodoroBar
-              compact
-              onExpand={toggleSidebar}
-              settingsOpen={pomodoroSettings}
-              onSettingsOpen={setPomodoroSettings}
-            />
+            {/* A plugin's chip — the Pomodoro's clock (src/plugins/client/shellWidgets.ts). */}
+            {widgetsWith(widgets, "Rail").map((w) => w.Rail && <w.Rail key={w.id} app={shellApp} />)}
             {canHideEditor && (
               <Tooltip label={editorOff ? "Show the editor pane" : "Hide the editor pane"} keys="\">
                 <button
@@ -6868,10 +6816,12 @@ export function App() {
               </Tooltip>
             )}
           </div>
-          {/* The Pomodoro (specs/app/pomodoro.feature.md): its icon lives here,
-              left of the pane toggles, and opens the bar beneath the header.
-              Nothing renders while the Settings switch is off. */}
-          <PomodoroToggle />
+          {/* A plugin's icon, left of the pane toggles — the Pomodoro's timer,
+              which opens its bar beneath the header (src/plugins/client
+              /shellWidgets.ts). */}
+          {widgetsWith(widgets, "SidebarHeader").map(
+            (w) => w.SidebarHeader && <w.SidebarHeader key={w.id} app={shellApp} />,
+          )}
           {/* The pane toggles sit in the order their panes do: the editor
               first, then the coding agent's Bot to its right. */}
           {canHideEditor && (
@@ -6946,11 +6896,11 @@ export function App() {
             <kbd>{IS_MAC ? "⌘K" : "Ctrl K"}</kbd>
           </button>
         </div>
-        {/* The Pomodoro bar (specs/app/pomodoro.feature.md): the pane the
-            header's timer icon opens, right under the icon that opens it.
-            Renders nothing while the Settings switch is off or the bar is
-            closed (src/frontend/pomodoroPref.ts). */}
-        <PomodoroBar settingsOpen={pomodoroSettings} onSettingsOpen={setPomodoroSettings} />
+        {/* A plugin's panel under the search box — the Pomodoro's bar, right
+            under the header icon that opens it (src/plugins/client/shellWidgets.ts). */}
+        {widgetsWith(widgets, "SidebarPanel").map(
+          (w) => w.SidebarPanel && <w.SidebarPanel key={w.id} app={shellApp} />,
+        )}
         {/* Sidebar tabs (specs/app/roadmap.feature.md, specs/app/tasks.feature
             .md): each mounted plugin's — Specs, the feature tree, and each
             special folder the Plugins page shows among them — in the
