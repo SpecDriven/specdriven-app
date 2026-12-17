@@ -84,7 +84,8 @@ function appRegionOf(el: Element): string {
 /**
  * The sidebar header as App.tsx renders it on macOS: the folder name and its
  * recent-folders menu, the Sync button, then the icon row — the
- * Pomodoro's timer, the coding agent's Bot, and the sidebar collapse toggle.
+ * a plugin's icon (the Pomodoro's timer), the coding agent's Bot, and the
+ * sidebar collapse toggle.
  */
 const HEADER = `
   <aside>
