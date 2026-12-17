@@ -11,9 +11,9 @@ import {
   storedPublishTarget,
   storePublishTarget,
   TARGETS,
-} from "../src/frontend/ConfluencePublishDialog";
+} from "../src/plugins/builtin/confluence/ui/PublishDialog";
 import { saveBlob } from "../src/frontend/saveFile";
-import { PUBLISH_WARNING_HEADER } from "../src/server/confluenceFile";
+import { PUBLISH_WARNING_HEADER } from "../src/plugins/builtin/confluence/server/pageFile";
 
 const GLOBALS = ["document", "localStorage"] as const;
 const saved = new Map<string, PropertyDescriptor | undefined>();

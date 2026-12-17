@@ -1,12 +1,11 @@
 // Automates specs/jira-wiki-import.feature.md through the routes: the
 // issues and pages read and handed to an agent plugin's one-shot turn for a
-// title and scenarios, and the review step's create. Jira issues are read
-// by whatever reader a plugin registers (specs/app/plugins.feature.md "A
-// plugin reads a kind of source for the import") — here a stand-in that
-// answers as the Jira plugin's does; the plugin itself is automated in
-// jiraPlugin.test.ts. Confluence is a loopback stub answering as Server /
-// Data Center does; the agent is a fake provider that records what it was
-// asked.
+// title and scenarios, and the review step's create. Jira issues and
+// Confluence pages are read by whatever reader a plugin registers
+// (specs/app/plugins.feature.md "A plugin reads a kind of source for the
+// import") — here stand-ins that answer as the Jira and the Confluence
+// plugins do; Confluence's own is automated in confluencePublish.test.ts.
+// The agent is a fake provider that records what it was asked.
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
@@ -17,49 +16,13 @@ import type { OneShotRequest, OneShotResult } from "../src/plugins/host/agents";
 import { importReaders, syncPlugins } from "../src/plugins/host/loader";
 import type { ImportReader } from "../src/plugins/host/services";
 import { handleApi, reloader } from "../src/server/api";
-import { createConfluenceFileBackend, setConfluenceTokenBackend } from "../src/server/confluenceTokens";
 import { createFeature } from "../src/server/features";
 import { classifySource } from "../src/server/importSources";
-import { IMPORT_AGENT_MISSING, ImportError, JIRA_OFF, readSources, SOURCE_MAX } from "../src/server/jiraWikiImport";
-import { writeState } from "../src/server/state";
+import { CONFLUENCE_OFF, IMPORT_AGENT_MISSING, ImportError, JIRA_OFF, readSources, SOURCE_MAX } from "../src/server/jiraWikiImport";
+import { readState, writeState } from "../src/server/state";
 import { fakeProvider } from "./helpers/fakeAgent";
 
-const GOOD = "pat-good";
-
-let server: ReturnType<typeof Bun.serve>;
-let site: string;
-let seen: { method: string; path: string; auth: string | null }[];
-
-const problem = (status: number, message: string) => Response.json({ errorMessages: [message] }, { status });
-
-function stub(): string {
-  server = Bun.serve({
-    port: 0,
-    fetch(req) {
-      const url = new URL(req.url);
-      const auth = req.headers.get("authorization");
-      seen.push({ method: req.method, path: url.pathname + url.search, auth });
-      if (url.pathname === "/rest/api/user/current") {
-        if (auth !== `Bearer ${GOOD}`) return problem(401, "Unauthorized");
-        return Response.json({ type: "known", username: "dvydra", displayName: "David V" });
-      }
-      if (auth !== `Bearer ${GOOD}`) return problem(401, "Unauthorized");
-      if (url.pathname === "/rest/api/content/55") {
-        return Response.json({
-          id: "55",
-          title: "Quote Policy",
-          space: { key: "ABC" },
-          version: { number: 3 },
-          ancestors: [],
-          body: { export_view: { value: "<h1>Quotes</h1><p>Quotes are <em>free</em>.</p>" } },
-          _links: { base: site, webui: "/spaces/ABC/pages/55/Quote+Policy" },
-        });
-      }
-      return problem(404, "Not found");
-    },
-  });
-  return `http://127.0.0.1:${server.port}`;
-}
+const site = "https://acme.test";
 
 let root: string;
 let home: string;
@@ -67,10 +30,12 @@ let data: string;
 let asked: OneShotRequest[];
 let answer: OneShotResult | Error;
 let dispose: (() => void) | null;
-/** The Jira sites the stand-in reader holds a token for, and what it was asked to read. */
+/** The sites each stand-in reader holds a token for, and what the two were asked to read. */
 let jiraSites: string[];
+let wikiSites: string[];
 let read: { url: string; base: string; key: string }[];
-let dropReader: (() => void) | null;
+let dropJira: (() => void) | null;
+let dropWiki: (() => void) | null;
 
 /** A reader of Jira issues as a plugin registers one: its sites, an issue as markdown, a refusal with its status. */
 const standIn: ImportReader = {
@@ -85,6 +50,18 @@ const standIn: ImportReader = {
       title: ref.key,
       text: `Summary: ${ref.key} summary\n\nDescription:\nThe **description** of the issue.`,
     };
+  },
+};
+
+/** A reader of wiki pages, the same way: a page has no key, and is called by its title. */
+const wikiStandIn: ImportReader = {
+  sites: async () => wikiSites.map((base) => ({ base })),
+  async read(ref) {
+    read.push(ref);
+    if (ref.url.includes("/404/")) {
+      throw Object.assign(new Error("Confluence reports no such page, or the token cannot see it."), { status: 404 });
+    }
+    return { url: ref.url, title: "Quote Policy", text: "### Quotes\n\nQuotes are _free_." };
   },
 };
 const realRoot = process.env.SPECDRIVEN_ROOT;
@@ -125,32 +102,29 @@ beforeEach(async () => {
   process.env.SPECDRIVEN_ROOT = root;
   process.env.SPECDRIVEN_HOME = home;
   delete process.env.DEMO_MODE;
-  setConfluenceTokenBackend(createConfluenceFileBackend(join(home, "confluence-tokens.json")));
   data = join(root, "data");
   await createFeature(data, "Seed");
-  // Confluence on, and a reader of Jira issues registered the way a plugin
-  // registers one — the Jira plugin itself is off; the off cases take the
-  // reader away or set their own state.
-  await writeState({ dataRepo: data, confluenceEnabled: true }, root);
-  await syncPlugins({ jiraEnabled: false });
+  // A reader of each kind registered the way a plugin registers one — the
+  // Jira and the Confluence plugins themselves are off; the off cases take a
+  // reader away.
+  await writeState({ dataRepo: data }, root);
+  await syncPlugins({});
   jiraSites = [];
+  wikiSites = [];
   read = [];
-  dropReader = importReaders.add("jira", standIn);
-  seen = [];
+  dropJira = importReaders.add("jira", standIn);
+  dropWiki = importReaders.add("wiki", wikiStandIn);
   asked = [];
   answer = success(proposal());
-  site = stub();
   dispose = registerAgent("claude", 10, "Claude");
 });
 
 afterEach(async () => {
   reloader.stop();
-  server.stop(true);
   dispose?.();
   dispose = null;
-  dropReader?.();
-  dropReader = null;
-  setConfluenceTokenBackend(createConfluenceFileBackend());
+  jiraOff();
+  confluenceOff();
   await rm(root, { recursive: true, force: true });
   await rm(home, { recursive: true, force: true });
   for (const [name, value] of [
@@ -179,10 +153,15 @@ const call = async (method: string, path: string, body?: unknown) => {
 const saveToken = async () => void jiraSites.push(site);
 /** No plugin reads Jira: the Jira plugin is off. */
 const jiraOff = () => {
-  dropReader?.();
-  dropReader = null;
+  dropJira?.();
+  dropJira = null;
 };
-const saveWikiToken = () => call("POST", "/api/confluence/tokens", { base: site, token: GOOD });
+/** No plugin reads Confluence: its plugin is off. */
+const confluenceOff = () => {
+  dropWiki?.();
+  dropWiki = null;
+};
+const saveWikiToken = async () => void wikiSites.push(site);
 const issueUrl = (key: string) => `${site}/browse/${key}`;
 const pageUrl = () => `${site}/spaces/ABC/pages/55/Quote+Policy`;
 const propose = (sources: string[], extra: Record<string, unknown> = {}) =>
@@ -202,7 +181,7 @@ describe("proposing a feature", () => {
     expect(read).toEqual([]);
     const noWiki = await propose([pageUrl()]);
     expect(noWiki.status).toBe(401);
-    expect(noWiki.body.error).toMatch(/No Confluence token for/);
+    expect(noWiki.body.error).toBe(`No Confluence token for ${site} — add one in Settings → Confluence.`);
     expect(asked).toEqual([]);
   });
 
@@ -232,8 +211,8 @@ describe("proposing a feature", () => {
     expect(read).toEqual([
       { url: issueUrl("ABC-1"), base: site, key: "ABC-1" },
       { url: issueUrl("ABC-2"), base: site, key: "ABC-2" },
+      { url: pageUrl(), base: site, key: "" },
     ]);
-    expect(seen.some((s) => s.path.startsWith("/rest/api/content/55?expand=body.export_view"))).toBe(true);
     expect(asked).toHaveLength(1);
     const { prompt, systemPrompt, schema, cwd } = asked[0]!;
     expect(cwd).toBe(data);
@@ -299,6 +278,11 @@ describe("proposing a feature", () => {
     const missing = await propose([issueUrl("ABC-404")]);
     expect(missing.status).toBe(404);
     expect(missing.body.error).toBe(`${issueUrl("ABC-404")}: Jira reports no such issue, or the token cannot see it.`);
+    await saveWikiToken();
+    const gone = `${site}/spaces/ABC/pages/404/Gone`;
+    const noPage = await propose([gone]);
+    expect(noPage.status).toBe(404);
+    expect(noPage.body.error).toBe(`${gone}: Confluence reports no such page, or the token cannot see it.`);
     expect(asked).toEqual([]);
   });
 
@@ -321,25 +305,27 @@ describe("proposing a feature", () => {
     expect(reads).toEqual(["ABC-1"]);
     const off = await readSources([ref]).catch((e) => e);
     expect([off.status, off.message]).toEqual([403, JIRA_OFF]);
+    const page = classifySource("https://wiki.acme.com/pages/55")!;
+    const noWiki = await readSources([page], { jira: reader(["https://jira.acme.com"]) }).catch((e) => e);
+    expect([noWiki.status, noWiki.message]).toEqual([403, CONFLUENCE_OFF]);
   });
 
-  test("the sites an import can read from are the reader's", async () => {
-    expect((await call("GET", "/api/import/sites")).body).toEqual({ jira: [] });
+  test("the sites an import can read from are the readers'", async () => {
+    expect((await call("GET", "/api/import/sites")).body).toEqual({ jira: [], wiki: [] });
     await saveToken();
-    expect((await call("GET", "/api/import/sites")).body).toEqual({ jira: [{ base: site }] });
+    expect((await call("GET", "/api/import/sites")).body).toEqual({ jira: [{ base: site }], wiki: [] });
     jiraOff();
+    confluenceOff();
     expect((await call("GET", "/api/import/sites")).body).toEqual({});
   });
 });
 
-describe("the Jira plugin and the Confluence switch gate the import", () => {
-  const setSwitches = (over: Record<string, unknown>) => writeState({ dataRepo: data, ...over }, root);
-
+describe("the Jira and the Confluence plugins gate the import", () => {
   test("off by default, a fresh device refuses both sides", async () => {
     await saveToken();
     await saveWikiToken();
     jiraOff();
-    await setSwitches({}); // no Jira plugin, no confluenceEnabled
+    confluenceOff();
     const jira = await propose([issueUrl("ABC-1")]);
     expect(jira.status).toBe(403);
     expect(jira.body.error).toMatch(/Jira is off/);
@@ -362,7 +348,7 @@ describe("the Jira plugin and the Confluence switch gate the import", () => {
   test("Confluence off refuses a page url and a combined set; Jira still works", async () => {
     await saveToken();
     await saveWikiToken();
-    await setSwitches({ confluenceEnabled: false });
+    confluenceOff();
     expect((await propose([pageUrl()])).status).toBe(403);
     expect((await propose([issueUrl("ABC-1"), pageUrl()])).status).toBe(403);
     const jira = await propose([issueUrl("ABC-1")]);
@@ -380,38 +366,29 @@ describe("the Jira plugin and the Confluence switch gate the import", () => {
     const res = await call("POST", "/api/import/create", kept);
     expect(res.status).toBe(403);
     expect(res.body.error).toMatch(/Jira is off/);
+    confluenceOff();
+    const page = await call("POST", "/api/import/create", {
+      ...kept,
+      sources: [{ kind: "wiki", url: pageUrl(), title: "Quote Policy" }],
+    });
+    expect(page).toEqual({ status: 403, body: { error: CONFLUENCE_OFF } });
   });
 });
 
-describe("the Settings switches round-trip through the settings file", () => {
-  const settings = (patch: Record<string, unknown>) => call("PUT", "/api/state", patch);
+describe("the state names the kinds of source the plugins read", () => {
+  const kinds = async () => (await call("GET", "/api/state")).body.importKinds;
 
-  test("Confluence is off until switched on, and off is stored as an absent key", async () => {
-    const { normalizeConfluenceEnabled, readState } = await import("../src/server/state");
-    expect(normalizeConfluenceEnabled(undefined)).toBe(false);
-    expect(normalizeConfluenceEnabled("yes")).toBe(false);
-    expect(normalizeConfluenceEnabled(true)).toBe(true);
-
-    // A fresh device: write state with the key unset.
-    await writeState({ dataRepo: data }, root);
-    expect((await readState(root)).confluenceEnabled).toBeUndefined();
-
-    const on = await settings({ confluenceEnabled: true });
-    expect(on.status).toBe(200);
-    expect(on.body.confluenceEnabled).toBe(true);
-    expect((await readState(root)).confluenceEnabled).toBe(true);
-
-    const off = await settings({ confluenceEnabled: false });
-    expect(off.body.confluenceEnabled).toBe(false);
-    expect((await readState(root)).confluenceEnabled).toBeUndefined();
-
-    expect((await settings({ confluenceEnabled: 1 })).status).toBe(400);
-  });
-
-  test("the state names the kinds of source a plugin reads", async () => {
-    expect((await settings({ confluenceEnabled: true })).body.importKinds).toEqual(["jira"]);
+  test("each kind while its plugin reads it, and the Confluence plugin's own once it is switched on", async () => {
+    expect(await kinds()).toEqual(["jira", "wiki"]);
     jiraOff();
-    expect((await settings({ confluenceEnabled: true })).body.importKinds).toEqual([]);
+    expect(await kinds()).toEqual(["wiki"]);
+    confluenceOff();
+    expect(await kinds()).toEqual([]);
+    const on = await call("PUT", "/api/state", { confluenceEnabled: true });
+    expect(on.body.importKinds).toEqual(["wiki"]);
+    const off = await call("PUT", "/api/state", { confluenceEnabled: false });
+    expect(off.body.importKinds).toEqual([]);
+    expect((await readState(root)).confluenceEnabled).toBeUndefined();
   });
 });
 
@@ -486,7 +463,6 @@ describe("where there is no device", () => {
       const res = await call(method, path, {});
       expect(res.status).toBe(403);
     }
-    expect(seen).toEqual([]);
     expect(read).toEqual([]);
   });
 

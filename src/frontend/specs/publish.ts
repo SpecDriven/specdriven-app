@@ -9,7 +9,7 @@
 import { type RefObject } from "react";
 import { type FeatureListing } from "../../server/features";
 import { type Feature, type ScenarioTarget, serializeFeature } from "../../server/parser";
-import { type ConfluencePublishResult } from "../ConfluencePublishDialog";
+import { type ConfluencePublishResult } from "../confluencePublish";
 import { type ConfirmOptions } from "../ModalPrompts";
 import { type PromiseQueue } from "../promiseQueue";
 import { toast } from "../Toasts";
@@ -57,8 +57,8 @@ export function usePublish(deps: PublishDeps) {
 
   // A feature's page is published (specs/external-links/confluence-wiki.feature.md
   // "Publish a feature to Confluence"): the feature now links it, shown as
-  // saved, and the toast offers "Open page". Shared by the Confluence
-  // dialog and plugins' feature dialogs (qTest's Wiki & qTest one).
+  // saved, and the toast offers "Open page". For plugins' feature dialogs:
+  // Confluence's, and qTest's Wiki & qTest one.
   const confluencePublished = (data: ConfluencePublishResult) => {
     if (!selected) return;
     setFeature(featureFromResponse(data, selected));

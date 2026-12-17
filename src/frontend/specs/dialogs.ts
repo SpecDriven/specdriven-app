@@ -1,19 +1,12 @@
 // Which of the Specs tab's dialogs is open — the imports into a spec folder,
-// the publishing of a feature or a folder, extracting specs from code and
+// publishing a folder's proposed specs, extracting specs from code and
 // linking tests — kept apart from App.tsx like the open feature
 // (./openFeature.ts). The tree, the feature page and the palette's commands
 // open them; App.tsx still renders them.
 
-import type { FolderFeature } from "../ConfluenceFolderPublishDialog";
 import { createStore } from "./store";
 
 export interface SpecsDialogs {
-  /** Confluence (specs/external-links/confluence-wiki.feature.md): the publish dialog. */
-  confluencePublishOpen: boolean;
-  /** "Publish to Confluence…" on a folder ("Publish a folder's features to
-      Confluence"): the folder, as the sidebar names it, and its features —
-      null until the server says which pages they link. */
-  confluenceFolder: { path: string; label: string; features: FolderFeature[] | null } | null;
   /** Aha! (specs/external-links/aha-import.feature.md): the folder an open
       import lands in (null for the top level) — or null while the dialog is
       closed. */
@@ -38,8 +31,6 @@ export interface SpecsDialogs {
 }
 
 const store = createStore<SpecsDialogs>(() => ({
-  confluencePublishOpen: false,
-  confluenceFolder: null,
   ahaImportOpen: null,
   openSpecImportOpen: null,
   extractOpen: null,
@@ -48,8 +39,6 @@ const store = createStore<SpecsDialogs>(() => ({
   linkTestsOpen: false,
 }));
 
-export const setConfluencePublishOpen = store.field("confluencePublishOpen");
-export const setConfluenceFolder = store.field("confluenceFolder");
 export const setAhaImportOpen = store.field("ahaImportOpen");
 export const setOpenSpecImportOpen = store.field("openSpecImportOpen");
 export const setExtractOpen = store.field("extractOpen");

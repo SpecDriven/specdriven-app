@@ -5,8 +5,8 @@
 
 import { afterEach, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
-import { ConfluenceTemplateSetting, fetchConfluenceTemplate, putConfluenceTemplate } from "../src/frontend/ConfluenceTemplate";
-import { DEFAULT_CONFLUENCE_TEMPLATE } from "../src/server/confluenceTemplate";
+import { ConfluenceTemplateSetting, fetchConfluenceTemplate, putConfluenceTemplate } from "../src/plugins/builtin/confluence/ui/TemplateSetting";
+import { DEFAULT_CONFLUENCE_TEMPLATE } from "../src/plugins/builtin/confluence/server/template";
 
 const FILE = ".specdriven/confluence-page-template.xhtml";
 const realFetch = globalThis.fetch;
@@ -42,7 +42,7 @@ test("the row reads the data folder's template, with what is wrong with it when 
 test("there is no template to show with no data folder open, Confluence off, or no server", async () => {
   server(409, { error: "data repo not configured" });
   expect(await fetchConfluenceTemplate()).toBeNull();
-  server(403, { error: "Confluence is off; switch it on in Settings → Confluence." });
+  server(404, { error: "Not found" });
   expect(await fetchConfluenceTemplate()).toBeNull();
   server(200, { unexpected: true });
   expect(await fetchConfluenceTemplate()).toBeNull();

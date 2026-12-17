@@ -19,7 +19,6 @@ import {
   normalizeGithubAccount,
   normalizeScenarioPolarity,
   normalizeAhaImport,
-  normalizeConfluenceEnabled,
   normalizeResourceLinks,
   normalizeAutosaveSeconds,
   normalizeCodeGen,
@@ -154,7 +153,6 @@ import {
   renameFeature,
   renameFeatureFile,
   reprojectFeatures,
-  saveConfluencePage,
   saveFeature,
   saveFeatureTickets,
   savePullRequests,
@@ -233,7 +231,7 @@ import { FilesError, readFileText } from "./files";
 import { filesErrorResponse, filesHandlers, type RepoHandler } from "./filesRoutes";
 import { agentFiles } from "./agentFiles";
 import { readFile } from "node:fs/promises";
-import { currentImageName, imageMime, readImage, storeImage, MAX_IMAGE_BYTES } from "./images";
+import { imageMime, readImage, storeImage, MAX_IMAGE_BYTES } from "./images";
 import { StillReferenced, deleteImages, listImages } from "./imageCleanup";
 import {
   FILES_DIR,
@@ -254,44 +252,8 @@ import {
 import type { ProjectSettings } from "./members";
 import { createSpecsLink, removeSpecsLink, SpecsLinkError, specsLinkStatus } from "./specsLink";
 import { codeRepoCloneJob, CodeRepoCloneError, startCodeRepoClone, suggestedCloneUrl } from "./codeRepoClone";
-import { CONFLUENCE_PROGRAM, extractScenarios, QTEST_PROGRAM, serializeFeature, titleFromFileName } from "./parser";
-import type { ExternalLink, Feature } from "./parser";
-import {
-  attachFiles,
-  ConfluenceConflict,
-  ConfluenceError,
-  forgetResolvedParent,
-  publishFeaturePage,
-  resolveParentOnce,
-  withCallPause,
-  validateToken,
-  type PublishedPage,
-} from "./confluence";
-import { isConfluencePauseSeconds, MAX_CONFLUENCE_PAUSE_SECONDS, normalizeConfluencePauseSeconds } from "./confluencePause";
-import { normalizeConfluenceBase, onBase, parseParentPageUrl } from "./confluenceUrl";
-import {
-  attachmentNames,
-  isPublishScope,
-  renameAttachments,
-  renderFeatureStorage,
-  type PublishScope,
-} from "./confluenceStorage";
-import {
-  dataUrl,
-  featureHtmlFile,
-  publishFileName,
-  PUBLISH_WARNING_HEADER,
-  storageToHtml,
-  type PublishedFile,
-} from "./confluenceFile";
-import { publishTemplate, readConfluenceTemplate, writeConfluenceTemplate } from "./confluenceTemplateFile";
-import { zipEntries, type ZipEntry } from "../plugins/host/zip";
-import {
-  clearConfluenceToken,
-  confluenceToken,
-  listConfluenceTokens,
-  saveConfluenceToken,
-} from "./confluenceTokens";
+import { extractScenarios, QTEST_PROGRAM } from "./parser";
+import type { ExternalLink } from "./parser";
 import { AhaError, getAhaFeature, validateAhaKey } from "./aha";
 import { normalizeAhaBase, parseAhaRecordUrl, parseAhaRef } from "./ahaUrl";
 import { ahaToken, clearAhaToken, listAhaTokens, saveAhaToken } from "./ahaTokens";
@@ -302,6 +264,7 @@ import { interruptExtractions } from "./intentExtraction";
 import {
   classifySource,
   ImportError,
+  CONFLUENCE_OFF,
   JIRA_OFF,
   MAX_JIRA_SOURCES,
   MAX_WIKI_SOURCES,
@@ -408,7 +371,6 @@ const reloadLog = getLogger("reload");
 // long it took").
 const openLog = getLogger("open");
 const netsyncLog = getLogger("netsync");
-const confluenceLog = getLogger("confluence");
 
 /** One sync tick (pull + push saved), logged; a failed tick never throws. */
 async function syncTick(run: () => Promise<string>): Promise<void> {
@@ -1298,14 +1260,8 @@ async function stateFields(state: SpecDrivenState) {
     // Import from Aha! (specs/external-links/aha-import.feature.md): offered
     // only once switched on.
     ahaImport: normalizeAhaImport(state.ahaImport),
-    // Confluence (specs/external-links/confluence-wiki.feature.md): offered
-    // only once switched on. Jira's switch is its plugin's (`jiraEnabled`,
-    // with the legacy fields below).
-    confluenceEnabled: normalizeConfluenceEnabled(state.confluenceEnabled),
-    // The pause between a publish's calls to the wiki, in seconds
-    // (confluence-wiki.feature.md "Publishing pauses between its calls to
-    // the wiki").
-    confluencePauseSeconds: normalizeConfluencePauseSeconds(state.confluencePauseSeconds),
+    // Jira's and Confluence's switches are their plugins' (`jiraEnabled`,
+    // `confluenceEnabled`, with the legacy fields below).
     codeGen: normalizeCodeGen(state.codeGen),
     // Where "Start session" runs (specs/agents/claude.feature.md): the
     // remembered choice, or null for "desktop when it is there, else cli".
@@ -1317,10 +1273,10 @@ async function stateFields(state: SpecDrivenState) {
     // .feature.md), by rank, each saying whether its CLI is on PATH — what
     // the pane and the session dialog offer. A hosted worker runs none.
     // An agent a plugin provides is offered where that plugin is on.
-    // What Import from Jira/Wiki can read beyond Confluence pages
-    // (specs/app/plugins.feature.md "A plugin reads a kind of source for the
-    // import"): the kinds a plugin that is on here reads — "jira" while the
-    // Jira plugin is. The folder's ⋯ menu offers the Jira import by it.
+    // What Import from Jira/Wiki can read (specs/app/plugins.feature.md "A
+    // plugin reads a kind of source for the import"): the kinds a plugin
+    // that is on here reads — "jira" while the Jira plugin is, "wiki" while
+    // Confluence's is. The folder's ⋯ menu offers each import by it.
     importKinds: isHostedMode() || isDemoMode() ? [] : importReaders.kinds(pluginGate()),
     agents: isHostedMode() ? [] : agents.describe().filter((a) => a.plugin === "core" || (pluginGate()?.(a.plugin) ?? true)),
     // Marketplace plugins that would supply an agent, not installed, from
@@ -1600,7 +1556,6 @@ const putState: Handler = async (req) => {
     qtestLinks?: boolean;
     jiraEnabled?: boolean;
     confluenceEnabled?: boolean;
-    confluencePauseSeconds?: number;
     codeGen?: boolean;
     codeGenTarget?: string;
     deletePublished?: boolean;
@@ -1648,7 +1603,6 @@ const putState: Handler = async (req) => {
     body.qtestLinks === undefined &&
     body.jiraEnabled === undefined &&
     body.confluenceEnabled === undefined &&
-    body.confluencePauseSeconds === undefined &&
     body.codeGen === undefined &&
     body.codeGenTarget === undefined &&
     body.deletePublished === undefined &&
@@ -1670,7 +1624,7 @@ const putState: Handler = async (req) => {
     return json(
       {
         error:
-          "dataRepo, openCodeRepo, forgetCodeRepo, reloadFrequencySeconds, scenarioPreviewLines, autosaveIntervalSeconds, gitEngine, gitAccess, signedCommitRepos, showTestLinks, openTestsInIdea, ghostty, specsMcp, projectManagement, projectManagementTool, publishExternalLinks, ahaLinks, ahaImport, figmaLinks, qtestLinks, jiraEnabled, confluenceEnabled, confluencePauseSeconds, codeGen, codeGenTarget, deletePublished, assignments, featureFlags, scenarioPolarity, githubAccount, plugins, pluginSettings, roadmap, tasks, notebook, models, testing, googleCalendar, issues or syncServerUrl is required",
+          "dataRepo, openCodeRepo, forgetCodeRepo, reloadFrequencySeconds, scenarioPreviewLines, autosaveIntervalSeconds, gitEngine, gitAccess, signedCommitRepos, showTestLinks, openTestsInIdea, ghostty, specsMcp, projectManagement, projectManagementTool, publishExternalLinks, ahaLinks, ahaImport, figmaLinks, qtestLinks, jiraEnabled, confluenceEnabled, codeGen, codeGenTarget, deletePublished, assignments, featureFlags, scenarioPolarity, githubAccount, plugins, pluginSettings, roadmap, tasks, notebook, models, testing, googleCalendar, issues or syncServerUrl is required",
       },
       400,
     );
@@ -1990,27 +1944,14 @@ const putState: Handler = async (req) => {
   // Import from Aha! (specs/external-links/aha-import.feature.md) switches
   // the same way. qTest test case links (`qtestLinks`) are the qTest
   // plugin's switch, an alias of its profile entry (below).
-  // Confluence (specs/external-links/confluence-wiki.feature.md) switches the
-  // same opt-in way: off is an absent key. The Jira import (`jiraEnabled`)
-  // is the Jira plugin's switch, an alias of its profile entry like qTest's.
-  for (const key of ["ahaLinks", "ahaImport", "figmaLinks", "confluenceEnabled"] as const) {
+  // The Jira import (`jiraEnabled`) and Confluence (`confluenceEnabled`) are
+  // those plugins' switches, aliases of their profile entries like qTest's.
+  for (const key of ["ahaLinks", "ahaImport", "figmaLinks"] as const) {
     const value = body[key];
     if (value === undefined) continue;
     if (typeof value !== "boolean") return json({ error: `${key} must be a boolean` }, 400);
     if (value) state[key] = true;
     else delete state[key];
-  }
-  // The pause between a publish's calls to a Confluence wiki
-  // (specs/external-links/confluence-wiki.feature.md "Publishing pauses
-  // between its calls to the wiki"): seconds, a fraction allowed, 0 for none.
-  if (body.confluencePauseSeconds !== undefined) {
-    if (!isConfluencePauseSeconds(body.confluencePauseSeconds)) {
-      return json(
-        { error: `confluencePauseSeconds must be a number from 0 to ${MAX_CONFLUENCE_PAUSE_SECONDS}` },
-        400,
-      );
-    }
-    state.confluencePauseSeconds = normalizeConfluencePauseSeconds(body.confluencePauseSeconds);
   }
   // Code gen sessions (specs/agents/claude.feature.md): switched off here, the
   // app offers no way to run one — the default ON is an absent key.
@@ -2411,36 +2352,6 @@ function normalizeGitHubHost(value: unknown): string | null {
   return /^[a-z0-9.-]+(:\d+)?$/.test(host) ? host : null;
 }
 
-// Confluence (specs/external-links/confluence-wiki.feature.md): one personal
-// access token per wiki, kept on this device (src/server/confluenceTokens.ts),
-// checked against the wiki before it is kept. The list never carries a token.
-const getConfluenceTokens: Handler = async () => json({ tokens: await listConfluenceTokens() });
-
-const postConfluenceToken: Handler = async (req) => {
-  const body = (await req.json().catch(() => ({}))) as { base?: unknown; token?: unknown };
-  if (typeof body.token !== "string" || !body.token.trim() || body.token.length > 1024) {
-    return json({ error: "Paste a Confluence personal access token" }, 400);
-  }
-  const base = typeof body.base === "string" ? normalizeConfluenceBase(body.base) : null;
-  if (!base) {
-    return json({ error: "Enter the wiki's url, like https://wiki.acme.com or https://acme.com/wiki" }, 400);
-  }
-  try {
-    const { user } = await validateToken(base, body.token.trim());
-    await saveConfluenceToken({ base, token: body.token.trim(), user });
-    return json({ base, user });
-  } catch (e) {
-    return json({ error: (e as Error).message }, 400);
-  }
-};
-
-const deleteConfluenceToken: Handler = async (req) => {
-  const body = (await req.json().catch(() => ({}))) as { base?: unknown };
-  if (typeof body.base !== "string" || !body.base.trim()) return json({ error: "base is required" }, 400);
-  await clearConfluenceToken(body.base);
-  return json({ tokens: await listConfluenceTokens() });
-};
-
 // Aha! (specs/external-links/aha-import.feature.md "An Aha! API key is kept
 // per site on this device"): one API key per Aha! site, kept on this device
 // (src/server/ahaTokens.ts), checked against the site before it is kept.
@@ -2676,10 +2587,9 @@ const postOpenSpecImport = withDataDir(async (dir, req) => {
 
 // Import from Jira/Wiki (specs/jira-wiki-import.feature.md "A proposed title
 // and scenarios, reviewed before the feature is written"): the urls the
-// dialog collected — up to five Jira issues, read by the Jira plugin's
-// import reader, and five Confluence pages — are read with this device's
-// tokens and handed to an
-// agent plugin's one-shot turn, which proposes a title and up to fifteen
+// dialog collected — up to five Jira issues and five Confluence pages, read
+// by those plugins' import readers with this device's tokens — are handed to
+// an agent plugin's one-shot turn, which proposes a title and up to fifteen
 // scenarios; `exclude` names the ones already shown when the dialog asks
 // for the rest. Nothing is written here: the review step creates the file.
 // Not in the demo (no tokens, no agent) nor the hosted app.
@@ -2716,17 +2626,15 @@ const postImportPropose = withDataDir(async (dir, req) => {
   }
   // Each integration must be switched on for its sources to be read
   // (defense-in-depth beside the hidden menu item, like the Aha! 403 above).
-  const state = await readState(getAppRoot());
   const needsJira = only === "jira" || refs.some((r) => r.kind === "jira");
   const needsWiki = only === "wiki" || refs.some((r) => r.kind === "wiki");
-  // Jira is on while its plugin is, which is when there is a reader of
-  // issues for this folder (specs/jira-integration/jira-plugin.feature.md
-  // "Jira is on while the plugin is on").
+  // Jira and Confluence are on while their plugins are, which is when there
+  // is a reader of their sources for this folder (specs/jira-integration/
+  // jira-plugin.feature.md "Jira is on while the plugin is on").
   const jira = importReaders.get("jira", pluginGate());
   if (needsJira && !jira) return json({ error: JIRA_OFF }, 403);
-  if (needsWiki && !normalizeConfluenceEnabled(state.confluenceEnabled)) {
-    return json({ error: "Confluence is off; switch it on in Settings → Confluence." }, 403);
-  }
+  const wiki = importReaders.get("wiki", pluginGate());
+  if (needsWiki && !wiki) return json({ error: CONFLUENCE_OFF }, 403);
   const exclude = Array.isArray(body.exclude) ? body.exclude.filter((n): n is string => typeof n === "string") : [];
   const agent = typeof body.agent === "string" && body.agent ? body.agent : undefined;
   const model = typeof body.model === "string" ? body.model.trim() : "";
@@ -2734,7 +2642,7 @@ const postImportPropose = withDataDir(async (dir, req) => {
     return json({ error: `Not a model name: ${model.slice(0, 100)}` }, 400);
   }
   try {
-    const sources = await readSources(refs, { jira });
+    const sources = await readSources(refs, { jira, wiki });
     const proposal = await proposeFeature(sources, dir, { agent, exclude, ...(model ? { model } : {}) });
     const links: SourceLink[] = sources.map((s) => ({ kind: s.kind, url: s.url, title: s.title }));
     return json({ ...proposal, sources: links });
@@ -2746,9 +2654,9 @@ const postImportPropose = withDataDir(async (dir, req) => {
 
 // The sites an import can read from, by kind (specs/jira-wiki-import.feature
 // .md "The sources: up to five issues and five pages"): what each plugin
-// reader holds a token for — `{ jira: [{ base }] }` while the Jira plugin is
-// on — so the dialog says "no token for that site" before anything is sent.
-// Confluence's wikis are the core's own list (/api/confluence/tokens).
+// reader holds a token for — `{ jira: [{ base }], wiki: [{ base }] }` while
+// the Jira and the Confluence plugins are on — so the dialog says "no token
+// for that site" before anything is sent.
 const getImportSites: Handler = async () => {
   const gate = pluginGate();
   const sites: Record<string, { base: string }[]> = {};
@@ -2794,12 +2702,11 @@ const postImportCreate = withDataDir(async (dir, req) => {
       )
     : [];
   // The same switches guard the create step (a side turned off mid-review).
-  const state = await readState(getAppRoot());
   if (sources.some((s) => s.kind === "jira") && !importReaders.get("jira", pluginGate())) {
     return json({ error: JIRA_OFF }, 403);
   }
-  if (sources.some((s) => s.kind === "wiki") && !normalizeConfluenceEnabled(state.confluenceEnabled)) {
-    return json({ error: "Confluence is off; switch it on in Settings → Confluence." }, 403);
+  if (sources.some((s) => s.kind === "wiki") && !importReaders.get("wiki", pluginGate())) {
+    return json({ error: CONFLUENCE_OFF }, 403);
   }
   const folder = typeof body.folder === "string" ? body.folder.trim().replace(/^\/+|\/+$/g, "") : "";
   const plan = planImportedFeature(title, scenarios, sources);
@@ -2819,302 +2726,6 @@ const postImportCreate = withDataDir(async (dir, req) => {
   }
 });
 
-
-// Publish a feature as a Confluence page under a parent page: created the
-// first time, a new version after that. The page is then linked from the
-// feature — a `[Confluence:<id>](url)` line under its heading, saved the way
-// the editor saves the qTest link. The page's version, and the parent it
-// went under, are recorded in the feature's document — each feature its
-// own parent, offered again next time, never in the markdown — so a page
-// changed in Confluence since (its version past the record) is not replaced
-// unless `force` says the user chose to: the conflict is answered as a 409
-// the dialog turns into a question.
-const postPublishConfluence = withDataDir(async (dir, req, params) => {
-  if (!normalizeConfluenceEnabled((await readState(getAppRoot())).confluenceEnabled)) {
-    return json({ error: "Confluence is off; switch it on in Settings → Confluence." }, 403);
-  }
-  const body = (await req.json().catch(() => ({}))) as { parentUrl?: unknown; scope?: unknown; force?: unknown };
-  const scope = body.scope ?? "all";
-  const force = body.force === true;
-  if (!isPublishScope(scope)) return json({ error: "scope must be all or published" }, 400);
-  const parentUrl = typeof body.parentUrl === "string" ? body.parentUrl.trim() : "";
-  const ref = parseParentPageUrl(parentUrl);
-  if (!ref) {
-    return json(
-      { error: "Paste the parent page's url, like https://wiki.acme.com/spaces/ABC/pages/99999/Parent" },
-      400,
-    );
-  }
-  const record = await confluenceToken(ref.base);
-  if (!record) {
-    return json({ error: `No Confluence token for ${ref.base} — add one in Settings → Confluence` }, 401);
-  }
-  const view = await readFeatureView(dir, params.file!);
-  if (!view) return json({ error: "Feature not found" }, 404);
-  const feature = view.parsed;
-  const title = (feature.name.trim() || titleFromFileName(params.file!)).slice(0, 255);
-  const linked = feature.confluence;
-  const existingPageId =
-    linked && /^\d+$/.test(linked.ticket) && onBase(linked.url, ref.base) ? linked.ticket : undefined;
-  // The version the app last published, when the record is that page's.
-  const lastVersion =
-    existingPageId !== undefined && feature.confluencePage?.id === existingPageId
-      ? feature.confluencePage.version
-      : undefined;
-  // The page groups by polarity when the setting says so
-  // (specs/ui/scenario-polarity.feature.md).
-  const state = await readState(getAppRoot());
-  const polarity = normalizeScenarioPolarity(state.scenarioPolarity);
-  // The page is laid out by the data repo's template — the built-in one
-  // unless it keeps its own ("The page's layout is a template, edited in
-  // Settings"). One with a problem refuses the publish before anything is
-  // asked of the wiki.
-  const layout = await publishTemplate(dir);
-  if ("error" in layout) return json({ error: layout.error }, 400);
-  // Every call this publish makes to the wiki — the parent lookup, the page,
-  // its attachments — waits out the pause set in Settings → Confluence since
-  // the last one, this publish's or the one before it in a folder's run.
-  const pauseMs = normalizeConfluencePauseSeconds(state.confluencePauseSeconds) * 1000;
-  // The images the page shows (specs/images.feature.md) go up as its
-  // attachments, each named by the bytes it holds: a stored name carries a
-  // hash of the file as it was stored, and one edited in place since keeps
-  // that name, so the page refers to such a file by the name its current
-  // bytes earn. An attachment already there under the name is the same
-  // file and is left alone.
-  const rendered = renderFeatureStorage(feature, scope, { polarity, template: layout.template });
-  const images = await Promise.all(
-    attachmentNames(rendered).map(async (stored) => {
-      const bytes = await readImage(dir, stored);
-      const name = bytes ? currentImageName(stored, bytes) : stored;
-      return { stored, name, mime: imageMime(name), bytes };
-    }),
-  );
-  const xhtml = renameAttachments(rendered, new Map(images.map((i) => [i.stored, i.name])));
-  let page: PublishedPage;
-  try {
-    page = await withCallPause(pauseMs, async () => {
-      // The parent is looked up once for a run of publishes under it.
-      const parent = await resolveParentOnce(ref.base, record.token, ref);
-      return publishFeaturePage({
-        base: ref.base,
-        token: record.token,
-        parent,
-        title,
-        body: xhtml,
-        existingPageId,
-        lastVersion,
-        force,
-      });
-    });
-  } catch (e) {
-    if (e instanceof ConfluenceConflict) return json({ error: e.message, conflict: e.conflict }, 409);
-    // A refusal a moved or deleted parent would explain: the next publish
-    // looks the parent up afresh.
-    if (e instanceof ConfluenceError && [400, 403, 404].includes(e.details?.status ?? 0)) forgetResolvedParent(ref);
-    // The client already logged the call that failed; the details go to the
-    // dialog's detail box.
-    if (e instanceof ConfluenceError) return json({ error: e.message, ...(e.details ? { details: e.details } : {}) }, e.status);
-    confluenceLog.error("Publishing to Confluence failed", { "feature.file": params.file!, ...errorAttributes(e) });
-    return json({ error: (e as Error).message }, 502);
-  }
-  // The page is published whether or not its images can be attached: a
-  // failure here is reported as a warning, not an error.
-  const warnings: string[] = [];
-  const missing = images.filter((i) => i.bytes === null).map((i) => i.stored);
-  if (missing.length > 0) warnings.push(`Not stored in the data repo, so not attached: ${missing.join(", ")}`);
-  try {
-    await withCallPause(pauseMs, () =>
-      attachFiles(
-        ref.base,
-        record.token,
-        page.id,
-        images.flatMap((i) => (i.bytes ? [{ name: i.name, mime: i.mime, bytes: i.bytes }] : [])),
-      ),
-    );
-  } catch (e) {
-    warnings.push(`The page's images were not attached: ${(e as Error).message}`);
-  }
-  const result = { id: page.id, url: page.url, created: page.created, version: page.version, title, parentUrl };
-  const link = { program: CONFLUENCE_PROGRAM, ticket: page.id, url: page.url };
-  const warned = () => (warnings.length > 0 ? { warning: warnings.join(" ") } : {});
-  // The page's version now, kept in the document for the next publish's
-  // check, with the parent for the next dialog; the link line is saved
-  // first, as before, when it changed.
-  const recorded = () => saveConfluencePage(dir, params.file!, { id: page.id, version: page.version, parentUrl });
-  try {
-    if (linked && linked.ticket === link.ticket && linked.url === link.url) {
-      return json({ ...(await recorded()), ...result, ...warned(), message: "page link unchanged" });
-    }
-    const next: Feature = { ...feature, confluence: link };
-    const saved = await saveFeature(dir, params.file!, serializeFeature(next));
-    return json({ ...saved, ...(await recorded()), ...result, ...warned() });
-  } catch (e) {
-    // The page is in Confluence; only the link back could not be written.
-    warnings.push(`The page link was not saved: ${(e as Error).message}`);
-    return json({ ...view, ...result, ...warned() });
-  }
-});
-
-// The page's template in Settings → Confluence
-// (specs/external-links/confluence-wiki.feature.md "The page's layout is a
-// template, edited in Settings"): the data repo's own, or the built-in one
-// while it keeps none — with what is wrong with it, when a file edited by
-// hand has a problem.
-const getConfluenceTemplate = withDataDir(async (dir) => {
-  if (!normalizeConfluenceEnabled((await readState(getAppRoot())).confluenceEnabled)) {
-    return json({ error: "Confluence is off; switch it on in Settings → Confluence." }, 403);
-  }
-  return json(await readConfluenceTemplate(dir));
-});
-
-// Saving it: a local write the reload cron commits and pushes, like an
-// agent's model list, so the team publishes with one layout. A template
-// with a problem is refused and the one before it kept; the built-in text,
-// or none, takes the repo's own file away.
-const putConfluenceTemplate = withDataDir(async (dir, req) => {
-  if (!normalizeConfluenceEnabled((await readState(getAppRoot())).confluenceEnabled)) {
-    return json({ error: "Confluence is off; switch it on in Settings → Confluence." }, 403);
-  }
-  const body = (await req.json().catch(() => null)) as { template?: unknown } | null;
-  if (typeof body?.template !== "string") return json({ error: "template is required" }, 400);
-  try {
-    return json(await writeConfluenceTemplate(dir, body.template));
-  } catch (e) {
-    return json({ error: (e as Error).message }, 400);
-  }
-});
-
-// What "Publish to Confluence…" on a folder needs to know of its features
-// (specs/external-links/confluence-wiki.feature.md "Publish a folder's
-// features to Confluence"): each feature under the folder, its subfolders'
-// included, with the page it links and the parent it was last published
-// under. The dialog then publishes them one by one through the feature's
-// own route.
-const getFolderConfluence = withDataDir(async (dir, _req, params) => {
-  if (!normalizeConfluenceEnabled((await readState(getAppRoot())).confluenceEnabled)) {
-    return json({ error: "Confluence is off; switch it on in Settings → Confluence." }, 403);
-  }
-  const prefix = `${params.path!.replace(/\/+$/, "")}/`;
-  const listed = (await listFeatures(dir)).filter((f) => f.fileName.startsWith(prefix));
-  const features = await Promise.all(
-    listed.map(async (f) => {
-      const parsed = (await readFeatureView(dir, f.fileName))?.parsed;
-      return {
-        file: f.fileName,
-        name: f.name,
-        ...(parsed?.confluence ? { linkedUrl: parsed.confluence.url } : {}),
-        ...(parsed?.confluencePage?.parentUrl ? { parentUrl: parsed.confluencePage.parentUrl } : {}),
-      };
-    }),
-  );
-  return json({ features });
-});
-
-// A feature's page as a file (specs/external-links/confluence-wiki.feature.md
-// "Publish a feature to a file"): the body the wiki would get, as HTML that
-// stands on its own — the images the app stores embedded — or null for a
-// feature that is not there. `missing` names the images the data repo has
-// not got, which show as their alt text. `template` is the page's layout,
-// read once for a folder's worth of files.
-async function featurePageFile(
-  dir: string,
-  file: string,
-  scope: PublishScope,
-  polarity: boolean,
-  template: string,
-): Promise<{ page: PublishedFile; missing: string[] } | null> {
-  const view = await readFeatureView(dir, file);
-  if (!view) return null;
-  const feature = view.parsed;
-  const title = feature.name.trim() || titleFromFileName(file);
-  const rendered = renderFeatureStorage(feature, scope, { polarity, template });
-  const urls = new Map<string, string | null>();
-  for (const stored of attachmentNames(rendered)) {
-    const bytes = await readImage(dir, stored);
-    urls.set(stored, bytes ? dataUrl(imageMime(stored), bytes) : null);
-  }
-  const html = featureHtmlFile(title, storageToHtml(rendered, (name) => urls.get(name) ?? null));
-  const missing = [...urls].flatMap(([name, url]) => (url === null ? [name] : []));
-  return { page: { name: publishFileName(file), html }, missing };
-}
-
-/** A file answered as a download: opaque bytes, never rendered in the app's origin. */
-function download(bytes: Uint8Array<ArrayBuffer>, name: string, warnings: string[]): Response {
-  const ascii = name.replace(/[^\x20-\x7e]|["\\]/g, "_");
-  return new Response(bytes, {
-    headers: {
-      "content-type": "application/octet-stream",
-      "content-disposition": `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(name)}`,
-      "cache-control": "no-store",
-      "content-security-policy": "default-src 'none'; sandbox",
-      "x-content-type-options": "nosniff",
-      // What the dialog says beside the saved file; a header holds no line break or non-ASCII.
-      ...(warnings.length > 0 ? { [PUBLISH_WARNING_HEADER]: encodeURIComponent(warnings.join(" ")) } : {}),
-    },
-  });
-}
-
-const missingImages = (names: string[]) => `Not stored in the data repo, so not shown: ${names.join(", ")}`;
-
-// Publish a feature to a file instead of the wiki: for a Confluence the app
-// cannot reach through its API. Nothing is asked of Confluence and no token
-// is read; the feature is left as it was — a file is no page to link, and
-// no version to record.
-const postPublishConfluenceFile = withDataDir(async (dir, req, params) => {
-  const state = await readState(getAppRoot());
-  if (!normalizeConfluenceEnabled(state.confluenceEnabled)) {
-    return json({ error: "Confluence is off; switch it on in Settings → Confluence." }, 403);
-  }
-  const body = (await req.json().catch(() => ({}))) as { scope?: unknown };
-  const scope = body.scope ?? "all";
-  if (!isPublishScope(scope)) return json({ error: "scope must be all or published" }, 400);
-  const layout = await publishTemplate(dir);
-  if ("error" in layout) return json({ error: layout.error }, 400);
-  const polarity = normalizeScenarioPolarity(state.scenarioPolarity);
-  const made = await featurePageFile(dir, params.file!, scope, polarity, layout.template);
-  if (!made) return json({ error: "Feature not found" }, 404);
-  const warnings = made.missing.length > 0 ? [missingImages(made.missing)] : [];
-  return download(new TextEncoder().encode(made.page.html), made.page.name, warnings);
-});
-
-// A folder's features to files ("Publish a folder's features to files"): one
-// zip, each feature its own HTML file under the path it has within the
-// folder. `files` names the features to put in — the ones the dialog left
-// checked — and absent means all of them.
-const postPublishFolderConfluenceFile = withDataDir(async (dir, req, params) => {
-  const state = await readState(getAppRoot());
-  if (!normalizeConfluenceEnabled(state.confluenceEnabled)) {
-    return json({ error: "Confluence is off; switch it on in Settings → Confluence." }, 403);
-  }
-  const body = (await req.json().catch(() => ({}))) as { scope?: unknown; files?: unknown };
-  const scope = body.scope ?? "all";
-  if (!isPublishScope(scope)) return json({ error: "scope must be all or published" }, 400);
-  if (body.files !== undefined && !(Array.isArray(body.files) && body.files.every((f) => typeof f === "string"))) {
-    return json({ error: "files must be a list of feature files" }, 400);
-  }
-  const folder = params.path!.replace(/\/+$/, "");
-  const prefix = `${folder}/`;
-  const wanted = body.files === undefined ? null : new Set(body.files as string[]);
-  const listed = (await listFeatures(dir)).filter(
-    (f) => f.fileName.startsWith(prefix) && (wanted === null || wanted.has(f.fileName)),
-  );
-  if (listed.length === 0) return json({ error: "No features to publish in this folder" }, 400);
-  const layout = await publishTemplate(dir);
-  if ("error" in layout) return json({ error: layout.error }, 400);
-  const polarity = normalizeScenarioPolarity(state.scenarioPolarity);
-  const entries: ZipEntry[] = [];
-  const missing: string[] = [];
-  for (const f of listed) {
-    const made = await featurePageFile(dir, f.fileName, scope, polarity, layout.template);
-    if (!made) continue;
-    const within = f.fileName.slice(prefix.length).split("/").slice(0, -1);
-    entries.push({ path: [...within, made.page.name].join("/"), data: new TextEncoder().encode(made.page.html) });
-    for (const name of made.missing) if (!missing.includes(name)) missing.push(name);
-  }
-  const name = `${folder.split("/").pop() || "features"}-confluence.zip`;
-  const zip = zipEntries(entries) as Uint8Array<ArrayBuffer>;
-  return download(zip, name, missing.length > 0 ? [missingImages(missing)] : []);
-});
 
 // Signing out (specs/user-info-settings.feature.md "sign out from the user
 // menu") forgets the app's own token. The GitHub CLI's account is a Git
@@ -5306,11 +4917,6 @@ const coreRoutes: [method: string, pattern: string, handler: Handler][] = [
   ["POST", "/api/folder-kind", unlessHosted(postFolderKind)],
   ["GET", "/api/folder/init-specs", unlessHosted(getInitSpecs)],
   ["POST", "/api/folder/init-specs", unlessHosted(postInitSpecs)],
-  ["GET", "/api/confluence/tokens", unlessHosted(getConfluenceTokens)],
-  ["POST", "/api/confluence/tokens", unlessHosted(postConfluenceToken)],
-  ["DELETE", "/api/confluence/tokens", unlessHosted(deleteConfluenceToken)],
-  ["GET", "/api/confluence/template", unlessHosted(getConfluenceTemplate)],
-  ["PUT", "/api/confluence/template", unlessHosted(putConfluenceTemplate)],
   ["GET", "/api/aha/tokens", unlessHosted(getAhaTokens)],
   ["POST", "/api/aha/tokens", unlessHosted(postAhaToken)],
   ["DELETE", "/api/aha/tokens", unlessHosted(deleteAhaToken)],
@@ -5386,10 +4992,6 @@ const coreRoutes: [method: string, pattern: string, handler: Handler][] = [
   ["GET", "/api/files/search", unlessHosted(codeRepoFiles.search)],
   ["GET", "/api/features/:file", getFeature],
   ["PUT", "/api/features/:file", putFeature],
-  ["POST", "/api/features/:file/confluence", unlessHosted(postPublishConfluence)],
-  ["POST", "/api/features/:file/confluence/file", unlessHosted(postPublishConfluenceFile)],
-  ["GET", "/api/folders/:path/confluence", unlessHosted(getFolderConfluence)],
-  ["POST", "/api/folders/:path/confluence/file", unlessHosted(postPublishFolderConfluenceFile)],
   ["DELETE", "/api/features/:file", deleteFeatureRoute],
   ["POST", "/api/folders", postFolders],
   ["DELETE", "/api/folders/:path", deleteFolderRoute],

@@ -59,7 +59,6 @@ import { pushHint, useSyncProblem } from "../syncProblem";
 import { scenarioMovesInto } from "../tree";
 import { attributeFilterLabel, scenarioMatches } from "../treeFilter";
 import { folderCrumbs } from "./crumbs";
-import { setConfluencePublishOpen } from "./dialogs";
 import { DESC_HEIGHT_KEY, DESC_MIN, clampDescHeight, storeEditorHeight } from "./editorHeight";
 import { useEditorState } from "./editorState";
 import {
@@ -145,7 +144,6 @@ export function FeaturePage({ app, actions }: { app: TabApp; actions: SpecsActio
     cloneTreeScenario,
     closeDescriptionEditor,
     codeGen,
-    confluenceEnabled,
     demo,
     descPaneRef,
     descSaved,
@@ -390,20 +388,8 @@ export function FeaturePage({ app, actions }: { app: TabApp; actions: SpecsActio
                   disabled: publishing !== null,
                   onSelect: () => void publish(),
                 },
-                // "Publish to Confluence…" only while Confluence is
-                // switched on in Settings (confluence-wiki.feature.md).
-                ...(confluenceEnabled
-                  ? [
-                      {
-                        id: "confluence",
-                        label: "Publish to Confluence…",
-                        icon: <BookOpen size={13} />,
-                        onSelect: () => setConfluencePublishOpen(true),
-                      },
-                    ]
-                  : []),
                 // What plugins add (src/plugins/client/featureActions.ts):
-                // qTest's "Publish qTest Test Cases…", say.
+                // Confluence's "Publish to Confluence…", say.
                 ...visibleFeatureActions(pluginActions, { file: selected, feature, demo, hosted }).map((a) => ({
                   id: `plugin:${a.id}`,
                   label: a.label,

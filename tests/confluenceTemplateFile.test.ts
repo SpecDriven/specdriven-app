@@ -7,13 +7,13 @@ import { test, expect, beforeEach, afterEach } from "bun:test";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DEFAULT_CONFLUENCE_TEMPLATE } from "../src/server/confluenceTemplate";
+import { DEFAULT_CONFLUENCE_TEMPLATE } from "../src/plugins/builtin/confluence/server/template";
 import {
   CONFLUENCE_TEMPLATE_FILE,
   publishTemplate,
   readConfluenceTemplate,
   writeConfluenceTemplate,
-} from "../src/server/confluenceTemplateFile";
+} from "../src/plugins/builtin/confluence/server/templateFile";
 
 const OWN = "<h1>{{feature}}</h1>\n{{#scenarios}}\n<h2>{{name}}</h2>\n{{body}}\n{{/scenarios}}";
 

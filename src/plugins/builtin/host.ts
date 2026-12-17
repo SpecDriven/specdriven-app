@@ -6,6 +6,8 @@
 import type { Context, Plugin } from "../kernel";
 import type { PluginManifest } from "../manifest";
 import type { HostConfig } from "../host/loader";
+import confluence from "./confluence/host";
+import { manifest as confluenceManifest } from "./confluence/manifest";
 import issues from "./issues/host";
 import { manifest as issuesManifest } from "./issues/manifest";
 import notebook from "./notebook/host";
@@ -61,6 +63,9 @@ export const builtinHostPlugins: HostPlugin[] = [
   { manifest: selfFixManifest, plugin: selfFix },
   // The folder's code repository: nothing of its own in the data folder.
   { manifest: projectManifest, plugin: project },
+  // Confluence: the page's template is the only thing it keeps in the data
+  // folder, and a folder without one publishes too — so nothing to pick it by.
+  { manifest: confluenceManifest, plugin: confluence },
   // The coding agents are marketplace plugins (specs/agents/agent-plugins
   // .feature.md): the app installs them where it finds their commands
   // (src/plugins/host/autoInstall.ts).

@@ -4,6 +4,7 @@
 // without pulling in a plugin's code.
 
 import type { PluginManifest } from "../manifest";
+import { manifest as confluence } from "./confluence/manifest";
 import { manifest as issues } from "./issues/manifest";
 import { manifest as notebook } from "./notebook/manifest";
 import { manifest as project } from "./project/manifest";
@@ -22,6 +23,7 @@ export const builtinManifests: readonly PluginManifest[] = [
   tests,
   selfFix,
   project,
+  confluence,
 ];
 
 /** The manifest of a built-in plugin, by id. */

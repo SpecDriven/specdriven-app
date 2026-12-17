@@ -18,6 +18,20 @@
 // route renames one whose bytes have moved on with renameAttachments).
 
 import {
+  escapeXml,
+  markdownSyntax,
+  parseTestRef,
+  renderTestInEditor,
+  scenarioNumbers,
+  storedImageName,
+  webLinkEnd,
+  type Feature,
+  type PublishScope,
+  type Scenario,
+} from "../../../sdk/host";
+import { DEFAULT_CONFLUENCE_TEMPLATE, renderTemplate, type TemplateView } from "./template";
+
+const {
   BLOCK_START,
   HR,
   INLINE,
@@ -26,28 +40,11 @@ import {
   imageTagAttrs,
   listLine,
   listRun,
-  type ListNode,
   safeUrl,
   spanStyle,
   spanStyleDeclarations,
-} from "../frontend/markdownSyntax";
-import { renderTestInEditor } from "../frontend/testref";
-import { webLinkEnd } from "../frontend/weblinks";
-import { DEFAULT_CONFLUENCE_TEMPLATE, renderTemplate, type TemplateView } from "./confluenceTemplate";
-import { storedImageName } from "./images";
-import { parseTestRef, scenarioNumbers, type Feature, type Scenario } from "./parser";
-
-/** Which scenarios a page holds: every one, or only the published. */
-export type PublishScope = "all" | "published";
-
-export function isPublishScope(value: unknown): value is PublishScope {
-  return value === "all" || value === "published";
-}
-
-/** Text as XML character data or an attribute value. */
-export function escapeXml(text: string): string {
-  return text.replace(/[&<>"']/g, (c) => `&${{ "&": "amp", "<": "lt", ">": "gt", '"': "quot", "'": "#39" }[c]};`);
-}
+} = markdownSyntax;
+type ListNode = markdownSyntax.ListNode;
 
 /** A code macro: the text in CDATA, a `]]>` inside it split across two sections. */
 function codeMacro(code: string, language?: string): string {
@@ -284,7 +281,7 @@ export interface RenderOptions {
    */
   polarity?: boolean;
   /**
-   * The page's layout (./confluenceTemplate.ts): the data repo's own
+   * The page's layout (./template.ts): the data repo's own
    * template, or the built-in one when it keeps none. A template with a
    * problem (templateProblem) is the caller's to refuse.
    */

@@ -1,6 +1,6 @@
 // The markdown the app renders, as patterns: shared by the React preview
 // (./markdown.tsx) and the Confluence page renderer
-// (src/server/confluenceStorage.ts), so a feature reads the same in both.
+// (the Confluence plugin's), so a feature reads the same in both.
 // Pure and DOM-free.
 
 import { TEST_REF_RE } from "./testref";

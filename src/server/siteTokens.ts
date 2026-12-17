@@ -1,8 +1,8 @@
 // The Promise forms of the SiteTokens service
 // (src/server/persistence/Credentials.ts) for one kind of site.
-// confluenceTokens.ts and ahaTokens.ts each make one and export its
-// functions under the names the app and the tests use; a plugin makes its
-// own (Jira's and qTest's, in the `jira` and `qtest` marketplace plugins).
+// ahaTokens.ts makes one and exports its functions under the names the app
+// and the tests use; a plugin makes its own (Confluence's built-in plugin,
+// and qTest's, in the `qtest` marketplace plugin).
 //
 // The default backend is a 0600 JSON file under the app's home; the desktop
 // app swaps in an OS-encrypted one (Electron safeStorage) through
@@ -34,10 +34,6 @@ export interface SiteTokenFunctions {
   save(record: SiteTokenRecord): Promise<void>;
   /** Forget a site's token. */
   clear(base: string): Promise<void>;
-  /** Hear every change to the saved records; null stops it. */
-  onChanged(fn: ((records: SiteTokenRecord[]) => void) | null): void;
-  /** The records, tokens included, as a 0600 file at `path`; answers the path. */
-  exportTo(path: string): Promise<string>;
 }
 
 /**
@@ -51,7 +47,6 @@ export function setSiteTokenBackendFactory(factory: ((kind: SiteTokenKind) => Si
 }
 
 export function siteTokens(kind: SiteTokenKind): SiteTokenFunctions {
-  let listener: ((records: SiteTokenRecord[]) => void) | null = null;
   const where = (fixedPath?: string) => fixedPath ?? siteTokenPath(kind);
   const on = <A>(use: (store: SiteTokenStore) => Effect.Effect<A, Throwable>): Promise<A> =>
     run(SiteTokens.use((sites) => use(sites.store(kind))));
@@ -69,19 +64,10 @@ export function siteTokens(kind: SiteTokenKind): SiteTokenFunctions {
     list: async () => (await on((store) => store.all)).map(({ base, user }) => ({ base, user })),
     token: (base) => on((store) => store.find(base)),
     async save(record) {
-      const now = await on((store) => store.save(record));
-      listener?.(now);
+      await on((store) => store.save(record));
     },
     async clear(base) {
-      const now = await on((store) => store.clear(base));
-      listener?.(now);
-    },
-    onChanged(fn) {
-      listener = fn;
-    },
-    async exportTo(path) {
-      await run(siteTokenFile.save(path, await on((store) => store.all)));
-      return path;
+      await on((store) => store.clear(base));
     },
   };
 }

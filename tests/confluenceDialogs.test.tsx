@@ -1,14 +1,16 @@
 // specs/external-links/confluence-wiki.feature.md as static markup: the
 // publish dialog (the parent page, which scenarios go in, Publish) and the
 // Settings → Confluence form (the wikis with a token, and how to add one).
-// App.tsx owns the open state, the menu entry and the chip.
+// The menu entries and the open state are in confluencePlugin.test.tsx.
 import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
-import { ConfluenceConflictNotice, ConfluencePublishDialog, parentUrlProblem } from "../src/frontend/ConfluencePublishDialog";
-import { ConfluencePause, ConfluenceTokens } from "../src/frontend/ConfluenceToken";
-import { pauseSecondsFromDraft } from "../src/server/confluencePause";
-import { ConfluenceTemplateEditor, TemplatePlaceholders, templateEditState } from "../src/frontend/ConfluenceTemplate";
-import { DEFAULT_CONFLUENCE_TEMPLATE, TEMPLATE_PLACEHOLDERS } from "../src/server/confluenceTemplate";
+import { ConfluenceConflictNotice, parentUrlProblem, type ConfluencePublishResult, type PublishOutcome } from "../src/frontend/confluencePublish";
+import { ConfluencePublishDialog } from "../src/plugins/builtin/confluence/ui/PublishDialog";
+import { ConfluencePause } from "../src/plugins/builtin/confluence/ui/ConfluencePause";
+import { ConfluenceTokens } from "../src/plugins/builtin/confluence/ui/ConfluenceToken";
+import { pauseSecondsFromDraft } from "../src/server/callPause";
+import { ConfluenceTemplateEditor, TemplatePlaceholders, templateEditState } from "../src/plugins/builtin/confluence/ui/TemplateSetting";
+import { DEFAULT_CONFLUENCE_TEMPLATE, TEMPLATE_PLACEHOLDERS } from "../src/plugins/builtin/confluence/server/template";
 import {
   commonParentUrl,
   ConfluenceFolderPublishDialog,
@@ -17,8 +19,7 @@ import {
   publishEach,
   type FolderFeature,
   type RowState,
-} from "../src/frontend/ConfluenceFolderPublishDialog";
-import type { ConfluencePublishResult, PublishOutcome } from "../src/frontend/ConfluencePublishDialog";
+} from "../src/plugins/builtin/confluence/ui/FolderPublishDialog";
 import { dispositionFileName } from "../src/frontend/saveFile";
 
 const html = (el: React.ReactElement) => renderToStaticMarkup(el);

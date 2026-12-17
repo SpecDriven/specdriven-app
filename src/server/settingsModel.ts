@@ -171,19 +171,17 @@ export interface SpecDrivenState {
    */
   jiraEnabled?: boolean;
   /**
-   * Turn Confluence on (specs/external-links/confluence-wiki.feature.md,
-   * jira-wiki-import.feature.md); absent means OFF. Off hides "Publish to
-   * Confluence…" and the Confluence import, the publish and import routes
-   * refuse, and the Confluence MCP server is not handed to agent sessions.
-   * The Confluence tokens already saved stay.
+   * Confluence's switch (specs/external-links/confluence-wiki.feature.md
+   * "Confluence is on while the plugin is on") as a file from before
+   * Confluence was a plugin kept it: true puts `confluence` in the plugin
+   * lists, and the key goes (src/plugins/profile.ts). Still the name `PUT
+   * /api/state` and `GET /api/state` use for the plugin's switch.
    */
   confluenceEnabled?: boolean;
   /**
-   * How long (seconds, a fraction allowed) publishing to Confluence waits
-   * between one call to the wiki and the next (specs/external-links/
-   * confluence-wiki.feature.md "Publishing pauses between its calls to the
-   * wiki", src/server/confluencePause.ts). 0 is no pause; absent means the
-   * 1.5 second default.
+   * The pause between a publish's calls to a wiki, in seconds, from before
+   * the Confluence plugin kept it in its own settings (`pluginSettings
+   * .confluence.confluencePauseSeconds`, copied from here once).
    */
   confluencePauseSeconds?: number;
   /**
@@ -491,13 +489,6 @@ export function normalizeResourceLinks(value: unknown): boolean {
     (specs/external-links/aha-import.feature.md): OFF unless explicitly
     turned on, like the Aha! links. */
 export function normalizeAhaImport(value: unknown): boolean {
-  return value === true;
-}
-
-/** Effective Confluence setting (specs/external-links/confluence-wiki
-    .feature.md, jira-wiki-import.feature.md): OFF unless explicitly turned on,
-    like the Aha! import. */
-export function normalizeConfluenceEnabled(value: unknown): boolean {
   return value === true;
 }
 

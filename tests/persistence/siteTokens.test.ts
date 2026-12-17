@@ -9,11 +9,11 @@ import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SiteTokens } from "../../src/server/persistence/Credentials";
+import { CONFLUENCE_TOKENS } from "../../src/plugins/builtin/confluence/server/tokens";
 import { sameJiraBase } from "../../src/server/jiraUrl";
 import { sameQtestBase } from "../../src/server/qtestUrl";
 import {
   AHA_TOKENS,
-  CONFLUENCE_TOKENS,
   parseSiteRecords,
   type SiteTokenBackend,
   type SiteTokenKind,

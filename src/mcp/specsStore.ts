@@ -24,7 +24,7 @@ import {
   isFeatureFile,
   walk,
 } from "../server/walk";
-import { ToolError } from "./confluenceTools";
+import { ToolError } from "./toolText";
 import { buildModel, type FolderMeta, type SpecModel } from "./specsModel";
 
 /** The project's settings file in a spec folder, and the name it had before (src/server/members.ts). */

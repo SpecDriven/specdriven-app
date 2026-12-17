@@ -1,5 +1,5 @@
 // Automates specs/external-links/confluence-wiki.feature.md through the
-// routes: a token per wiki kept on this device after Confluence accepts it,
+// Confluence plugin's routes (src/plugins/builtin/confluence): a token per wiki kept on this device after Confluence accepts it,
 // a feature published as a page under a parent page — created, then updated
 // — and linked back from the feature. Confluence is a loopback stub that
 // keeps its pages in memory, answers as Server / Data Center 7.19 does, and
@@ -16,8 +16,6 @@ import { readState, writeState } from "../src/server/state";
 import { queryLogs } from "../src/server/logs";
 import { unzip } from "../src/plugins/host/zip";
 import {
-  BODY_EXCERPT_CHARS,
-  bodyExcerpt,
   forgetCallPauses,
   forgetResolvedParent,
   getPage,
@@ -26,21 +24,19 @@ import {
   resolveParentOnce,
   withCallPause,
   type PaceClock,
-} from "../src/server/confluence";
-import {
-  DEFAULT_CONFLUENCE_PAUSE_SECONDS,
-  isConfluencePauseSeconds,
-  MAX_CONFLUENCE_PAUSE_SECONDS,
-  normalizeConfluencePauseSeconds,
-  pauseBefore,
-} from "../src/server/confluencePause";
-import { DEFAULT_CONFLUENCE_TEMPLATE } from "../src/server/confluenceTemplate";
+} from "../src/plugins/builtin/confluence/server/confluence";
+import { BODY_EXCERPT_CHARS, bodyExcerpt } from "../src/server/httpFailure";
+import { isPauseSeconds, MAX_PAUSE_SECONDS, pauseBefore } from "../src/server/callPause";
+import { DEFAULT_PAUSE_SECONDS, PAUSE_KEY } from "../src/plugins/builtin/confluence/server/pause";
+import { importReaders, syncPlugins } from "../src/plugins/host/loader";
+import { CONFLUENCE_OFF } from "../src/server/jiraWikiImport";
+import { DEFAULT_CONFLUENCE_TEMPLATE } from "../src/plugins/builtin/confluence/server/template";
 import { setProjectionOptions, projectionOptions } from "../src/server/automerge/project";
 import {
   confluenceToken,
   createConfluenceFileBackend,
   setConfluenceTokenBackend,
-} from "../src/server/confluenceTokens";
+} from "../src/plugins/builtin/confluence/server/tokens";
 
 const GOOD = "pat-good";
 const ANON = "pat-anonymous";
@@ -107,6 +103,7 @@ function rawPage(p: StubPage, expand?: string | null) {
           },
         }
       : {}),
+    ...(expand && wants("body.export_view") ? { body: { export_view: { value: p.body } } } : {}),
     ...(wants("ancestors") ? { ancestors: p.ancestors.map((id) => ({ id })) } : {}),
     _links: { base: wiki, webui: `/spaces/${p.spaceKey}/pages/${p.id}/${encodeURIComponent(p.title)}` },
   };
@@ -233,20 +230,35 @@ const defaults = projectionOptions();
 const realRoot = process.env.SPECDRIVEN_ROOT;
 const realHome = process.env.SPECDRIVEN_HOME;
 const realHosted = process.env.SPECDRIVEN_HOSTED;
+const realDemo = process.env.DEMO_MODE;
+
+/** Confluence on or off, the way the settings file's old switch — and so the plugin's — says. */
+const confluenceOn = (on: boolean) => syncPlugins({ confluenceEnabled: on });
+/** A settings file with Confluence on, and the pause the plugin keeps. */
+const settingsOn = (pause?: unknown) => ({
+  dataRepo: data,
+  confluenceEnabled: true,
+  ...(pause === undefined ? {} : { pluginSettings: { confluence: { [PAUSE_KEY]: pause } } }),
+});
 
 beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), "specdriven-confluence-"));
   home = await mkdtemp(join(tmpdir(), "specdriven-confluence-home-"));
   process.env.SPECDRIVEN_ROOT = root;
   process.env.SPECDRIVEN_HOME = home;
+  delete process.env.DEMO_MODE;
+  delete process.env.SPECDRIVEN_HOSTED;
   setConfluenceTokenBackend(createConfluenceFileBackend(join(home, "confluence-tokens.json")));
   data = join(root, "data");
   await createFeature(data, "Quote Policy");
   await saveFeature(data, FILE, SAMPLE);
-  // Confluence on; the off case is its own test. No pause between the
-  // wiki's calls, or every publish here would wait out the 1.5 second
-  // default; the pause has its own tests.
-  await writeState({ dataRepo: data, confluenceEnabled: true, confluencePauseSeconds: 0 }, root);
+  // Confluence's routes and reader are its plugin's, mounted while its
+  // switch is on: the server mounts it from the settings at startup; a state
+  // written behind its back is followed by hand here. The off case is its
+  // own test. No pause between the wiki's calls, or every publish here would
+  // wait out the 1.5 second default; the pause has its own tests.
+  await writeState(settingsOn(0), root);
+  await confluenceOn(true);
   forgetResolvedParent();
   forgetCallPauses();
   pages = new Map();
@@ -263,6 +275,7 @@ beforeEach(async () => {
 afterEach(async () => {
   reloader.stop();
   server.stop(true);
+  await confluenceOn(false);
   setProjectionOptions(defaults);
   setConfluenceTokenBackend(createConfluenceFileBackend());
   await rm(root, { recursive: true, force: true });
@@ -271,20 +284,25 @@ afterEach(async () => {
     ["SPECDRIVEN_ROOT", realRoot],
     ["SPECDRIVEN_HOME", realHome],
     ["SPECDRIVEN_HOSTED", realHosted],
+    ["DEMO_MODE", realDemo],
   ] as const) {
     if (value === undefined) delete process.env[name];
     else process.env[name] = value;
   }
 });
 
-const call = async (method: string, path: string, body?: unknown) => {
-  const res = (await handleApi(
+/** A request the API answers, or null for one it has no route for — which the server answers 404. */
+const request = (method: string, path: string, body?: unknown) =>
+  handleApi(
     new Request(`http://localhost${path}`, {
       method,
       headers: { "Content-Type": "application/json" },
       body: body === undefined ? undefined : JSON.stringify(body),
     }),
-  ))!;
+  );
+
+const call = async (method: string, path: string, body?: unknown) => {
+  const res = (await request(method, path, body)) ?? Response.json({ error: "Not found" }, { status: 404 });
   return { status: res.status, body: (await res.json()) as Record<string, unknown> };
 };
 
@@ -742,26 +760,136 @@ describe("publishing a feature", () => {
   });
 });
 
-// The Settings switch: off by default, and off refuses the publish and the
-// folder routes, even with a saved token.
-describe("the Confluence switch", () => {
-  const folder = (f = "specs") => call("GET", `/api/folders/${encodeURIComponent(f)}/confluence`);
+// "Confluence is on while the plugin is on": its routes and its reader of
+// wiki pages come and go with it, and the switch Settings → Confluence had
+// is the plugin's.
+describe("Confluence is on while the plugin is on", () => {
+  const ROUTES = [
+    ["GET", "/api/confluence/tokens"],
+    ["POST", "/api/confluence/tokens"],
+    ["DELETE", "/api/confluence/tokens"],
+    ["GET", "/api/confluence/pause"],
+    ["PUT", "/api/confluence/pause"],
+    ["GET", "/api/confluence/template"],
+    ["PUT", "/api/confluence/template"],
+    ["POST", `/api/features/${encodeURIComponent(FILE)}/confluence`],
+    ["POST", `/api/features/${encodeURIComponent(FILE)}/confluence/file`],
+    ["GET", "/api/folders/specs/confluence"],
+    ["POST", "/api/folders/specs/confluence/file"],
+  ] as const;
+  const answer = (method: string, path: string) => request(method, path, method === "GET" ? undefined : {});
 
-  test("off by default, a fresh device refuses publish and the folder route", async () => {
-    await writeState({ dataRepo: data }, root); // no confluenceEnabled
+  test("its routes and its reader are there while it is on, and gone while it is off", async () => {
+    for (const [method, path] of ROUTES) expect(await answer(method, path)).not.toBeNull();
+    expect(importReaders.kinds()).toContain("wiki");
     await saveToken();
-    const res = await publish(parentUrl());
-    expect(res.status).toBe(403);
-    expect(res.body.error).toMatch(/Confluence is off/);
-    expect((await folder()).status).toBe(403);
+    await confluenceOn(false);
+    for (const [method, path] of ROUTES) expect(await answer(method, path)).toBeNull();
+    expect(importReaders.get("wiki")).toBeNull();
+    expect((await publish(parentUrl())).status).toBe(404);
     expect(seen.some((r) => r.method === "POST" && r.path === "/rest/api/content")).toBe(false);
+    const refused = await call("POST", "/api/import/propose", { sources: [parentUrl()] });
+    expect(refused).toEqual({ status: 403, body: { error: CONFLUENCE_OFF } });
+    expect(CONFLUENCE_OFF).toBe("Confluence is off; turn on the Confluence plugin in Settings → Plugins.");
   });
 
-  test("switched off refuses both routes, even with a saved token", async () => {
+  test("the tokens a wiki has are kept while it is off", async () => {
     await saveToken();
-    await writeState({ dataRepo: data, confluenceEnabled: false }, root);
-    expect((await publish(parentUrl())).status).toBe(403);
-    expect((await folder()).status).toBe(403);
+    await confluenceOn(false);
+    expect((await confluenceToken(wiki))?.token).toBe(GOOD);
+    await confluenceOn(true);
+    expect((await call("GET", "/api/confluence/tokens")).body).toEqual({ tokens: [{ base: wiki, user: "David V" }] });
+  });
+
+  test("the switch Settings → Confluence had is the plugin's, on or off, and never a key in the settings file", async () => {
+    // A fresh device: no switch, the plugin off.
+    await writeState({ dataRepo: data }, root);
+    await syncPlugins({});
+    expect(importReaders.get("wiki")).toBeNull();
+
+    const on = await call("PUT", "/api/state", { confluenceEnabled: true });
+    expect(on.status).toBe(200);
+    expect(on.body.confluenceEnabled).toBe(true);
+    expect(on.body.importKinds).toEqual(["wiki"]);
+    expect((on.body.plugins as { id: string; enabled: boolean }[]).find((p) => p.id === "confluence")?.enabled).toBe(true);
+    expect((await readState(root)).confluenceEnabled).toBeUndefined();
+    expect(await request("GET", "/api/confluence/tokens")).not.toBeNull();
+
+    const off = await call("PUT", "/api/state", { confluenceEnabled: false });
+    expect(off.body.confluenceEnabled).toBe(false);
+    expect(off.body.importKinds).toEqual([]);
+    expect((await readState(root)).confluenceEnabled).toBeUndefined();
+    expect(await request("GET", "/api/confluence/tokens")).toBeNull();
+
+    expect((await call("PUT", "/api/state", { confluenceEnabled: "yes" })).status).toBe(400);
+  });
+
+  test("a settings file from before the plugin, with Confluence on, has the plugin on and its pause kept", async () => {
+    await confluenceOn(false);
+    await writeState({ dataRepo: data, confluenceEnabled: true, [PAUSE_KEY]: 4 }, root);
+    const state = await call("GET", "/api/state");
+    expect(state.body.confluenceEnabled).toBe(true);
+    expect(state.body.importKinds).toEqual(["wiki"]);
+    expect((await call("GET", "/api/confluence/pause")).body).toEqual({ pauseSeconds: 4 });
+  });
+
+  test("a token saved while Confluence was built in is still listed", async () => {
+    // The file the app kept before the plugin did: same name, same place.
+    setConfluenceTokenBackend(createConfluenceFileBackend());
+    await writeFile(
+      join(home, "confluence-tokens.json"),
+      JSON.stringify([{ base: "https://wiki.acme.com", token: "pat-earlier", user: "Ada" }]),
+      { mode: 0o600 },
+    );
+    expect((await call("GET", "/api/confluence/tokens")).body).toEqual({
+      tokens: [{ base: "https://wiki.acme.com", user: "Ada" }],
+    });
+    expect((await confluenceToken("https://wiki.acme.com"))?.token).toBe("pat-earlier");
+  });
+
+  test("the hosted app refuses its routes and reads no page; the demo reads none either", async () => {
+    await confluenceOn(false);
+    process.env.SPECDRIVEN_HOSTED = "1";
+    await confluenceOn(true);
+    for (const [method, path] of ROUTES) expect((await answer(method, path))?.status).toBe(403);
+    expect(importReaders.get("wiki")).toBeNull();
+    expect(seen).toEqual([]);
+    await confluenceOn(false);
+    delete process.env.SPECDRIVEN_HOSTED;
+    process.env.DEMO_MODE = "1";
+    await confluenceOn(true);
+    expect(importReaders.get("wiki")).toBeNull();
+  });
+});
+
+// "Import from Jira/Wiki": the plugin reads the pages.
+describe("the reader the import asks", () => {
+  const reader = () => importReaders.get("wiki")!;
+
+  test("names the wikis with a token, and reads a page as markdown", async () => {
+    expect(await reader().sites()).toEqual([]);
+    await saveToken();
+    expect(await reader().sites()).toEqual([{ base: wiki }]);
+    expect((await call("GET", "/api/import/sites")).body).toEqual({ wiki: [{ base: wiki }] });
+    pages.get("1")!.body = "<h1>Quotes</h1><p>A <b>quote</b> is <em>free</em>.</p>";
+    const read = await reader().read({ url: parentUrl(), base: wiki, key: "" });
+    expect(read.title).toBe("Specs");
+    expect(read.url).toContain("/pages/1/");
+    expect(read.text.trim()).toBe("### Quotes\n\nA **quote** is _free_.");
+  });
+
+  test("a wiki without a token, a page it does not have and a url that is no page say so with the status to answer", async () => {
+    const refusal = async (url: string) => {
+      const e = (await reader().read({ url, base: wiki, key: "" }).then(
+        () => new Error("nothing was refused"),
+        (error: Error) => error,
+      )) as Error & { status?: number };
+      return [e.status, e.message] as const;
+    };
+    expect(await refusal(parentUrl())).toEqual([401, `No Confluence token for ${wiki} — add one in Settings → Confluence.`]);
+    await saveToken();
+    expect((await refusal(`${wiki}/spaces/ABC/pages/999/Gone`))[0]).toBe(404);
+    expect(await refusal(`${wiki}/dashboard`)).toEqual([400, "Not a Confluence page url"]);
   });
 });
 
@@ -861,17 +989,6 @@ describe("publishing to a file", () => {
     expect((await folderToFile("specs/billing", { files: [FILE] })).status).toBe(400);
     expect((await folderToFile("specs/nothing")).status).toBe(400);
     expect((await folderToFile("specs/billing", { files: "all" })).status).toBe(400);
-  });
-
-  test("a file is refused while Confluence is off, and in the hosted app", async () => {
-    await writeState({ dataRepo: data }, root); // no confluenceEnabled
-    expect((await toFile()).status).toBe(403);
-    expect((await folderToFile("specs")).status).toBe(403);
-    await writeState({ dataRepo: data, confluenceEnabled: true }, root);
-    expect((await toFile()).status).toBe(200);
-    process.env.SPECDRIVEN_HOSTED = "1";
-    expect((await toFile()).status).toBe(403);
-    expect((await folderToFile("specs")).status).toBe(403);
   });
 });
 
@@ -1091,8 +1208,10 @@ describe("a failed Confluence call", () => {
 });
 
 describe("the pause between a publish's calls", () => {
-  const settings = (patch: Record<string, unknown>) => call("PUT", "/api/state", patch);
-  const stored = async () => (await readState(root)).confluencePauseSeconds;
+  const pause = () => call("GET", "/api/confluence/pause");
+  const setPause = (pauseSeconds: unknown) => call("PUT", "/api/confluence/pause", { pauseSeconds });
+  const stored = async () =>
+    ((await readState(root)) as { pluginSettings?: { confluence?: Record<string, unknown> } }).pluginSettings?.confluence?.[PAUSE_KEY];
 
   /** A clock that only moves when a call sleeps, or the test says so. */
   function fakeClock(): PaceClock & { sleeps: number[]; pass(ms: number): void } {
@@ -1110,21 +1229,23 @@ describe("the pause between a publish's calls", () => {
   }
 
   test("the pause is 1.5 seconds until it is set, and takes a fraction or 0", async () => {
-    await writeState({ dataRepo: data, confluenceEnabled: true }, root);
-    expect((await call("GET", "/api/state")).body.confluencePauseSeconds).toBe(1.5);
-    expect((await settings({ confluencePauseSeconds: 0.25 })).body.confluencePauseSeconds).toBe(0.25);
+    await writeState(settingsOn(), root);
+    expect(DEFAULT_PAUSE_SECONDS).toBe(1.5);
+    expect((await pause()).body).toEqual({ pauseSeconds: 1.5 });
+    expect((await setPause(0.25)).body).toEqual({ pauseSeconds: 0.25 });
     expect(await stored()).toBe(0.25);
-    expect((await settings({ confluencePauseSeconds: 0 })).body.confluencePauseSeconds).toBe(0);
+    expect((await setPause(0)).body).toEqual({ pauseSeconds: 0 });
     expect(await stored()).toBe(0);
-    expect((await settings({ confluencePauseSeconds: 60 })).body.confluencePauseSeconds).toBe(60);
+    expect((await setPause(60)).body).toEqual({ pauseSeconds: 60 });
+    // Kept to the millisecond.
+    expect((await setPause(0.12345)).body).toEqual({ pauseSeconds: 0.123 });
   });
 
   test("a pause that is no number from 0 to 60 seconds is refused and the last one kept", async () => {
-    await settings({ confluencePauseSeconds: 2 });
+    await setPause(2);
     for (const bad of [-1, 60.5, "3", null, Number.NaN]) {
-      const res = await settings({ confluencePauseSeconds: bad });
-      expect(res.status).toBe(400);
-      expect(res.body.error).toContain("confluencePauseSeconds must be a number from 0 to 60");
+      const res = await setPause(bad);
+      expect(res).toEqual({ status: 400, body: { error: "The pause is a number of seconds from 0 to 60" } });
     }
     expect(await stored()).toBe(2);
   });
@@ -1191,7 +1312,7 @@ describe("the pause between a publish's calls", () => {
   test("a folder's publishes keep the pause set in Settings between every call to the wiki", async () => {
     await saveToken();
     await createFeature(data, "Claims");
-    await settings({ confluencePauseSeconds: 0.06 });
+    await setPause(0.06);
     seen = [];
     const publishFile = (file: string) =>
       call("POST", `/api/features/${encodeURIComponent(file)}/confluence`, { parentUrl: parentUrl(), scope: "all" });
@@ -1206,22 +1327,15 @@ describe("the pause between a publish's calls", () => {
   });
 
   test("a pause in the settings file that is no number from 0 to 60 counts as the default", async () => {
-    expect(DEFAULT_CONFLUENCE_PAUSE_SECONDS).toBe(1.5);
-    expect(MAX_CONFLUENCE_PAUSE_SECONDS).toBe(60);
-    for (const usable of [0, 0.5, 1.5, 60]) {
-      expect(isConfluencePauseSeconds(usable)).toBe(true);
-      expect(normalizeConfluencePauseSeconds(usable)).toBe(usable);
-    }
-    // Kept to the millisecond.
-    expect(normalizeConfluencePauseSeconds(0.12345)).toBe(0.123);
+    expect(MAX_PAUSE_SECONDS).toBe(60);
+    for (const usable of [0, 0.5, 1.5, 60]) expect(isPauseSeconds(usable)).toBe(true);
     for (const unusable of [undefined, null, "2", -0.5, 60.001, Number.NaN, Number.POSITIVE_INFINITY, true]) {
-      expect(isConfluencePauseSeconds(unusable)).toBe(false);
-      expect(normalizeConfluencePauseSeconds(unusable)).toBe(1.5);
+      expect(isPauseSeconds(unusable)).toBe(false);
     }
-    // A settings file edited by hand to hold something else: the app reads
-    // the default, and the publish is paced by it.
-    await writeState({ dataRepo: data, confluenceEnabled: true, confluencePauseSeconds: -3 }, root);
-    expect((await call("GET", "/api/state")).body.confluencePauseSeconds).toBe(1.5);
+    // A settings file edited by hand to hold something else: the plugin
+    // reads the default, and the publish is paced by it.
+    await writeState(settingsOn(-3), root);
+    expect((await pause()).body).toEqual({ pauseSeconds: 1.5 });
   });
 });
 
@@ -1281,17 +1395,6 @@ describe("the page's template", () => {
     await save(CUSTOM);
     expect((await save("  \n")).body.isDefault).toBe(true);
     expect(await onDisk()).toBeNull();
-  });
-
-  test("the template is refused while Confluence is off, and in the hosted app", async () => {
-    await writeState({ dataRepo: data }, root); // no confluenceEnabled
-    expect((await template()).status).toBe(403);
-    expect((await save(CUSTOM)).status).toBe(403);
-    expect(await onDisk()).toBeNull();
-    await writeState({ dataRepo: data, confluenceEnabled: true }, root);
-    process.env.SPECDRIVEN_HOSTED = "1";
-    expect((await template()).status).toBe(403);
-    expect((await save(CUSTOM)).status).toBe(403);
   });
 
   test("a page sent to the wiki is laid out by the data repo's template", async () => {

@@ -11,11 +11,10 @@
 // reaching the frontend would carry the whole runtime into the page; this
 // walk names the chain if it ever happens.
 //
-// The Confluence MCP server (src/mcp) is a bundle of its own that the
-// desktop app starts beside every agent session. It reads a token file and
-// calls the wiki; it has no use for the storage core, so it stays clear of
-// it too. So does the specs MCP server (src/mcp/specs.ts), which reads the
-// spec folder's files with the app's own parser and nothing of its storage.
+// The specs MCP server (src/mcp/specs.ts) is a bundle of its own that the
+// desktop app starts beside an agent session. It reads the spec folder's
+// files with the app's own parser and nothing of its storage, so it stays
+// clear of the storage core too.
 
 import { expect, test } from "bun:test";
 import { join } from "node:path";
@@ -39,7 +38,6 @@ test("the browser bundle reaches neither Effect nor the storage core", () => {
     "tokenStore.ts",
     "secrets.ts",
     "siteTokens.ts",
-    "confluenceTokens.ts",
     "ahaTokens.ts",
     "run.ts",
     "git/index.ts",
@@ -50,14 +48,6 @@ test("the browser bundle reaches neither Effect nor the storage core", () => {
     .filter((file) => cameFrom.has(file))
     .map((file) => chain(cameFrom, file));
   expect(facades).toEqual([]);
-});
-
-test("the Confluence MCP server reaches neither Effect nor the storage core", () => {
-  const reached = reachableFrom(join(ROOT, "src/mcp/confluence.ts"));
-  // The walk really followed the server: it reads token records and calls the wiki.
-  expect(reached.cameFrom.has(join(ROOT, "src/server/siteTokenModel.ts"))).toBe(true);
-  expect(reached.cameFrom.has(join(ROOT, "src/server/confluence.ts"))).toBe(true);
-  expect(effectReached(reached)).toEqual([]);
 });
 
 test("the specs MCP server reaches neither Effect nor the storage core", () => {

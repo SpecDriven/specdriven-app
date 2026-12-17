@@ -8,7 +8,7 @@
 
 import type { ComponentType, ReactNode } from "react";
 import type { Feature } from "../../server/parser";
-import type { ConfluencePublishResult } from "../../frontend/ConfluencePublishDialog";
+import type { ConfluencePublishResult } from "../../frontend/confluencePublish";
 import { Registry, type Confirm, type Prompt } from "./tabs";
 
 /** The feature a ⋯ menu belongs to, and where the app runs. */

@@ -114,9 +114,30 @@ export { readFeatureView, saveFeature, saveQtestModule } from "../../server/feat
 export type { FeatureView } from "../../server/features";
 export { QTEST_PROGRAM, scenarioNumbers, serializeFeature } from "../../server/parser";
 export type { ExternalLink, Feature, QtestModule, Scenario } from "../../server/parser";
-export { escapeXml, isPublishScope } from "../../server/confluenceStorage";
-export type { PublishScope } from "../../server/confluenceStorage";
+export { escapeXml, isPublishScope } from "../../server/publishText";
+export type { PublishScope } from "../../server/publishText";
 export { scenarioAnchorUrl } from "../../server/confluenceUrl";
+// What publishing a feature as a page needs of the app (the Confluence
+// plugin): a wiki's urls, kept in the core because the import's source list
+// and the page links read them; the features and the images they embed as
+// stored; the reading of their markdown the preview uses, so a page says the
+// same; and a folder's pages as one zip.
+export {
+  normalizeConfluenceBase,
+  onBase as onConfluenceBase,
+  parseParentPageUrl as parseConfluencePageUrl,
+  sameBase as sameConfluenceBase,
+} from "../../server/confluenceUrl";
+export type { ParentPageRef } from "../../server/confluenceUrl";
+export { listFeatures, saveConfluencePage } from "../../server/features";
+export { CONFLUENCE_PROGRAM, parseTestRef } from "../../server/parser";
+export { currentImageName, imageMime, readImage, storedImageName } from "../../server/images";
+export { scenarioPolarityOn } from "../../server/polaritySetting";
+export * as markdownSyntax from "../../frontend/markdownSyntax";
+export { renderTestInEditor } from "../../frontend/testref";
+export { webLinkEnd } from "../../frontend/weblinks";
+export { zipEntries } from "../host/zip";
+export type { ZipEntry } from "../host/zip";
 export {
   isJiraIssueKey,
   jiraIssueUrl,
@@ -146,10 +167,6 @@ export type { SiteTokenFunctions } from "../../server/siteTokens";
 export type { SiteTokenBackend, SiteTokenKind, SiteTokenRecord } from "../../server/siteTokenModel";
 export type { SessionSection } from "../../server/agent";
 // The pause between a plugin's calls to a site that counts them (Confluence
-// publishing in the core, the Jira plugin's reads): what a stored pause may
+// publishing, the Jira plugin's reads): what a stored pause may
 // be, and how long a call waits given when the site's last one ended.
-export {
-  MAX_CONFLUENCE_PAUSE_SECONDS as MAX_PAUSE_SECONDS,
-  isConfluencePauseSeconds as isPauseSeconds,
-  pauseBefore,
-} from "../../server/confluencePause";
+export { MAX_PAUSE_SECONDS, isPauseSeconds, pauseBefore } from "../../server/callPause";

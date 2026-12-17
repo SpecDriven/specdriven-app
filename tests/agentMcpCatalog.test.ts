@@ -484,22 +484,22 @@ test("a session's MCP calls are counted into its record and shown in the dialog'
 test("the demo's MCP servers are listed, changed, added and deleted in memory, folder by folder", async () => {
   const ctx = { cwd: "/demo/a", dataRepo: "/demo" };
   const first = await simulatedMcpAdmin.list(ctx);
-  expect(first.servers.map((s) => `${s.name}:${s.status}`)).toEqual(["confluence:connected", "specdriven:connected", "linear:needs-auth", "figma:failed"]);
+  expect(first.servers.map((s) => `${s.name}:${s.status}`)).toEqual(["specdriven-specs:connected", "postgres:connected", "linear:needs-auth", "figma:failed"]);
   expect(first.contextWindow).toBe(200_000);
-  const confluence = first.servers[0]!;
+  const specs = first.servers[0]!;
   // The app's own server cannot be deleted; a secret is named, never shown.
-  expect(confluence).toMatchObject({ canDelete: false, envNames: ["CONFLUENCE_TOKEN"], tools: 3, context: { loaded: 2_120, deferred: 0 } });
-  expect(confluence.toolList!.map((t) => t.name)).toEqual(["confluence_search", "confluence_get_page", "confluence_list_spaces"]);
+  expect(specs).toMatchObject({ canDelete: false, envNames: ["SPECDRIVEN_SPECS_READONLY"], tools: 3, context: { loaded: 2_120, deferred: 0 } });
+  expect(specs.toolList!.map((t) => t.name)).toEqual(["search_specs", "get_feature", "list_features"]);
   expect(first.servers[1]).toMatchObject({ scope: "project", canDelete: true });
   // A server that is not connected has no tools to cost anything.
   expect(first.servers[3]).not.toHaveProperty("context");
 
-  await simulatedMcpAdmin.act(ctx, "confluence", "disable");
+  await simulatedMcpAdmin.act(ctx, "specdriven-specs", "disable");
   await simulatedMcpAdmin.act(ctx, "figma", "reconnect");
   await simulatedMcpAdmin.add(ctx, { name: "weather", scope: "local", transport: "stdio", command: "npx", env: { API_KEY: "abc" } });
-  await simulatedMcpAdmin.remove(ctx, "specdriven", "project");
+  await simulatedMcpAdmin.remove(ctx, "postgres", "project");
   const next = await simulatedMcpAdmin.list(ctx);
-  expect(next.servers.map((s) => `${s.name}:${s.status}`)).toEqual(["confluence:disabled", "linear:needs-auth", "figma:connected", "weather:connected"]);
+  expect(next.servers.map((s) => `${s.name}:${s.status}`)).toEqual(["specdriven-specs:disabled", "linear:needs-auth", "figma:connected", "weather:connected"]);
   expect(next.servers[3]).toMatchObject({ scope: "local", command: "npx", envNames: ["API_KEY"], canDelete: true });
   expect(JSON.stringify(next)).not.toContain("abc");
   // Another folder starts with the four.

@@ -1,18 +1,15 @@
-// Tokens kept per site — a Jira, a Confluence wiki, an Aha! site, a qTest
-// site — as data: what a record is, how a stored list is read back, where
-// its file lives, and the core's two kinds (a plugin brings its own:
-// Jira's and qTest's, in the `jira` and `qtest` marketplace plugins). No
-// I/O beyond naming a path, and nothing here loads Effect, so the Confluence MCP server (src/mcp),
-// which only reads a token file, imports this and not the stores.
+// Tokens kept per site — a Confluence wiki, an Aha! site, a qTest site — as
+// data: what a record is, how a stored list is read back, where its file
+// lives, and the core's one kind (a plugin brings its own: Confluence's, in
+// src/plugins/builtin/confluence/server/tokens.ts, and qTest's, in the
+// `qtest` marketplace plugin). No I/O beyond naming a path.
 //
 // The stores are the SiteTokens service (src/server/persistence/
-// Credentials.ts); confluenceTokens.ts and ahaTokens.ts are its Promise
-// forms, one per kind.
+// Credentials.ts); ahaTokens.ts is its Promise form for Aha!.
 
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { sameAhaBase } from "./ahaUrl";
-import { sameBase } from "./confluenceUrl";
 import { STATE_DIR } from "./settingsModel";
 
 /** A site, the token for it, and who the token signs in as. */
@@ -38,12 +35,6 @@ export interface SiteTokenKind {
   readonly file: string;
   readonly same: (a: string, b: string) => boolean;
 }
-
-export const CONFLUENCE_TOKENS: SiteTokenKind = {
-  name: "confluence",
-  file: "confluence-tokens.json",
-  same: sameBase,
-};
 
 export const AHA_TOKENS: SiteTokenKind = { name: "aha", file: "aha-tokens.json", same: sameAhaBase };
 

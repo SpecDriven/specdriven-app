@@ -91,7 +91,6 @@ import { PageSkeleton } from "./Skeleton";
 import { AppOutdated, watchDataTooNew } from "./AppOutdated";
 import { useModalPrompts } from "./ModalPrompts";
 import { PluginUpdatesDialog, dismissPluginUpdates, usePluginUpdatesOffer } from "./PluginUpdatesDialog";
-import { normalizeConfluencePauseSeconds } from "../server/confluencePause";
 import { cleanLine } from "../server/text";
 import { AppPageLayout, PageSection } from "./AppPage";
 import { PluginsPage } from "./PluginsPage";
@@ -197,8 +196,6 @@ import { accountMenuEntries } from "./accountMenu";
 import { SettingsFileDialog, type SettingsFile } from "./SettingsFileDialog";
 import { accessShown, GitAccessChoice, type GitAccess } from "./GitAccessChoice";
 import { SignedCommits } from "./SignedCommits";
-import { ConfluencePause, ConfluenceTokens, fetchConfluenceTokens, type ConfluenceWiki } from "./ConfluenceToken";
-import { ConfluenceTemplateSetting } from "./ConfluenceTemplate";
 import { AgentModelList, agentModelsOf, agentsWithoutSection, type AgentModels } from "./AgentModels";
 import { fetchImportSites } from "./ImportFromJiraWikiDialog";
 import { importsKind, type ImportSite } from "../server/importSources";
@@ -260,8 +257,6 @@ import {
 import {
   resetSpecsDialogs,
   setAhaImportOpen,
-  setConfluenceFolder,
-  setConfluencePublishOpen,
   setExtractOpen,
   setImportOpen,
   setLinkTestsOpen,
@@ -1237,8 +1232,6 @@ export function App() {
   // extracting, linking tests — is in a store their openers set
   // (src/frontend/specs/dialogs.ts); they are still rendered here.
   const {
-    confluencePublishOpen,
-    confluenceFolder,
     ahaImportOpen,
     openSpecImportOpen,
     extractOpen,
@@ -1246,9 +1239,6 @@ export function App() {
     publishOpen,
     linkTestsOpen,
   } = useSpecsDialogs();
-  /** Confluence (specs/external-links/confluence-wiki.feature.md): the wikis
-      this device holds a token for. */
-  const [confluenceWikis, setConfluenceWikis] = useState<ConfluenceWiki[]>([]);
   /** Aha! (specs/external-links/aha-import.feature.md): the sites this
       device holds an API key for. */
   const [ahaSites, setAhaSites] = useState<AhaSite[]>([]);
@@ -1264,13 +1254,12 @@ export function App() {
       user's own machine, never the demo, the hosted app or the read-only
       site. */
   const extractSpecs = canOpenCodeRepo && !demo && !hosted;
-  /** Import from Jira/Wiki (specs/jira-wiki-import.feature.md): the Jira
-      sites the Jira plugin holds a token for on this device. Never in the
-      demo or the hosted app. */
-  const [jiraSites, setJiraSites] = useState<ImportSite[]>([]);
-  /** Jira — on while its plugin reads issues here — and Confluence, switched
-      on in Settings: never in the demo or the hosted app, which keep no
-      tokens. */
+  /** Import from Jira/Wiki (specs/jira-wiki-import.feature.md): the sites
+      the Jira and the Confluence plugins hold a token for on this device, by
+      kind. Never in the demo or the hosted app. */
+  const [importSites, setImportSites] = useState<Record<string, ImportSite[]>>({});
+  /** Jira and Confluence, each on while its plugin reads sources here: never
+      in the demo or the hosted app, which keep no tokens. */
   const jiraEnabled = jiraEnabledOn && !demo && !hosted;
   const confluenceEnabled = confluenceEnabledOn && !demo && !hosted;
   /** Code gen sessions offered at all (specs/agents/claude.feature.md). */
@@ -1417,7 +1406,6 @@ export function App() {
     useState<ResourceLinkSwitches>(NO_RESOURCE_LINKS);
   const [settingsQtestLinksDraft, setSettingsQtestLinksDraft] = useState(false);
   const [settingsAhaImportDraft, setSettingsAhaImportDraft] = useState(false);
-  const [settingsConfluenceEnabledDraft, setSettingsConfluenceEnabledDraft] = useState(false);
   const [settingsCodeGenDraft, setSettingsCodeGenDraft] = useState(true);
   const [settingsDeletePublishedDraft, setSettingsDeletePublishedDraft] = useState(false);
   const [settingsAssignmentsDraft, setSettingsAssignmentsDraft] = useState(false);
@@ -1578,7 +1566,7 @@ export function App() {
         setResourceLinksOn(resourceLinkSwitches(state));
         setAhaImportOn(state.ahaImport === true);
         setJiraEnabledOn(importsKind(state, "jira"));
-        setConfluenceEnabledOn(state.confluenceEnabled === true);
+        setConfluenceEnabledOn(importsKind(state, "wiki"));
         setQtestLinks(state.qtestLinks === true);
         if (typeof state.codeGen === "boolean") {
           setCodeGen(state.codeGen);
@@ -3366,30 +3354,13 @@ export function App() {
   // the state the boot just loaded. A layout effect, so the fields never
   // paint with their defaults first.
   const settingsShown = appPage === "settings";
-  const confluenceFolderOpen = confluenceFolder !== null;
-  // The Confluence wikis this device holds a token for: read when Settings
-  // or a publish dialog opens, so a token added in one shows in the other.
-  useEffect(() => {
-    if (
-      hosted ||
-      (!settingsShown && !confluencePublishOpen && !confluenceFolderOpen && importOpen === null)
-    )
-      return;
-    let live = true;
-    void fetchConfluenceTokens().then((wikis) => {
-      if (live) setConfluenceWikis(wikis);
-    });
-    return () => {
-      live = false;
-    };
-  }, [hosted, settingsShown, confluencePublishOpen, confluenceFolderOpen, importOpen]);
-  // The Jira sites the Jira plugin holds a token for, read when the import
-  // opens (the plugin's own Settings section reads its list itself).
+  // The sites those plugins hold a token for, read when the import opens
+  // (each plugin's own Settings section reads its list itself).
   useEffect(() => {
     if (hosted || importOpen === null) return;
     let live = true;
     void fetchImportSites().then((sites) => {
-      if (live) setJiraSites(sites.jira ?? []);
+      if (live) setImportSites(sites);
     });
     return () => {
       live = false;
@@ -3424,7 +3395,6 @@ export function App() {
     setSettingsResourceLinksDraft(resourceLinksOn);
     setSettingsQtestLinksDraft(qtestLinks);
     setSettingsAhaImportDraft(ahaImportOn);
-    setSettingsConfluenceEnabledDraft(confluenceEnabledOn);
     setSettingsCodeGenDraft(codeGen);
     setSettingsDeletePublishedDraft(deletePublished);
     setSettingsAssignmentsDraft(assignments);
@@ -3621,7 +3591,7 @@ export function App() {
     setResourceLinksOn(resourceLinkSwitches(data));
     setAhaImportOn(data.ahaImport === true);
     setJiraEnabledOn(importsKind(data, "jira"));
-    setConfluenceEnabledOn(data.confluenceEnabled === true);
+    setConfluenceEnabledOn(importsKind(data, "wiki"));
     setQtestLinks(data.qtestLinks === true);
     // Switched off, a selection left over from before must not linger as a
     // session waiting to be started.
@@ -3813,14 +3783,6 @@ export function App() {
   const toggleAhaImport = async (on: boolean) => {
     setSettingsAhaImportDraft(on);
     if (!(await patchSettings({ ahaImport: on }))) setSettingsAhaImportDraft(!on);
-  };
-
-  // Confluence (specs/external-links/confluence-wiki.feature.md): off takes
-  // "Publish to Confluence…", the Confluence import and the agent's wiki MCP
-  // server away; the tokens stay.
-  const toggleConfluenceEnabled = async (on: boolean) => {
-    setSettingsConfluenceEnabledDraft(on);
-    if (!(await patchSettings({ confluenceEnabled: on }))) setSettingsConfluenceEnabledDraft(!on);
   };
 
   const toggleResourceLinks = async (kind: ResourceLinkKind, on: boolean) => {
@@ -4048,9 +4010,7 @@ export function App() {
     if (settingsFileOpen) return setSettingsFileOpen(false);
     if (userInfoOpen) return setUserInfoOpen(false);
     if (tokenSignInOpen) return setTokenSignInOpen(false);
-    if (confluencePublishOpen) return setConfluencePublishOpen(false);
-    if (confluenceFolder) return setConfluenceFolder(null);
-    // A plugin's own dialog (src/plugins/client/appDialogs.ts): qTest's publishing, say.
+    // A plugin's own dialog (src/plugins/client/appDialogs.ts): Confluence's and qTest's publishing, say.
     if (closeTopAppDialog()) return;
     if (ahaImportOpen !== null) return setAhaImportOpen(null);
     if (openSpecImportOpen !== null) return setOpenSpecImportOpen(null);
@@ -4143,7 +4103,6 @@ export function App() {
     newVersion,
     newVersionAfterCurrent,
     onFeaturePage,
-    openConfluenceFolder,
     openDescriptionEditor,
     openFeature,
     openScenarioRow,
@@ -5143,8 +5102,6 @@ export function App() {
         ...pluginSettingsNav("links"),
         { id: "settings-qtest", title: "qTest" },
         ...pluginSettingsNav("qtest"),
-        ...(demo || hosted ? [] : [{ id: "settings-confluence", title: "Confluence" }]),
-        ...pluginSettingsNav("confluence"),
         { id: "settings-workflow", title: "Workflow" },
         ...pluginSettingsNav("workflow"),
         ...pluginSettingsNav("agents"),
@@ -5950,61 +5907,9 @@ export function App() {
       </PageSection>
       {renderPluginSettings("qtest")}
       {/* Settings → Jira is the Jira plugin's section (`jira` in the
-          SpecDriven marketplace), there while the plugin is installed and
-          on: it follows qTest's above. */}
-      {/* specs/external-links/confluence-wiki.feature.md: opt-in. On,
-          "Publish to Confluence…" shows, the Confluence import is offered,
-          the agent's wiki MCP server is handed to sessions, and the token
-          form shows. Not in the hosted app, which keeps no device secrets. */}
-      {!demo && !hosted && (
-        <PageSection
-          id="settings-confluence"
-          title="Confluence"
-          hint="Publish features as pages of a Confluence wiki, from a feature's ⋯ menu, or as files to copy into it by hand. One personal access token per wiki, kept on this device."
-        >
-          <label className="settings-row">
-            <span className="settings-row-label">
-              Publish pages to Confluence
-              <span className="settings-row-hint">
-                {settingsConfluenceEnabledDraft
-                  ? `With a token for the wiki, a feature's ⋯ menu offers "Publish to Confluence…", a folder's offers it for all its features, "Import from Confluence…" reads pages into a new feature, and a coding-agent session can read the wiki. Without one, "Publish to Confluence…" can still save a page as a file to copy into the wiki.`
-                  : "Confluence is off: nothing in the app offers publishing to or importing from Confluence, and agent sessions cannot read the wiki. Tokens already saved are kept."}
-              </span>
-            </span>
-            <span className="switch">
-              <input
-                type="checkbox"
-                role="switch"
-                aria-label="Publish pages to Confluence"
-                checked={settingsConfluenceEnabledDraft}
-                onChange={(e) => void toggleConfluenceEnabled(e.target.checked)}
-              />
-              <span className="switch-track" aria-hidden="true" />
-            </span>
-          </label>
-          {settingsConfluenceEnabledDraft && (
-            <div className="settings-row">
-              <span className="settings-row-label">
-                Confluence personal access tokens
-                <ConfluenceTokens wikis={confluenceWikis} onChange={setConfluenceWikis} />
-              </span>
-            </div>
-          )}
-          {/* "Publishing pauses between its calls to the wiki": the pause, in
-              seconds, saved when the field is left. */}
-          {settingsConfluenceEnabledDraft && (
-            <ConfluencePause
-              seconds={normalizeConfluencePauseSeconds(settingsPayload.confluencePauseSeconds)}
-              onSave={(seconds) => patchSettings({ confluencePauseSeconds: seconds })}
-            />
-          )}
-          {/* "The page's layout is a template, edited in Settings": the open
-              data folder's own, kept in its .specdriven/ and shared with the
-              team — shown, not editable, in a folder the user cannot write. */}
-          {settingsConfluenceEnabledDraft && <ConfluenceTemplateSetting key={dataDir ?? ""} readOnly={locked} />}
-        </PageSection>
-      )}
-      {renderPluginSettings("confluence")}
+          SpecDriven marketplace) and Settings → Confluence the Confluence
+          plugin's, each there while its plugin is on: they follow qTest's
+          above. */}
       <PageSection
         id="settings-workflow"
         title="Workflow"
@@ -6398,6 +6303,7 @@ export function App() {
     clearTreePicks,
     cloneTreeScenario,
     codeGen,
+    confirm,
     confluenceEnabled,
     copyLink,
     createFeature,
@@ -6407,6 +6313,7 @@ export function App() {
     deletePickedScenarios,
     deletePublished,
     deleteTreeScenario,
+    demo,
     dropTreeScenario,
     editFeatureDisplayName,
     editFolderDisplayName,
@@ -6430,12 +6337,12 @@ export function App() {
     moveScenarioToFeature,
     moveTo,
     moveTreeScenario,
-    openConfluenceFolder,
     openFeature,
     openScenarioRow,
     openSpecImport,
     paneScenario,
     pickTreeScenario,
+    prompt,
     removeFeature,
     removeFolder,
     renameFile,
@@ -6503,7 +6410,6 @@ export function App() {
     assignableMembers,
     closeDescriptionEditor,
     codeGen,
-    confluenceEnabled,
     demo,
     descPaneRef,
     descSaved,
@@ -6538,9 +6444,8 @@ export function App() {
     agents,
     ahaSites,
     confluencePublished,
-    confluenceWikis,
     dismissConflict,
-    jiraSites,
+    importSites,
     markSaved,
     openObservability,
     resolveWith,
