@@ -242,6 +242,44 @@ describe("proposing a feature", () => {
     }
   });
 
+  test("with no agent named the import asks the one Settings → AI keeps for it, on its model", async () => {
+    await saveToken();
+    const codex = registerAgent("codex", 20, "Codex");
+    try {
+      // The default every use follows (specs/agents/ai-service.feature.md).
+      await writeState(
+        { dataRepo: data, confluenceEnabled: true, pluginSettings: { ai: { default: { connection: "agent:codex", model: "gpt-5.5" } } } },
+        root,
+      );
+      const byDefault = await propose([issueUrl("ABC-1")]);
+      expect(byDefault.body.agent).toBe("Codex");
+      expect(asked[0]!.model).toBe("gpt-5.5");
+      // The import's own pick comes before the default.
+      await writeState(
+        {
+          dataRepo: data,
+          confluenceEnabled: true,
+          pluginSettings: {
+            ai: {
+              default: { connection: "agent:codex", model: "gpt-5.5" },
+              uses: { "import.propose": { connection: "agent:claude", model: "claude-sonnet-5-5" } },
+            },
+          },
+        },
+        root,
+      );
+      const byUse = await propose([issueUrl("ABC-1")]);
+      expect(byUse.body.agent).toBe("Claude");
+      expect(asked[1]!.model).toBe("claude-sonnet-5-5");
+      // The agent and model the dialog names still come first.
+      const named = await propose([issueUrl("ABC-1")], { agent: "codex", model: "gpt-5.5-mini" });
+      expect(named.body.agent).toBe("Codex");
+      expect(asked[2]!.model).toBe("gpt-5.5-mini");
+    } finally {
+      codex();
+    }
+  });
+
   test("the model asked for reaches the agent; none leaves the agent's own; an odd name is refused", async () => {
     await saveToken();
     const res = await propose([issueUrl("ABC-1")], { model: " claude-sonnet-4-6 " });

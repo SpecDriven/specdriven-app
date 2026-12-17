@@ -7,7 +7,7 @@
 // scripted agent is kept out by the route, which never asks it. Node APIs
 // only: this runs under Electron.
 
-import { agents } from "../plugins/host/agents";
+import { ai } from "../plugins/host/ai";
 import type { OneShotResult } from "../plugins/host/agents";
 import { MAX_ESTIMATE_MINUTES } from "./calendar";
 import type { MarkdownPage } from "./parser";
@@ -72,6 +72,12 @@ export function minutesFromResult(result: Pick<OneShotResult, "text" | "structur
   return minutes >= 1 && minutes <= MAX_ESTIMATE_MINUTES ? minutes : null;
 }
 
+/** What the estimate asks a model for, as Settings → AI lists it (specs/agents/ai-service.feature.md). */
+const estimating = ai.use({ id: "tasks.estimate", label: "Estimate a task" });
+
+/** Whether a model answers the estimate here: the task's button asks, or offers a picker of durations. */
+export const canEstimate = async (): Promise<boolean> => (await estimating.status()).ready;
+
 /**
  * Ask the agent once how long the task takes. Throws an EstimateError with
  * the status the route answers: 503 without an agent that can, 502 when the
@@ -82,13 +88,13 @@ export async function estimateMinutes(
   cwd: string,
   options: { timeoutMs?: number } = {},
 ): Promise<number> {
-  const provider = agents.oneShot("claude");
-  if (!provider?.oneShot) throw new EstimateError(503, ESTIMATE_CLI_MISSING);
-  const who = provider.label;
+  const model = await estimating.resolve();
+  if (!model) throw new EstimateError(503, ESTIMATE_CLI_MISSING);
+  const who = model.label;
   try {
-    const result = await provider.oneShot({
+    const result = await model.complete({
       cwd,
-      systemPrompt: SYSTEM_PROMPT,
+      system: SYSTEM_PROMPT,
       prompt: estimatePrompt(page),
       schema: ESTIMATE_SCHEMA,
       timeoutMs: options.timeoutMs ?? ESTIMATE_TIMEOUT_MS,

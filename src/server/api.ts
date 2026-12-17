@@ -226,6 +226,7 @@ import {
   PERMISSION_MODES,
 } from "./agentTypes";
 import { agents } from "../plugins/host/agents";
+import { canEstimate } from "./estimate";
 import { directoryExists, fileExists } from "./fsx";
 import { FilesError, readFileText } from "./files";
 import { filesErrorResponse, filesHandlers, type RepoHandler } from "./filesRoutes";
@@ -1286,7 +1287,7 @@ async function stateFields(state: SpecDrivenState) {
     // offers them. None for a hosted worker or the demo.
     agentOffers: isHostedMode() || isDemoMode() ? [] : await agentOffers(state as Record<string, unknown>, agentIds()),
     // Whether some agent answers one no-tools turn (src/server/estimate.ts).
-    canEstimate: !isHostedMode() && agents.oneShot() !== undefined,
+    canEstimate: await canEstimate(),
     // The models each agent offers (src/server/agentModels.ts), keyed by
     // agent id, from the data repo's .specdriven/<agent>-models.json files — what
     // the model dropdowns choose from. A hosted worker runs no agents.

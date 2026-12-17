@@ -3,11 +3,9 @@ import { backdropDismiss } from "./backdropDismiss";
 import type { AgentDescriptor } from "../server/agentTypes";
 import { GITHUB_URL_PLACEHOLDER } from "../server/githubRepoUrl";
 import type { TestLinking } from "../server/intentTestUrl";
-import { ModelSelect, chosenModel, type AgentModels, type ModelRow } from "./AgentModels";
-import { useAgentChoices } from "./agentChat";
-import { lastAgent } from "./ExtractSpecsDialog";
+import { ModelSelect, type AgentModels } from "./AgentModels";
+import { useAgentPick } from "./ai";
 import { githubUrlNote, linkTarget } from "./extractSpecs";
-import { modelProblem, oneShotAgents } from "./ImportFromJiraWikiDialog";
 
 // "Link tests to specs" (specs/app/extract-specs-from-code.feature.md
 // "Tests are linked later, on their own"): for a specification folder whose
@@ -57,22 +55,25 @@ export function LinkTestsDialog({
   onStarted: () => void;
   onClose: () => void;
 }) {
-  const agentChoices = oneShotAgents(agents);
+  const {
+    choices: agentChoices,
+    chosen: chosenAgent,
+    offered,
+    menu,
+    model,
+    sentModel,
+    badModel,
+    chooseAgent,
+    chooseModel: setModel,
+  } = useAgentPick("extract.link", agents, agentModels);
   const [choices, setChoices] = useState<LinkChoices | null>(initialChoices ?? null);
   const [repo, setRepo] = useState(() => pickRepo(initialChoices));
   const [scope, setScope] = useState(() => pickScope(initialChoices, folder));
   /** What the user has made of each repository's GitHub URL field, by its folder; none while it holds what the app found. */
   const [githubUrls, setGithubUrls] = useState<Record<string, string>>({});
-  const [agent, setAgent] = useState(() => lastAgent(agentChoices));
-  const [model, setModel] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const chosenAgent = agentChoices.find((a) => a.id === agent) ?? agentChoices[0];
-  const offered = useAgentChoices(chosenAgent?.id ?? null);
-  const menu: ModelRow[] = offered?.models ?? agentModels[chosenAgent?.id ?? ""] ?? [];
-  const sentModel = chosenAgent ? chosenModel(menu, model, offered?.model ?? null) : "";
-  const badModel = modelProblem(sentModel);
 
   useEffect(() => {
     if (initialChoices) return;
@@ -215,7 +216,7 @@ export function LinkTestsDialog({
               {agentChoices.length > 1 && (
                 <label>
                   Link tests with
-                  <select aria-label="Link tests with" value={chosenAgent?.id ?? ""} onChange={(e) => (setAgent(e.target.value), setModel(""))}>
+                  <select aria-label="Link tests with" value={chosenAgent?.id ?? ""} onChange={(e) => chooseAgent(e.target.value)}>
                     {agentChoices.map((a) => (
                       <option key={a.id} value={a.id}>
                         {a.label}

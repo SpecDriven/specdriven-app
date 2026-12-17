@@ -1,6 +1,8 @@
 # ADR 0001: Shared services for plugins, starting with AI
 
-**Status:** Accepted, 2026-12-17. Nothing is built yet. The rollout is in
+**Status:** Accepted, 2026-12-17. Step 1 of the rollout is built: the AI
+service over the agent plugins, with Settings → AI. The rest is not. The
+rollout is in
 [0001-shared-services-for-plugins-plan.md](0001-shared-services-for-plugins-plan.md).
 
 A **shared service** is a component that is configured once and that
@@ -133,6 +135,13 @@ They are decided here and built later.
 The app's own Import, Extract specs and Estimate use it without anything
 being installed.
 
+As built, "always on" means it has no switch: both loaders mount it for
+good, it is on no folder's plugin list and Settings → Plugins has no row
+for it. A switch would let a folder take the model away from Import,
+Extract specs and Estimate, and every folder's plugin list would gain a
+row nobody asked for. Its code still sits with the built-ins, in
+`src/plugins/builtin/ai/`.
+
 **What it covers.** Model access only: one answer, optionally held to a
 JSON schema, and a streamed chat turn with tool calls. Coding sessions in
 the agent pane stay on the `agents` registry.
@@ -240,8 +249,12 @@ The marketplace and gating parts wait for a plugin-provided service.
 - Estimate stops being Claude-only: it follows the default like every other
   use.
 - A model picked in a dialog is kept in the device's settings as that use's
-  override, no longer in the browser's storage.
-- "No model answers" is said the same way by every consumer.
+  override, no longer in the browser's storage. The agent a browser still
+  remembered becomes the default, once.
+- The service gives one reason for "no model answers", shown in Settings →
+  AI. The app's own callers still word their refusal themselves (the
+  import's, the estimate's), as they did before step 1; a plugin can pass
+  the service's reason on as it is.
 - A new shared service, or a change to a contract's major, needs an app
   release, and consumers name it in `minAppVersion`. This is the cost of
   keeping contracts in the SDK.

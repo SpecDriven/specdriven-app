@@ -1,6 +1,6 @@
 # Plan: shared services for plugins, starting with AI
 
-**Status:** 2026-12-17. A plan; nothing is built. It carries out
+**Status:** 2026-12-17. Step 1 is built; steps 2 to 6 are not. It carries out
 [ADR 0001](0001-shared-services-for-plugins.md), which holds the decisions
 and the reasons. Written by Claude with David Vydra.
 
@@ -42,14 +42,17 @@ message types in a new `src/plugins/host/ai.ts`, with
 [sdk/host.ts](../../src/plugins/sdk/host.ts) so a plugin types against it.
 
 **The built-in plugin.** `src/plugins/builtin/ai/` with `manifest.ts`,
-`host.ts` and `client.tsx`, listed in
-[builtin/manifests.ts](../../src/plugins/builtin/manifests.ts),
-[builtin/host.ts](../../src/plugins/builtin/host.ts) and
-[builtin/client.ts](../../src/plugins/builtin/client.ts). It has no tab and
-is on in every folder (`autoEnable`). The tests that list every built-in by
-name need a row for it: [demo.test.ts](../../tests/demo.test.ts),
-[plugins.test.ts](../../tests/plugins.test.ts),
-[pluginProfile.test.ts](../../tests/pluginProfile.test.ts).
+`host.ts` and `client.tsx`. It has no tab and is in every folder.
+
+As built, it is not in the built-in lists
+([builtin/manifests.ts](../../src/plugins/builtin/manifests.ts) and its
+two neighbours). [host/loader.ts](../../src/plugins/host/loader.ts) and
+[client/loader.ts](../../src/plugins/client/loader.ts) mount it for good,
+beside the registries. Listed with `autoEnable`, it put an `ai` row on
+every folder's plugin list and a switch in Settings → Plugins that could
+turn the model off under Import, Extract specs and Estimate. The service
+object itself is a singleton of the app, like `agents`, so the app's
+callers reach it without a plugin context.
 
 **The agent adapter.** Every provider in the `agents` registry that has
 `oneShot` and is available becomes a connection. The adapter listens to
@@ -63,8 +66,8 @@ id, in the plugin's own section of `settings.yaml` through
 ([pluginSettings.ts](../../src/plugins/host/pluginSettings.ts)). Routes
 `GET /api/ai` and `PUT /api/ai` registered through `ctx.need("routes")`.
 The Settings section is registered with the browser's `settings` registry
-([client/settings.ts](../../src/plugins/client/settings.ts)), placed with
-the agents' sections (order 950).
+([client/settings.ts](../../src/plugins/client/settings.ts)), placed
+right before the agents' sections (order 940).
 
 **The shared picker.** One model field for the browser, exported from
 [sdk/client.ts](../../src/plugins/sdk/client.ts). It reuses
@@ -72,20 +75,28 @@ the agents' sections (order 950).
 models an agent's sign-in offers, narrowed by the data repository's
 per-agent list, are what it shows for an agent connection.
 
+As built, the picker (`AiPicker`) is what Settings → AI shows on every row
+and what a plugin gets from the SDK. The app's three dialogs keep their own
+agent and model fields, now fed by one hook, `useAgentPick` in
+[frontend/ai.ts](../../src/frontend/ai.ts): the fields start on the pick
+Settings → AI keeps, and a change is kept there.
+
 **The callers move.** Each declares a use and asks its handle:
 
 | File | Use |
 | --- | --- |
 | [jiraWikiImport.ts](../../src/server/jiraWikiImport.ts) | `import.propose` |
-| [intentExtraction.ts](../../src/server/intentExtraction.ts) | `extract.draft` |
+| [intentExtraction.ts](../../src/server/intentExtraction.ts) | `extract.draft`, and `extract.link` for linking the tests |
 | [intentRefine.ts](../../src/server/intentRefine.ts) | `extract.refine` |
 | [estimate.ts](../../src/server/estimate.ts) | `tasks.estimate`, no longer Claude only |
 
 `canEstimate` in [api.ts](../../src/server/api.ts) asks the service. The
 dialogs [ImportFromJiraWikiDialog.tsx](../../src/frontend/ImportFromJiraWikiDialog.tsx)
-and [ExtractSpecsDialog.tsx](../../src/frontend/ExtractSpecsDialog.tsx)
-show the shared picker; an agent a browser still keeps under
-`specdriven.importAgent` becomes that use's override once.
+and [ExtractSpecsDialog.tsx](../../src/frontend/ExtractSpecsDialog.tsx),
+and [LinkTestsDialog.tsx](../../src/frontend/LinkTestsDialog.tsx), start on
+the kept pick. An agent a browser still keeps under `specdriven.importAgent`
+becomes the default once, where no default is set: that memory was one for
+all the dialogs, so it is a default and not one use's override.
 
 **Things to keep right.**
 
@@ -103,6 +114,11 @@ show the shared picker; an agent a browser still keeps under
 capability refused, an agent removed while a use points at it, settings
 read and patched. The four callers keep their existing tests, now through
 the service.
+
+**Left for step 2.** `turn` (a chat turn with tools) is not in the step 1
+contract: no connection could answer it yet. A use can already say it needs
+tools, and is refused on an agent connection with the reason. The callers
+also keep their own words for "no agent here".
 
 ## Step 2 — Model endpoints
 

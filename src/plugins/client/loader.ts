@@ -10,6 +10,7 @@
 
 import { Context, type Plugin, type Scope } from "../kernel";
 import { DOCUMENTS_EVENT } from "../shared";
+import aiSettings from "../builtin/ai/client";
 import { builtinClientPlugins } from "../builtin/client";
 import { Registry, type PluginView, type TabPlugin } from "./tabs";
 import { settingsSections } from "./settings";
@@ -32,6 +33,9 @@ client.provide("folderActions", folderActions);
 client.provide("shellWidgets", shellWidgets);
 client.provide("commands", commands);
 client.provide("titlePrefixes", titlePrefixes);
+// Settings → AI (src/plugins/builtin/ai, specs/agents/ai-service.feature.md
+// "The service is part of the app"): mounted for good, on no folder's list.
+client.plugin(aiSettings);
 
 const mounted = new Map<string, { scope: Scope; rev?: string }>();
 let turn: Promise<void> = Promise.resolve();

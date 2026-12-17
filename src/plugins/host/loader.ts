@@ -27,6 +27,7 @@ import {
   seedFromData,
   writeProfile,
 } from "../profile";
+import aiRoutes from "../builtin/ai/host";
 import { builtinHostPlugins } from "../builtin/host";
 import { builtinManifests, profileManifests, retiredManifest } from "../builtin/manifests";
 import * as hostSdk from "../sdk/host";
@@ -38,6 +39,7 @@ import { readState, writeState } from "../../server/state";
 import type { SpecDrivenState } from "../../server/state";
 import { secretStore, type SecretStore } from "../../server/secrets";
 import { agents } from "./agents";
+import { ai } from "./ai";
 import { createPluginSettings, type PluginSettings } from "./pluginSettings";
 import { safeId as secretSafeId } from "./sources";
 import {
@@ -75,6 +77,12 @@ host.provide("search", { add: addSearchScope });
 host.provide("sessions", sessionParts);
 host.provide("importReaders", importReaders);
 host.provide("agents", agents);
+host.provide("ai", ai);
+// The AI service's routes (src/plugins/builtin/ai, specs/agents/ai-service
+// .feature.md "The service is part of the app"): mounted for good and as
+// the app's own, so no folder's list names them and no switch or gate takes
+// them away.
+host.plugin(aiRoutes);
 
 // `@specdriven/host` for the plugins' host halves: their builds point the
 // specifier at a shim over this global (src/plugins/host/build.ts), so a

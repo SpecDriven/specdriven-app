@@ -82,7 +82,9 @@ const analysis: ExtractAnalysis = {
 /** The dialog on its last step, adding to FRESH, with the server answering `answers` in turn. */
 async function mount(answers: { status: number; body: unknown }[], start: ExtractAnalysis = analysis) {
   const sent: Record<string, unknown>[] = [];
-  globalThis.fetch = (async (_url: string, init?: RequestInit) => {
+  globalThis.fetch = (async (url: string, init?: RequestInit) => {
+    // The dialog's agent field reads Settings → AI as it opens; not what is counted here.
+    if (url === "/api/ai") return new Response("{}", { status: 404 });
     sent.push(JSON.parse(String(init?.body ?? "{}")));
     const answer = answers.shift()!;
     return new Response(JSON.stringify(answer.body), { status: answer.status });

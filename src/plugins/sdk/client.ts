@@ -24,6 +24,12 @@ export type { PaletteHit, TabApp, TabPlugin } from "../client/tabs";
 export { CORE_SETTINGS_ORDER } from "../client/settings";
 export type { SettingsContext, SettingsSection, SettingsSectionProps } from "../client/settings";
 export type { AgentDescriptor, AgentOffer } from "../../server/agentTypes";
+// The AI service's model field (specs/agents/ai-service.feature.md): what
+// Settings → AI shows for a use, for a plugin that lets its own be picked
+// where it is used, with the service's description and how to keep a pick.
+export { AiPicker } from "../../frontend/AiPicker";
+export { aiStore, useAi } from "../../frontend/ai";
+export type { AiConnectionInfo, AiDescription, AiPatch, AiPick, AiUseInfo } from "../../server/aiTypes";
 export type { FeatureListing } from "../../server/features";
 export type { ProjectMember } from "../../server/members";
 export type { SearchResultItem } from "../../server/search";

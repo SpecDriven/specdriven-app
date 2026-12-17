@@ -3854,6 +3854,26 @@ button.table-add:hover {
   max-width: 50%;
 }
 
+/* Settings → AI (specs/agents/ai-service.feature.md): a row's two menus —
+   who answers, and which model — side by side, and the line under a use's
+   name when nothing answers it. */
+.ai-picker {
+  display: flex;
+  flex: 0 1 60%;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.settings-row .ai-picker select {
+  max-width: 100%;
+  min-width: 0;
+}
+
+.settings-row-hint.ai-use-problem {
+  color: var(--danger-fg);
+}
+
 .settings-row-hint {
   font-size: 0.6875rem;
   font-weight: 400;
@@ -4001,7 +4021,7 @@ button.table-add:hover {
 }
 
 .code-repo-badge.missing {
-  color: var(--danger, #c0392b);
+  color: var(--danger-fg);
   border-color: currentColor;
 }
 
@@ -4034,7 +4054,7 @@ button.table-add:hover {
 }
 
 .code-repo-clone-error {
-  color: var(--danger, #c0392b);
+  color: var(--danger-fg);
   font-family: inherit;
 }
 

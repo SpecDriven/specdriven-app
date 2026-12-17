@@ -15,9 +15,8 @@ import {
   SCENARIO_LIMITS,
   tidyInstructions,
 } from "../server/intentDraftPrompt";
-import { ModelSelect, chosenModel, type AgentModels, type ModelRow } from "./AgentModels";
-import { useAgentChoices } from "./agentChat";
-import { modelProblem, oneShotAgents } from "./ImportFromJiraWikiDialog";
+import { ModelSelect, type AgentModels } from "./AgentModels";
+import { useAgentPick } from "./ai";
 import {
   builtInPrompt,
   chosen,
@@ -123,18 +122,12 @@ async function savedPrompt(folder: string): Promise<string | null> {
   }
 }
 
-const AGENT_KEY = "specdriven.importAgent";
 const NO_SERVER = "Could not reach the server — is it running?";
 
-export function lastAgent(choices: AgentDescriptor[]): string {
-  try {
-    const kept = localStorage.getItem(AGENT_KEY);
-    if (kept && choices.some((a) => a.id === kept)) return kept;
-  } catch {
-    // no storage: the first agent
-  }
-  return choices[0]?.id ?? "";
-}
+export { lastAgent } from "./ai";
+
+/** What the dialog asks a model for, as Settings → AI lists them: the agent picked here answers all three. */
+const EXTRACT_USES = ["extract.draft", "extract.refine", "extract.link"] as const;
 
 /** The parent folder of a path, with the separator it uses. */
 function besides(target: string): string {
@@ -254,7 +247,17 @@ export function ExtractSpecsDialog({
   onCreated: (result: ExtractCreated) => void;
   onClose: () => void;
 }) {
-  const choices = oneShotAgents(agents);
+  const {
+    choices,
+    chosen: chosenAgent,
+    offered,
+    menu,
+    model,
+    sentModel,
+    badModel,
+    chooseAgent,
+    chooseModel: setModel,
+  } = useAgentPick(EXTRACT_USES, agents, agentModels);
   const [step, setStep] = useState<Step>(initialAnalysis ? (initialStep ?? "review") : "project");
   const [dir, setDir] = useState(initialDir ?? "");
   const [analysis, setAnalysis] = useState<ExtractAnalysis | null>(initialAnalysis ?? null);
@@ -271,8 +274,6 @@ export function ExtractSpecsDialog({
   const [publish, setPublish] = useState(true);
   const [owner, setOwner] = useState(initialAnalysis?.github?.owners[0] ?? "");
   const [isPrivate, setIsPrivate] = useState(true);
-  const [agent, setAgent] = useState(() => lastAgent(choices));
-  const [model, setModel] = useState("");
   /** Whether the project's tests are linked to the scenarios once they are drafted. */
   const [linkTests, setLinkTests] = useState(true);
   /** How many scenarios a feature gets at most. */
@@ -300,12 +301,6 @@ export function ExtractSpecsDialog({
   const [refineNote, setRefineNote] = useState<string | null>(null);
   /** Asked before a regrouping replaces changes made by hand. */
   const [confirmRefine, setConfirmRefine] = useState(false);
-
-  const chosenAgent = choices.find((a) => a.id === agent) ?? choices[0];
-  const offered = useAgentChoices(chosenAgent?.id ?? null);
-  const menu: ModelRow[] = offered?.models ?? agentModels[chosenAgent?.id ?? ""] ?? [];
-  const sentModel = chosenAgent ? chosenModel(menu, model, offered?.model ?? null) : "";
-  const badModel = modelProblem(sentModel);
 
   const analyse = async (path: string) => {
     const typed = path.trim();
@@ -463,16 +458,6 @@ export function ExtractSpecsDialog({
     if (!refining) return;
     void fetch(`/api/extract/refine/${refining}`, { method: "DELETE" }).catch(() => {});
     setRefining(null);
-  };
-
-  const chooseAgent = (next: string) => {
-    setAgent(next);
-    setModel("");
-    try {
-      localStorage.setItem(AGENT_KEY, next);
-    } catch {
-      // no storage: remembered for this dialog only
-    }
   };
 
   const create = async (agreed: string | null = setUpAgreed) => {
