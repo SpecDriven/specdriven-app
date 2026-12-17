@@ -4,6 +4,10 @@ What changed in each release of SpecDriven, newest first. `bun run bump` writes
 each version's section from the pull requests merged since the version before
 it ([docs/releasing.md](docs/releasing.md)).
 
+## v0.1.329 — 2026-12-17
+
+- Confluence leaves the app: the built-in goes, and an app that had it on installs the marketplace plugin ([#575](https://github.com/SpecDriven/specdriven-app/pull/575))
+
 ## v0.1.328 — 2026-12-17
 
 - Confluence is a built-in plugin, and agent sessions no longer get a Confluence MCP server ([#572](https://github.com/SpecDriven/specdriven-app/pull/572))
