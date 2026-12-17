@@ -109,7 +109,7 @@ export function onBase(url: string, base: string): boolean {
 
 /**
  * The deep link to scenario S<n> on its feature's page — the `S<n>` anchor
- * the page writes on its heading (src/server/confluenceStorage.ts). Server
+ * the page writes on its heading (the Confluence plugin's renderer). Server
  * and Data Center name an anchor's fragment after the page: its title with
  * the spaces and hyphens dropped, other punctuation kept, then `-` and the
  * anchor (`SCM - Dashboard (Global Filters)` → `SCMDashboard(GlobalFilters)-S3`).

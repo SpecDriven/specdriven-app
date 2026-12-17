@@ -12,7 +12,7 @@ import {
   renderTemplate,
   templateProblem,
   tidyTemplate,
-} from "../src/server/confluenceTemplate";
+} from "../src/plugins/builtin/confluence/server/template";
 
 describe("rendering", () => {
   test("a value is filled in as given, and one the view has nothing for is left out", () => {

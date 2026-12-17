@@ -6,7 +6,7 @@ import {
   templateProblem,
   tidyTemplate,
   type TemplatePlaceholder,
-} from "../server/confluenceTemplate";
+} from "../server/template";
 
 // Settings → Confluence, the page template (specs/external-links/
 // confluence-wiki.feature.md "The page's layout is a template, edited in

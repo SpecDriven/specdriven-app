@@ -8,16 +8,19 @@
 // else by its title, which Confluence keeps unique within a space.
 
 import { AsyncLocalStorage } from "node:async_hooks";
-import { pauseBefore } from "./confluencePause";
-import type { ParentPageRef } from "./confluenceUrl";
-import { BODY_EXCERPT_CHARS, bodyExcerpt, failureAttributes, type FailureDetails } from "./httpFailure";
-import { getLogger } from "./telemetry";
+import {
+  bodyExcerpt,
+  failureAttributes,
+  getLogger,
+  pauseBefore,
+  type FailureDetails,
+  type ParentPageRef,
+} from "../../../sdk/host";
 
 const log = getLogger("confluence");
 
 /** What went wrong on the wire, for the dialog's detail box and the log. */
 export type ConfluenceFailureDetails = FailureDetails;
-export { BODY_EXCERPT_CHARS, bodyExcerpt };
 
 /** A failed Confluence call, with the HTTP status so the route can pass it on. */
 export class ConfluenceError extends Error {
@@ -431,75 +434,6 @@ export async function findPageByTitle(
   return raw ? pageInfo(base, raw, spaceKey) : null;
 }
 
-/** A page a search or a child listing names: enough to open it or read it. */
-export interface PageHit {
-  id: string;
-  title: string;
-  spaceKey: string;
-  url: string;
-  /** Who made the current version, and when (ISO 8601), when Confluence says. */
-  by?: string;
-  when?: string;
-}
-
-function pageHit(base: string, raw: RawPage): PageHit {
-  const { id, title, spaceKey, url, by, when } = pageInfo(base, raw);
-  return { id, title, spaceKey, url, ...(by ? { by } : {}), ...(when ? { when } : {}) };
-}
-
-/** A CQL string literal: quoted, with its quotes and backslashes escaped. */
-function cqlString(value: string): string {
-  return `"${value.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
-}
-
-/**
- * The current pages whose text matches `query` — CQL `text ~`, so words
- * or a phrase, in Confluence's own ranking — up to `limit` (default 10,
- * at most 50), within one space when `spaceKey` names it.
- */
-export async function searchPages(
-  base: string,
-  token: string,
-  query: string,
-  opts: { spaceKey?: string; limit?: number } = {},
-): Promise<PageHit[]> {
-  const limit = Math.min(Math.max(1, Math.floor(opts.limit ?? 10)), 50);
-  const cql = [
-    "type=page",
-    `text ~ ${cqlString(query)}`,
-    ...(opts.spaceKey ? [`space=${cqlString(opts.spaceKey)}`] : []),
-  ].join(" AND ");
-  const found = await confluence<{ results?: RawPage[] }>(
-    base,
-    `/rest/api/content/search?cql=${encodeURIComponent(cql)}&limit=${limit}&expand=space,version`,
-    token,
-  );
-  return (found.results ?? []).map((raw) => pageHit(base, raw));
-}
-
-/** The pages directly under a page, in Confluence's order, up to `limit` (default 50, at most 200). */
-export async function listChildren(
-  base: string,
-  token: string,
-  id: string,
-  opts: { limit?: number } = {},
-): Promise<PageHit[]> {
-  const limit = Math.min(Math.max(1, Math.floor(opts.limit ?? 50)), 200);
-  const hits: PageHit[] = [];
-  const path = `/rest/api/content/${encodeURIComponent(id)}/child/page`;
-  for (let start = 0; hits.length < limit; ) {
-    const page = await confluence<{ results?: RawPage[]; _links?: { next?: string } }>(
-      base,
-      `${path}?limit=${Math.min(100, limit - hits.length)}&start=${start}&expand=space,version`,
-      token,
-    );
-    for (const raw of page.results ?? []) hits.push(pageHit(base, raw));
-    if (!page._links?.next || !page.results?.length) break;
-    start += page.results.length;
-  }
-  return hits.slice(0, limit);
-}
-
 /** The parent page a url names, with its space. */
 export async function resolveParent(
   base: string,
@@ -720,7 +654,7 @@ async function attachmentNamesOf(base: string, token: string, pageId: string): P
 }
 
 /**
- * Attach the files a page's body refers to (confluenceStorage's
+ * Attach the files a page's body refers to (./storage.ts
  * attachmentNames). A stored image's name carries a hash of its bytes, so an
  * attachment already there under the name is the same file and is left
  * alone; only the missing ones are uploaded. Returns how many were.

@@ -1,22 +1,18 @@
 import { useState, type Ref } from "react";
-import { backdropDismiss } from "./backdropDismiss";
-import type { ConfluenceWiki } from "./ConfluenceToken";
-import { PromptChoices } from "./ModalPrompts";
-import { FailureLine, whenText } from "./FailureDetails";
 import {
-  parentUrlProblem,
-  postConfluenceFile,
+  CONFLUENCE_PUBLISH_SCOPES as SCOPES,
+  FailureLine,
+  PromptChoices,
+  backdropDismiss,
+  confluenceParentUrlProblem as parentUrlProblem,
   postConfluencePublish,
-  SCOPES,
-  storedPublishTarget,
-  storePublishTarget,
-  TARGETS,
+  whenText,
+  type ConfluencePublishOutcome as PublishOutcome,
   type ConfluencePublishResult,
-  type PublishOutcome,
+  type ConfluenceWiki,
   type PublishScope,
-  type PublishTarget,
-  type SavedFile,
-} from "./ConfluencePublishDialog";
+} from "../../../sdk/client";
+import { TARGETS, postConfluenceFile, storePublishTarget, storedPublishTarget, type PublishTarget, type SavedFile } from "./PublishDialog";
 
 // "Publish to Confluence…" from a folder's ⋯ menu
 // (specs/external-links/confluence-wiki.feature.md "Publish a folder's

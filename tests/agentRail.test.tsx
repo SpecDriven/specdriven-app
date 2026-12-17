@@ -282,7 +282,7 @@ test("Refresh asks the agent to count every category, and a count on the stream 
 test("the popover lists the MCP servers, a switch turns one off, and Sign in opens the page and waits for the server", async () => {
   const LISTING = agent({ ...CLAUDE, capabilities: { ...CLAUDE.capabilities, mcpServers: true } });
   const servers: ChatMcpServer[] = [
-    { name: "specdriven-confluence", status: "connected", source: "SpecDriven", tools: 3, canToggle: true, canAuthenticate: false },
+    { name: "specdriven-specs", status: "connected", source: "SpecDriven", tools: 3, canToggle: true, canAuthenticate: false },
     { name: "linear", status: "needs-auth", source: "user", canToggle: true, canAuthenticate: true },
   ];
   const named = (name: string) => servers.find((s) => s.name === name)!;
@@ -322,21 +322,21 @@ test("the popover lists the MCP servers, a switch turns one off, and Sign in ope
   expect(list().querySelector(".agent-rail-items-count")!.textContent).toBe("2");
   // A server wants a sign-in: the row is open without a click.
   expect(list().open).toBe(true);
-  expect(row("specdriven-confluence").textContent).toContain("SpecDriven · Connected · 3 tools");
-  expect(toggle("specdriven-confluence").checked).toBe(true);
+  expect(row("specdriven-specs").textContent).toContain("SpecDriven · Connected · 3 tools");
+  expect(toggle("specdriven-specs").checked).toBe(true);
   expect(row("linear").textContent).toContain("user · Needs sign-in");
 
   // The switch turns the server off, and the row follows the agent's answer.
-  await act(async () => toggle("specdriven-confluence").click());
+  await act(async () => toggle("specdriven-specs").click());
   await settle();
-  expect(posts.at(-1)).toEqual({ url: "/api/agent/chat/s1/mcp", body: { server: "specdriven-confluence", action: "disable" } });
-  expect(row("specdriven-confluence").textContent).toContain("SpecDriven · Disabled");
-  expect(toggle("specdriven-confluence").checked).toBe(false);
+  expect(posts.at(-1)).toEqual({ url: "/api/agent/chat/s1/mcp", body: { server: "specdriven-specs", action: "disable" } });
+  expect(row("specdriven-specs").textContent).toContain("SpecDriven · Disabled");
+  expect(toggle("specdriven-specs").checked).toBe(false);
 
   // A refused action says why, and the row stays as the agent has it.
-  await act(async () => toggle("specdriven-confluence").click());
+  await act(async () => toggle("specdriven-specs").click());
   await settle();
-  expect(posts.at(-1)).toEqual({ url: "/api/agent/chat/s1/mcp", body: { server: "specdriven-confluence", action: "enable" } });
+  expect(posts.at(-1)).toEqual({ url: "/api/agent/chat/s1/mcp", body: { server: "specdriven-specs", action: "enable" } });
   const refusals = () => [...document.querySelectorAll(".toast")].filter((t) => t.textContent?.includes("could not enable"));
   const said = refusals().map((t) => t.querySelector(".toast-message")?.textContent);
   // An error toast stays until dismissed, and the toasts are one list for
@@ -344,7 +344,7 @@ test("the popover lists the MCP servers, a switch turns one off, and Sign in ope
   for (const t of refusals()) await act(async () => t.querySelector<HTMLButtonElement>("button.toast-close")!.click());
   expect(said).toEqual(["Claude could not enable it: timed out"]);
   expect(refusals()).toEqual([]);
-  expect(toggle("specdriven-confluence").checked).toBe(false);
+  expect(toggle("specdriven-specs").checked).toBe(false);
 
   // Sign in: the agent starts it, the page opens in the browser and stays as a link.
   const signIn = row("linear").querySelector<HTMLButtonElement>("button.agent-mcp-btn")!;

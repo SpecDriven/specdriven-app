@@ -47,7 +47,7 @@ export interface ImportSite {
 
 /**
  * Whether the app reads a kind of source a plugin supplies — "jira" while
- * the Jira plugin is on — from `GET /api/state`'s `importKinds`.
+ * the Jira plugin is on, "wiki" while Confluence's is — from `GET /api/state`'s `importKinds`.
  */
 export function importsKind(state: { importKinds?: unknown }, kind: string): boolean {
   return Array.isArray(state.importKinds) && state.importKinds.includes(kind);

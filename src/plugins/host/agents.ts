@@ -133,7 +133,7 @@ export interface AgentStartOptions {
       capabilities.images is true. */
   images?: AgentImage[];
   /** MCP servers to start beside the agent (src/server/agentMcp.ts): the
-      Confluence server while a wiki token is saved. A provider whose agent
+      specs server, once it is switched on. A provider whose agent
       takes no MCP servers may ignore them. */
   mcpServers?: AgentMcpServer[];
   /** Carry an earlier conversation on instead of starting a new one: the

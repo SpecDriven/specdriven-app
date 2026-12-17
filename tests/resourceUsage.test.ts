@@ -77,7 +77,7 @@ describe("grouping", () => {
     row(110, 100, 400, "/Users/me/.specdriven/claude-code/2.1.0/darwin-arm64/claude"),
     row(111, 110, 60, "/usr/local/bin/node", "node /Users/me/mcp-server.js"),
     row(120, 100, 200, "codex", "codex app-server"),
-    row(130, 100, 90, "/Applications/SpecDriven.app/Contents/MacOS/SpecDriven", "/Applications/SpecDriven.app/Contents/MacOS/SpecDriven ./mcp/confluence.js"),
+    row(130, 100, 90, "/Applications/SpecDriven.app/Contents/MacOS/SpecDriven", "/Applications/SpecDriven.app/Contents/MacOS/SpecDriven ./mcp/specs.js /Users/me/specs-acme"),
     row(140, 100, 5, "/usr/bin/git", "git status --porcelain"),
     row(500, 1, 999, "/Applications/Other.app/Other"),
   ];
@@ -90,7 +90,7 @@ describe("grouping", () => {
     expect(view).toEqual([
       ["app", 500, [["Main process", 300, [100]], ["Window", 120, [101]], ["GPU", 80, [102]]]],
       ["agents", 660, [["Claude Code", 460, [110, 111]], ["Codex", 200, [120]]]],
-      ["mcp", 90, [["Confluence", 90, [130]]]],
+      ["mcp", 90, [["Specs", 90, [130]]]],
       ["other", 5, [["git", 5, [140]]]],
     ]);
     expect(groups.flatMap((g) => g.branches.flatMap((b) => b.processes)).some((p) => p.pid === 500)).toBe(false);
@@ -100,7 +100,7 @@ describe("grouping", () => {
     const groups = groupProcesses([...rows, row(131, 100, 70, "/Applications/SpecDriven.app/Contents/MacOS/SpecDriven", SPECS)], 100, [], true);
     const mcp = groups.find((g) => g.id === "mcp")!;
     expect(mcp.branches.map((b) => [b.label, b.bytes / MB, b.processes.map((p) => p.pid)])).toEqual([
-      ["Confluence", 90, [130]],
+      ["Specs", 90, [130]],
       ["Specs", 70, [131]],
     ]);
     // From a checkout it runs as bun on the source file.

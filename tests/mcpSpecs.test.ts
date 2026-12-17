@@ -13,7 +13,7 @@ import { basename, dirname, join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { PAGE_TEXT_MAX } from "../src/mcp/confluenceTools";
+import { PAGE_TEXT_MAX } from "../src/mcp/toolText";
 import { buildModel, parseFeatureRef, referencesIn, type SpecModel } from "../src/mcp/specsModel";
 import { createSpecsMcpServer, folderFromArgs, readOnlyFromEnv } from "../src/mcp/specsServer";
 import { SpecsStore, isSpecFolder } from "../src/mcp/specsStore";

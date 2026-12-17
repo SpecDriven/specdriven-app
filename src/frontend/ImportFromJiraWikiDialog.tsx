@@ -10,7 +10,6 @@ import {
   type ImportSite,
 } from "../server/importSources";
 import type { AgentDescriptor } from "../server/agentTypes";
-import type { ConfluenceWiki } from "./ConfluenceToken";
 import { ModelSelect, chosenModel, type AgentModels, type ModelRow } from "./AgentModels";
 import { useAgentChoices } from "./agentChat";
 
@@ -26,9 +25,9 @@ import { useAgentChoices } from "./agentChat";
 // Continue asks for the rest.
 
 /**
- * The sites an import can read from beyond the Confluence wikis, by kind —
- * `{ jira: [{ base }] }` while the Jira plugin is on (`GET /api/import/sites`):
- * what its reader holds a token for on this device. Nothing when the route
+ * The sites an import can read from, by kind — `{ jira: [{ base }], wiki:
+ * [{ base }] }` while the Jira and the Confluence plugins are on (`GET
+ * /api/import/sites`): what each reader holds a token for on this device. Nothing when the route
  * refuses or the server is away.
  */
 export async function fetchImportSites(): Promise<Record<string, ImportSite[]>> {
@@ -140,7 +139,7 @@ export function sourceProblem(
   url: string,
   rows: ImportSource[],
   jiraSites: ImportSite[],
-  wikis: ConfluenceWiki[],
+  wikis: ImportSite[],
   mode: ImportMode = "both",
 ): string | null {
   if (!url.trim()) return null;
@@ -204,7 +203,7 @@ export function ImportFromJiraWikiDialog({
    */
   mode?: ImportMode;
   jiraSites: ImportSite[];
-  wikis: ConfluenceWiki[];
+  wikis: ImportSite[];
   agents: AgentDescriptor[];
   /** The models each agent's Settings section lists, by agent id. */
   agentModels?: AgentModels;

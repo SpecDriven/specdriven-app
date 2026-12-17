@@ -45,22 +45,38 @@ export type {
   FeatureDialogProps,
 } from "../client/featureActions";
 export type { ExternalLink, Feature, Scenario } from "../../server/parser";
-// Publishing a feature to Confluence from a plugin's dialog (qTest's "Publish
-// to Wiki & qTest…"), the same way the Confluence dialog does.
+// The ⋯ menu of a folder in the Specs tree.
+export type {
+  FolderAction,
+  FolderActionContext,
+  FolderActionFeature,
+} from "../client/folderActions";
+// Publishing a feature to Confluence from a plugin's dialog: the Confluence
+// plugin's own, and qTest's "Publish to Wiki & qTest…", the same way.
 export {
   ConfluenceConflictNotice,
   SCOPES as CONFLUENCE_PUBLISH_SCOPES,
   parentUrlProblem as confluenceParentUrlProblem,
   postConfluencePublish,
-} from "../../frontend/ConfluencePublishDialog";
+} from "../../frontend/confluencePublish";
 export type {
   ConfluenceConflict,
   ConfluencePublishResult,
   PublishOutcome as ConfluencePublishOutcome,
   PublishScope,
-} from "../../frontend/ConfluencePublishDialog";
-export { fetchConfluenceTokens } from "../../frontend/ConfluenceToken";
-export type { ConfluenceWiki } from "../../frontend/ConfluenceToken";
+} from "../../frontend/confluencePublish";
+export { fetchConfluenceTokens } from "../../frontend/confluencePublish";
+export type { ConfluenceWiki } from "../../frontend/confluencePublish";
+// Confluence's urls, kept in the core because the import's source list reads
+// them (the Confluence plugin's token form normalizes a wiki with them).
+export { normalizeConfluenceBase } from "../../server/confluenceUrl";
+// A file a plugin's route answered, handed to the browser to save, and a
+// time as the dialogs write it.
+export { dispositionFileName, saveBlob } from "../../frontend/saveFile";
+export { whenText } from "../../frontend/FailureDetails";
+// Why the open data folder cannot be edited, or null: its remote turned this
+// computer down.
+export { useRepoReadOnly } from "../../frontend/repoReadOnly";
 // qTest's urls, kept in the core because feature and scenario links carry them.
 export { normalizeQtestBase, parseModuleUrl, sameQtestBase } from "../../server/qtestUrl";
 // Jira's urls, kept in the core because ticket links and the import's source
@@ -68,4 +84,4 @@ export { normalizeQtestBase, parseModuleUrl, sameQtestBase } from "../../server/
 export { normalizeJiraBase } from "../../server/jiraUrl";
 // The pause between a plugin's calls to a site: what a Settings field saves
 // for what was typed, held to the range a pause may be.
-export { MAX_CONFLUENCE_PAUSE_SECONDS as MAX_PAUSE_SECONDS, pauseSecondsFromDraft } from "../../server/confluencePause";
+export { MAX_PAUSE_SECONDS, pauseSecondsFromDraft } from "../../server/callPause";

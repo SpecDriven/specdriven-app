@@ -343,9 +343,9 @@ test("a demo session lists its MCP servers, and turning one off, signing in and 
   const list = async () => ((await (await api(mcp)).json()) as { servers: ChatMcpServer[] }).servers;
   const status = async () => Object.fromEntries((await list()).map((s) => [s.name, s.status]));
   expect(await list()).toEqual(simulatedMcpServers());
-  expect(await status()).toEqual({ confluence: "connected", specdriven: "connected", linear: "needs-auth", figma: "failed" });
+  expect(await status()).toEqual({ "specdriven-specs": "connected", postgres: "connected", linear: "needs-auth", figma: "failed" });
 
-  await api(mcp, "POST", { server: "confluence", action: "disable" });
+  await api(mcp, "POST", { server: "specdriven-specs", action: "disable" });
   await api(mcp, "POST", { server: "figma", action: "reconnect" });
   // There is nowhere to sign in to: no page to open, and the server connects
   // a moment later (a moment the test keeps short, not none).
@@ -360,7 +360,7 @@ test("a demo session lists its MCP servers, and turning one off, signing in and 
   for (const end = Date.now() + 3000; (await status()).linear !== "connected" && Date.now() < end; await Bun.sleep(5)) {
     // until the simulated sign-in is through
   }
-  expect(await status()).toEqual({ confluence: "disabled", specdriven: "connected", linear: "connected", figma: "connected" });
+  expect(await status()).toEqual({ "specdriven-specs": "disabled", postgres: "connected", linear: "connected", figma: "connected" });
   expect((await list()).find((s) => s.name === "figma")).toEqual({
     name: "figma",
     status: "connected",

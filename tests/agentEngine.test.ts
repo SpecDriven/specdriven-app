@@ -28,7 +28,6 @@ import {
 import { AgentError, agents } from "../src/plugins/host/agents";
 import type { Disposer } from "../src/plugins/kernel";
 import { readState, writeState } from "../src/server/state";
-import { createConfluenceFileBackend, saveConfluenceToken, setConfluenceTokenBackend } from "../src/server/confluenceTokens";
 import { fakeProvider, type FakeProviderOptions, type FakeSession } from "./helpers/fakeAgent";
 
 let root: string;
@@ -638,7 +637,7 @@ test("the pane's Refresh asks the provider to count again, and is refused where 
 // goes to the provider and is answered with the list as it stands afterwards.
 test("the popover's MCP servers are the provider's, and each action is relayed and answered with the list", async () => {
   const servers: ChatMcpServer[] = [
-    { name: "specdriven-confluence", status: "connected", source: "SpecDriven", tools: 3, canToggle: true, canAuthenticate: false },
+    { name: "specdriven-specs", status: "connected", source: "SpecDriven", tools: 3, canToggle: true, canAuthenticate: false },
     { name: "plugin:design:figma", status: "needs-auth", source: "user", canToggle: true, canAuthenticate: true },
     { name: "claude.ai Slack", status: "failed", source: "claude.ai", error: "connection refused", canToggle: false, canAuthenticate: false },
   ];
@@ -676,10 +675,10 @@ test("the popover's MCP servers are the provider's, and each action is relayed a
   expect(await chatMcpServers(id)).toEqual(servers);
 
   // Off and on again: the answer is the list afterwards.
-  const off = await api(mcp, "POST", { server: "specdriven-confluence", action: "disable" });
+  const off = await api(mcp, "POST", { server: "specdriven-specs", action: "disable" });
   expect(off.status).toBe(200);
-  expect(((await off.json()) as McpServersAnswer).servers[0]).toMatchObject({ name: "specdriven-confluence", status: "disabled" });
-  const on = (await (await api(mcp, "POST", { server: "specdriven-confluence", action: "enable" })).json()) as McpServersAnswer;
+  expect(((await off.json()) as McpServersAnswer).servers[0]).toMatchObject({ name: "specdriven-specs", status: "disabled" });
+  const on = (await (await api(mcp, "POST", { server: "specdriven-specs", action: "enable" })).json()) as McpServersAnswer;
   expect(on.servers[0]!.status).toBe("connected");
   expect(on).not.toHaveProperty("url");
 
@@ -691,8 +690,8 @@ test("the popover's MCP servers are the provider's, and each action is relayed a
   const again = (await (await api(mcp, "POST", { server: "claude.ai Slack", action: "reconnect" })).json()) as McpServersAnswer;
   expect(again.servers[2]).toMatchObject({ status: "connected", tools: 9 });
   expect(calls).toEqual([
-    "disable specdriven-confluence",
-    "enable specdriven-confluence",
+    "disable specdriven-specs",
+    "enable specdriven-specs",
     "authenticate plugin:design:figma",
     "reconnect claude.ai Slack",
   ]);
@@ -700,8 +699,8 @@ test("the popover's MCP servers are the provider's, and each action is relayed a
   // Only a listed server, only what it offers, only a known action.
   expect((await api(mcp, "POST", { server: "nope", action: "disable" })).status).toBe(404);
   expect((await api(mcp, "POST", { server: "claude.ai Slack", action: "disable" })).status).toBe(409);
-  expect((await api(mcp, "POST", { server: "specdriven-confluence", action: "authenticate" })).status).toBe(409);
-  expect((await api(mcp, "POST", { server: "specdriven-confluence", action: "restart" })).status).toBe(400);
+  expect((await api(mcp, "POST", { server: "specdriven-specs", action: "authenticate" })).status).toBe(409);
+  expect((await api(mcp, "POST", { server: "specdriven-specs", action: "restart" })).status).toBe(400);
   expect((await api(mcp, "POST", { action: "disable" })).status).toBe(400);
   expect(calls).toHaveLength(4);
   // The engine's own refusals carry the status the route answers with.
@@ -939,32 +938,6 @@ test("pasted images are refused for an agent that reads none, and when they are 
   expect(await error(await post("a picture"))).toEqual([400, "images must be a list"]);
   // None of it started a turn.
   expect(getChatSession(id)!.status).toBe("idle");
-});
-
-test("a saved wiki token hands the provider the Confluence MCP server; none, nothing", async () => {
-  // The token store is read through the home this test owns (specs/external-links/confluence-wiki.feature.md
-  // "An agent session can read the wiki").
-  setConfluenceTokenBackend(createConfluenceFileBackend(join(root, "home", "confluence-tokens.json")));
-  try {
-    const fake = register();
-    const bare = await ready(fake);
-    expect(bare.session.opts.mcpServers).toBeUndefined();
-
-    // A token alone is not enough: Confluence is off until switched on in Settings.
-    await saveConfluenceToken({ base: "https://wiki.acme.com", token: "pat", user: "me" });
-    expect((await ready(fake)).session.opts.mcpServers).toBeUndefined();
-
-    await writeState({ dataRepo: data, confluenceEnabled: true }, root);
-    const withWiki = await ready(fake);
-    expect(withWiki.session.opts.mcpServers).toHaveLength(1);
-    expect(withWiki.session.opts.mcpServers![0]).toMatchObject({
-      name: "specdriven-confluence",
-      command: process.execPath,
-      env: { SPECDRIVEN_CONFLUENCE_TOKENS_FILE: join(root, "home", "confluence-tokens.json") },
-    });
-  } finally {
-    setConfluenceTokenBackend(createConfluenceFileBackend());
-  }
 });
 
 // specs/agents/agent-pane.feature.md "The open feature or file goes with a

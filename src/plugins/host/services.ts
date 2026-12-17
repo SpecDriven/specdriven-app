@@ -101,8 +101,8 @@ export interface SessionParts {
 /**
  * What reads one kind of source for an import (specs/app/plugins.feature.md
  * "A plugin reads a kind of source for the import"): the Jira plugin's
- * reader of issues, asked by Import from Jira/Wiki (src/server/
- * jiraWikiImport.ts). The app decides which urls are of the kind; the
+ * reader of issues and Confluence's of wiki pages, asked by Import from
+ * Jira/Wiki (src/server/jiraWikiImport.ts). The app decides which urls are of the kind; the
  * reader only says which sites it can reach and reads what it is asked.
  */
 export interface ImportReader {
@@ -110,14 +110,15 @@ export interface ImportReader {
   sites(): Promise<{ base: string }[]>;
   /**
    * One source as markdown, with the url it is shown at and what to call
-   * it (an issue's key). A refusal is an Error carrying the HTTP status to
+   * it (an issue's key, a page's title). `key` is the issue's, and empty for
+   * a kind that has none. A refusal is an Error carrying the HTTP status to
    * answer as `status`; its message is shown after the source's url.
    */
   read(ref: { url: string; base: string; key: string }): Promise<{ url: string; title: string; text: string }>;
 }
 
 export interface ImportReaders {
-  /** Read sources of `kind` ("jira"); the first reader added for a kind is the one asked. */
+  /** Read sources of `kind` ("jira", "wiki"); the first reader added for a kind is the one asked. */
   add(kind: string, reader: ImportReader): Disposer;
   /** The reader of a kind — of a plugin `allow` lets through — or null. */
   get(kind: string, allow?: PluginGate): ImportReader | null;

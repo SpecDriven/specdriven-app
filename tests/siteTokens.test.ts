@@ -1,7 +1,6 @@
 // The per-site token stores as the app calls them: the Promise functions of
 // one kind (src/server/siteTokens.ts) — Jira's, named here the way the Jira
-// plugin names it; confluenceTokens.ts and ahaTokens.ts are the same
-// functions for another kind — run on the app's own runtime. The service
+// plugin names it; ahaTokens.ts is the same functions for another kind — run on the app's own runtime. The service
 // underneath is tested in tests/persistence/siteTokens.test.ts.
 
 import { afterEach, beforeEach, expect, test } from "bun:test";

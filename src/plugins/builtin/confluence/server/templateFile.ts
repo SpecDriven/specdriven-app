@@ -5,16 +5,16 @@
 //   .specdriven/confluence-page-template.xhtml
 //
 // which Settings → Confluence edits and every publish from the repo lays its
-// page out by (./confluenceTemplate.ts). No file stands for the built-in
+// page out by (./template.ts). No file stands for the built-in
 // template, so a repo that never changed it follows the app's. Saves land in
-// the working tree only, like the agents' model lists (./agentModels.ts);
+// the working tree only, like the agents' model lists;
 // the reload cron's sync stages, commits and pushes the file, so the team
 // publishes with one layout.
 
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
-import { DEFAULT_CONFLUENCE_TEMPLATE, isDefaultTemplate, templateProblem, tidyTemplate } from "./confluenceTemplate";
-import { readTextFile, writeTextFile } from "./fsx";
+import { readTextFile, writeTextFile } from "../../../sdk/host";
+import { DEFAULT_CONFLUENCE_TEMPLATE, isDefaultTemplate, templateProblem, tidyTemplate } from "./template";
 
 /** The template's file, relative to the data repo. */
 export const CONFLUENCE_TEMPLATE_FILE = ".specdriven/confluence-page-template.xhtml";

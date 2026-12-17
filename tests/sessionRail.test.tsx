@@ -310,7 +310,7 @@ describe("SessionRail", () => {
 // switch. The behaviour in a page is tests/agentRail.test.tsx.
 describe("the MCP servers list", () => {
   const SERVERS: ChatMcpServer[] = [
-    { name: "specdriven-confluence", status: "connected", source: "SpecDriven", tools: 3, canToggle: true, canAuthenticate: false },
+    { name: "specdriven-specs", status: "connected", source: "SpecDriven", tools: 3, canToggle: true, canAuthenticate: false },
     { name: "linear", status: "needs-auth", source: "user", canToggle: true, canAuthenticate: true },
     { name: "figma", status: "failed", source: "project", error: "Connection refused", canToggle: true, canAuthenticate: false },
     { name: "claude.ai Slack", status: "disabled", source: "claude.ai", canToggle: false, canAuthenticate: false },
@@ -340,9 +340,9 @@ describe("the MCP servers list", () => {
 
   test("a server's row says where it comes from and how it stands, with a switch that is on unless disabled", () => {
     const html = renderToStaticMarkup(<McpServerList servers={SERVERS} onAction={() => {}} />);
-    expect(row(html, "specdriven-confluence")).toContain("SpecDriven · Connected · 3 tools");
-    expect(row(html, "specdriven-confluence")).toMatch(/role="switch" aria-label="Enable specdriven-confluence" checked=""\/>/);
-    expect(row(html, "specdriven-confluence")).not.toContain("<button");
+    expect(row(html, "specdriven-specs")).toContain("SpecDriven · Connected · 3 tools");
+    expect(row(html, "specdriven-specs")).toMatch(/role="switch" aria-label="Enable specdriven-specs" checked=""\/>/);
+    expect(row(html, "specdriven-specs")).not.toContain("<button");
     // No source: the status alone.
     expect(row(html, "sentry")).toContain('<span class="agent-mcp-sub">Connecting…</span>');
     // Off, and not this pane's to turn on: the switch is there, unchecked and disabled.

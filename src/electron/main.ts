@@ -65,9 +65,8 @@ import {
 import { shutdown } from "../server/shutdown";
 import { initTelemetry } from "../server/telemetry";
 import { setTokenBackend } from "../server/tokenStore";
-import { setConfluenceMcpLauncher, setConfluenceMcpTokensFile, setSpecsMcpLauncher } from "../server/agentMcp";
+import { setSpecsMcpLauncher } from "../server/agentMcp";
 import { setDesktopResources } from "../server/resourceUsage";
-import { exportConfluenceTokens, onConfluenceTokensChanged, setConfluenceTokenBackend } from "../server/confluenceTokens";
 import { setSiteTokenBackendFactory } from "../server/siteTokens";
 import { setAhaTokenBackend } from "../server/ahaTokens";
 import { LEGACY_SECRET_FILES, setSecretBackendFactory } from "../server/secrets";
@@ -133,10 +132,10 @@ const userData = app.getPath("userData");
 process.env.SPECDRIVEN_ROOT = userData;
 process.env[HOME_SETTINGS_ENV] = "1";
 process.env.SPECDRIVEN_REPOS_DIR ||= join(userData, "repos");
-// The tokens as the Confluence MCP server reads them (src/server/agentMcp
-// .ts), written on a session's start and gone with the app: safeStorage
-// decrypts in this process only.
-const mcpTokensFile = join(userData, "confluence-tokens.mcp.json");
+// Until 0.1.327 the app wrote the Confluence tokens, readable, to a file for
+// an MCP server of its own and removed it on quitting; one a crash left
+// behind goes now.
+rmSync(join(userData, "confluence-tokens.mcp.json"), { force: true });
 
 // OpenTelemetry (opt-in via the standard OTEL_* environment variables) must
 // be up before the first sync or app:// API call so nothing escapes the
@@ -154,7 +153,6 @@ initTelemetry();
 // the app then stayed open, windowless, until it was killed.
 let leaving = false;
 app.on("will-quit", (event) => {
-  rmSync(mcpTokensFile, { force: true });
   if (leaving) return;
   leaving = true;
   event.preventDefault();
@@ -928,14 +926,13 @@ if (!app.requestSingleInstanceLock()) {
       if (id && APP_ORIGINS.some((origin) => details.url.startsWith(`${origin}/`))) headers[WINDOW_HEADER] = id;
       done({ requestHeaders: headers });
     });
-    // GitHub, Confluence and Claude proxy token storage (specs/app/desktop-app.feature.md): OS-encrypted via
+    // GitHub, Aha! and Claude proxy token storage (specs/app/desktop-app.feature.md): OS-encrypted via
     // safeStorage; without a key store the server's 0600-file backend
     // stays in place. safeStorage needs the ready app, hence here.
     if (await safeStorageAvailable()) {
       setTokenBackend(createSafeStorageBackend(join(userData, "github-token.enc")));
-      setConfluenceTokenBackend(createSiteTokenSafeStorageBackend(join(userData, "confluence-tokens.enc")));
       setAhaTokenBackend(createSiteTokenSafeStorageBackend(join(userData, "aha-tokens.enc")));
-      // A plugin's per-site tokens (Jira's, qTest's): one encrypted file per
+      // A plugin's per-site tokens (Confluence's, qTest's): one encrypted file per
       // kind, `<kind>-tokens.enc` — the name each had when it was built in.
       setSiteTokenBackendFactory((kind) => createSiteTokenSafeStorageBackend(join(userData, `${kind.name}-tokens.enc`)));
       // The plugins' secret stores (src/server/secrets.ts), one encrypted
@@ -946,15 +943,6 @@ if (!app.requestSingleInstanceLock()) {
         return createSecretSafeStorageBackend(file);
       });
     }
-    // The Confluence MCP server for agent sessions (src/server/agentMcp.ts):
-    // this bundle's copy run as node, reading the tokens from the file the
-    // app writes while it runs — kept current as tokens come and go.
-    setConfluenceMcpLauncher(() => ({
-      command: process.execPath,
-      args: [fileURLToPath(new URL("./mcp/confluence.js", import.meta.url))],
-      env: { ELECTRON_RUN_AS_NODE: "1" },
-    }));
-    setConfluenceMcpTokensFile(() => exportConfluenceTokens(mcpTokensFile));
     // The specs MCP server (specs/agents/mcp-server-for-specs.feature.md):
     // this bundle's copy run as node, on the spec folder the session names.
     setSpecsMcpLauncher(() => ({
@@ -978,9 +966,6 @@ if (!app.requestSingleInstanceLock()) {
         await session.defaultSession.clearCache();
         await session.defaultSession.clearCodeCaches({});
       },
-    });
-    onConfluenceTokensChanged(() => {
-      if (existsSync(mcpTokensFile)) void exportConfluenceTokens(mcpTokensFile).catch(() => {});
     });
     // Data-directory picker (specs/ui/app-start.feature.md): replace the
     // server's osascript fallback with the native dialog, parented to the

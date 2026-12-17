@@ -4,8 +4,8 @@
 // file that says how to copy it into Confluence.
 
 import { test, expect, describe } from "bun:test";
-import { dataUrl, featureHtmlFile, publishFileName, storageToHtml } from "../src/server/confluenceFile";
-import { renderFeatureStorage, renderMarkdownStorage } from "../src/server/confluenceStorage";
+import { dataUrl, featureHtmlFile, publishFileName, storageToHtml } from "../src/plugins/builtin/confluence/server/pageFile";
+import { renderFeatureStorage, renderMarkdownStorage } from "../src/plugins/builtin/confluence/server/storage";
 import { parseFeature } from "../src/server/parser";
 
 const SAMPLE = `# Quote Policy

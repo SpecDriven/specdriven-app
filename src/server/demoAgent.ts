@@ -72,12 +72,12 @@ const SYSTEM_TOOL_ITEMS: readonly ContextItem[] = [
 ];
 
 const MCP_TOOL_ITEMS: readonly ContextItem[] = [
-  { name: "confluence_search", detail: "confluence", tokens: 820 },
-  { name: "confluence_get_page", detail: "confluence", tokens: 760 },
-  { name: "confluence_list_spaces", detail: "confluence", tokens: 540 },
-  { name: "specs_find_scenario", detail: "specdriven", tokens: 910 },
-  { name: "specs_read_feature", detail: "specdriven", tokens: 1_040 },
-  { name: "specs_list_features", detail: "specdriven", tokens: 830 },
+  { name: "search_specs", detail: "specdriven-specs", tokens: 820 },
+  { name: "get_feature", detail: "specdriven-specs", tokens: 760 },
+  { name: "list_features", detail: "specdriven-specs", tokens: 540 },
+  { name: "query_orders", detail: "postgres", tokens: 910 },
+  { name: "describe_table", detail: "postgres", tokens: 1_040 },
+  { name: "list_tables", detail: "postgres", tokens: 830 },
 ];
 
 const MEMORY_ITEMS: readonly ContextItem[] = [
@@ -100,8 +100,8 @@ const sum = (items: readonly ContextItem[]) => items.reduce((n, i) => n + i.toke
  */
 export function simulatedMcpServers(): ChatMcpServer[] {
   return [
-    { name: "confluence", status: "connected", source: "SpecDriven", tools: 3, canToggle: true, canAuthenticate: false },
-    { name: "specdriven", status: "connected", source: "project", tools: 3, canToggle: true, canAuthenticate: false },
+    { name: "specdriven-specs", status: "connected", source: "SpecDriven", tools: 3, canToggle: true, canAuthenticate: false },
+    { name: "postgres", status: "connected", source: "project", tools: 3, canToggle: true, canAuthenticate: false },
     { name: "linear", status: "needs-auth", source: "user", canToggle: true, canAuthenticate: true },
     {
       name: "figma",
@@ -115,7 +115,7 @@ export function simulatedMcpServers(): ChatMcpServer[] {
 }
 
 /** How many tools a simulated server gives once it connects. */
-const SIMULATED_MCP_TOOLS: Readonly<Record<string, number>> = { confluence: 3, specdriven: 3, linear: 12, figma: 5 };
+const SIMULATED_MCP_TOOLS: Readonly<Record<string, number>> = { "specdriven-specs": 3, postgres: 3, linear: 12, figma: 5 };
 
 /** How long a simulated sign-in takes before the server connects. */
 const SIMULATED_SIGN_IN_MS = 2500;
@@ -129,8 +129,8 @@ const SIMULATED_SIGN_IN_MS = 2500;
 
 /** What the dialog says of each simulated server beyond its row. */
 const SIMULATED_MCP_DETAILS: Readonly<Record<string, Partial<McpServerDetail>>> = {
-  confluence: { transport: "stdio", command: "specdriven", args: ["mcp", "confluence"], envNames: ["CONFLUENCE_TOKEN"], serverName: "specdriven-confluence", version: "1.0.0" },
-  specdriven: { scope: "project", transport: "stdio", command: "bunx", args: ["@specdriven/mcp"], serverName: "specdriven", version: "0.4.2" },
+  "specdriven-specs": { transport: "stdio", command: "specdriven", args: ["mcp", "specs"], envNames: ["SPECDRIVEN_SPECS_READONLY"], serverName: "specdriven-specs", version: "1.0.0" },
+  postgres: { scope: "project", transport: "stdio", command: "bunx", args: ["@acme/postgres-mcp"], serverName: "postgres", version: "0.4.2" },
   linear: { scope: "user", transport: "http", url: "https://mcp.linear.app/mcp", serverName: "linear", version: "2.1.0" },
   figma: { scope: "user", transport: "http", url: "http://127.0.0.1:3845/mcp", headerNames: ["X-Figma-Token"] },
 };

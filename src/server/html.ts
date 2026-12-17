@@ -4,7 +4,7 @@
 // tables, headings — never markdown, and the app stores the dialect
 // src/server/parser.ts reads and src/frontend/markdownSyntax.ts renders.
 //
-// Pure and DOM-free, the reverse of src/server/confluenceStorage.ts: a regex
+// Pure and DOM-free, the reverse of the Confluence plugin's renderer: a regex
 // tokenizer over tags and text, a small element stack that builds a tree,
 // and a renderer that writes block by block. No library — turndown wants a
 // DOM, and the server has none.

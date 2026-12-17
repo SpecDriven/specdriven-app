@@ -5,7 +5,8 @@
 // built-in plugin"); it reads the listing and its own state from their
 // stores, and what it does to features and folders App still hands it.
 
-import { type TabPlugin } from "../../plugins/client/tabs";
+import { type FolderActionContext, folderActions, visibleFolderActions } from "../../plugins/client/folderActions";
+import { type Confirm, type Prompt, type TabPlugin, useRegistry } from "../../plugins/client/tabs";
 import { type FeatureListing } from "../../server/features";
 import { type ProjectMember } from "../../server/members";
 import { type Feature, type Scenario, scenarioNumbers } from "../../server/parser";
@@ -19,7 +20,7 @@ import { initialsOf } from "../initials";
 import { featurePath, scenarioPath, SPECS_FOLDER } from "../route";
 import { buildTree, featureDrop, folderDrop, folderDropsInto, folderLabel, type FolderNode, scenarioMovesInto, type ScenarioRow, scenarioRows, treeScenarioKey } from "../tree";
 import { attributeFilterGroups, attributeFilterLabel, sameAttributeFilter } from "../treeFilter";
-import { ArrowDown, ArrowRightLeft, ArrowUp, BookOpen, ChevronDown, ChevronRight, CopyPlus, Ellipsis, FolderInput, Import, Link, ListFilter, Pencil, Tag, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowRightLeft, ArrowUp, ChevronDown, ChevronRight, CopyPlus, Ellipsis, FolderInput, Import, Link, ListFilter, Pencil, Tag, Trash2, X } from "lucide-react";
 import { useSpecsListing } from "./listing";
 import { setDragging, setDropTarget, setFeatureDropAt, setFilter, setFilterMenuOpen, setFolderDrag, setFolderDropAt, setScenarioDrag, setScenarioDropAt, setScenarioDropInto, setSelectedFolder, setTreeMenu, useTreeState } from "./treeState";
 import type { Dispatch, KeyboardEvent as ReactKeyboardEvent, MouseEvent, ReactNode, RefObject, SetStateAction } from "react";
@@ -38,6 +39,8 @@ export interface SpecsSidebarProps {
   clearTreePicks: () => void;
   cloneTreeScenario: (file: string, s: ScenarioRow) => Promise<void>;
   codeGen: boolean;
+  confirm: Confirm;
+  /** Confluence is on, and this is neither the demo nor the hosted app: its import is offered. */
   confluenceEnabled: boolean;
   copyLink: (path: string) => Promise<void>;
   createFeature: () => Promise<void>;
@@ -47,6 +50,7 @@ export interface SpecsSidebarProps {
   deletePickedScenarios: () => Promise<void>;
   deletePublished: boolean;
   deleteTreeScenario: (file: string, s: ScenarioRow) => Promise<void>;
+  demo: boolean;
   dropTreeScenario: (file: string, dragged: { name: string; version: number; }, target: { name: string; version: number; }, after: boolean) => Promise<void>;
   editFeatureDisplayName: (f: FeatureListing) => Promise<void>;
   editFolderDisplayName: (path: string) => Promise<void>;
@@ -70,12 +74,12 @@ export interface SpecsSidebarProps {
   moveScenarioToFeature: (file: string, s: { name: string; version: number; }, to: string, at?: { name: string; version: number; after: boolean; } | undefined) => Promise<void>;
   moveTo: (fileName: string, folder: string) => Promise<void>;
   moveTreeScenario: (file: string, s: ScenarioRow) => Promise<void>;
-  openConfluenceFolder: (node: FolderNode) => Promise<void>;
   openFeature: (file: string, opts?: OpenOptions) => Promise<void>;
   openScenarioRow: (file: string, s: ScenarioRow) => void;
   openSpecImport: boolean;
   paneScenario: Scenario | null;
   pickTreeScenario: (key: string, mode: "range" | "toggle", add?: boolean) => void;
+  prompt: Prompt;
   removeFeature: (f: FeatureListing) => Promise<void>;
   removeFolder: (path: string) => Promise<void>;
   renameFile: (fileName: string) => Promise<void>;
@@ -113,6 +117,7 @@ export function SpecsSidebar(props: SpecsSidebarProps) {
     clearTreePicks,
     cloneTreeScenario,
     codeGen,
+    confirm,
     confluenceEnabled,
     copyLink,
     createFeature,
@@ -122,6 +127,7 @@ export function SpecsSidebar(props: SpecsSidebarProps) {
     deletePickedScenarios,
     deletePublished,
     deleteTreeScenario,
+    demo,
     dropTreeScenario,
     editFeatureDisplayName,
     editFolderDisplayName,
@@ -145,12 +151,12 @@ export function SpecsSidebar(props: SpecsSidebarProps) {
     moveScenarioToFeature,
     moveTo,
     moveTreeScenario,
-    openConfluenceFolder,
     openFeature,
     openScenarioRow,
     openSpecImport,
     paneScenario,
     pickTreeScenario,
+    prompt,
     removeFeature,
     removeFolder,
     renameFile,
@@ -177,6 +183,25 @@ export function SpecsSidebar(props: SpecsSidebarProps) {
     treeRef,
   } = props;
   const { featureOrders, features, folderDescriptions, folderOrders, folders } = useSpecsListing();
+  // What plugins add to a folder's ⋯ menu, and the folder as one is told of
+  // it: every feature under it, in the tree's order — gathered when an item
+  // asks, since every row's menu is described on every render.
+  const pluginActions = useRegistry(folderActions);
+  const actionContext = (folder: FolderNode): FolderActionContext => {
+    const under = (n: FolderNode): FolderActionContext["features"] => [
+      ...n.features.map((f) => ({ file: f.fileName, name: f.name })),
+      ...n.folders.flatMap(under),
+    ];
+    return {
+      path: folder.path,
+      label: folderLabel(folder),
+      get features() {
+        return under(folder);
+      },
+      demo,
+      hosted,
+    };
+  };
   const {
     collapsed,
     dragging,
@@ -912,21 +937,14 @@ export function SpecsSidebar(props: SpecsSidebarProps) {
                     icon: <FolderInput size={13} />,
                     onSelect: () => void moveFolderPrompt(child.path),
                   },
-                  // Publish to Confluence (specs/external-links/confluence
-                  // -wiki.feature.md "Publish a folder's features to
-                  // Confluence"): each feature under the folder its own page
-                  // under one parent. Only while Confluence is switched on in
-                  // Settings; never in the demo or the hosted app.
-                  ...(confluenceEnabled
-                    ? [
-                        {
-                          id: "confluence",
-                          label: "Publish to Confluence…",
-                          icon: <BookOpen size={13} />,
-                          onSelect: () => void openConfluenceFolder(child),
-                        },
-                      ]
-                    : []),
+                  // What plugins add (src/plugins/client/folderActions.ts):
+                  // Confluence's "Publish to Confluence…", say.
+                  ...visibleFolderActions(pluginActions, actionContext(child)).map((a) => ({
+                    id: `plugin:${a.id}`,
+                    label: a.label,
+                    icon: a.icon,
+                    onSelect: () => void a.run(actionContext(child), { confirm, prompt }),
+                  })),
                   {
                     id: "delete",
                     label: "Delete",

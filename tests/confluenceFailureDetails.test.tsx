@@ -47,7 +47,7 @@ afterAll(async () => {
 
 import React, { act } from "react";
 import { createRoot } from "react-dom/client";
-import { ConfluencePublishDialog } from "../src/frontend/ConfluencePublishDialog";
+import { ConfluencePublishDialog } from "../src/plugins/builtin/confluence/ui/PublishDialog";
 
 const PARENT = "https://wiki.acme.com/spaces/ABC/pages/99999/Parent+Page";
 const DETAILS = {

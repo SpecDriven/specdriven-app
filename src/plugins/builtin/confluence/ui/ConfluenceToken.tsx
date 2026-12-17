@@ -1,33 +1,11 @@
-import { useEffect, useState } from "react";
-import {
-  DEFAULT_CONFLUENCE_PAUSE_SECONDS,
-  MAX_CONFLUENCE_PAUSE_SECONDS,
-  pauseSecondsFromDraft,
-} from "../server/confluencePause";
-import { normalizeConfluenceBase } from "../server/confluenceUrl";
+import { useState } from "react";
+import { normalizeConfluenceBase, type ConfluenceWiki } from "../../../sdk/client";
 
 // Settings → Confluence (specs/external-links/confluence-wiki.feature.md):
 // the wikis this device holds a personal access token for, and a form to
 // add one. The server checks a token against the wiki before keeping it and
 // never sends one back — the list shows the wiki and who the token signs in
 // as.
-
-/** A wiki with a token on this device. */
-export interface ConfluenceWiki {
-  base: string;
-  user: string;
-}
-
-export async function fetchConfluenceTokens(): Promise<ConfluenceWiki[]> {
-  try {
-    const res = await fetch("/api/confluence/tokens");
-    if (!res.ok) return [];
-    const data = (await res.json()) as { tokens?: ConfluenceWiki[] };
-    return data.tokens ?? [];
-  } catch {
-    return [];
-  }
-}
 
 export async function postConfluenceToken(
   base: string,
@@ -145,53 +123,5 @@ export function ConfluenceTokens({
       </span>
       {status && <p className="error">{status}</p>}
     </div>
-  );
-}
-
-/**
- * Settings → Confluence, the pause row (specs/external-links/confluence-wiki
- * .feature.md "Publishing pauses between its calls to the wiki"): how long
- * publishing waits between one call to the wiki and the next. Like the other
- * number fields it saves when it is left (blur or Enter), never mid-typing,
- * and only a value that changed.
- */
-export function ConfluencePause({
-  seconds,
-  onSave,
-}: {
-  seconds: number;
-  onSave: (seconds: number) => void | Promise<unknown>;
-}) {
-  const [draft, setDraft] = useState(String(seconds));
-  useEffect(() => setDraft(String(seconds)), [seconds]);
-  const commit = () => {
-    const next = pauseSecondsFromDraft(draft, seconds);
-    setDraft(String(next));
-    if (next !== seconds) void onSave(next);
-  };
-  return (
-    <label className="settings-row">
-      <span className="settings-row-label">
-        Pause between calls (seconds)
-        <span className="settings-row-hint">
-          Publishing waits this long after each call to the wiki before the next, so a folder&apos;s worth of
-          pages stays under the wiki&apos;s rate limit. 0 is no pause; the default is{" "}
-          {DEFAULT_CONFLUENCE_PAUSE_SECONDS}.
-        </span>
-      </span>
-      <input
-        type="number"
-        aria-label="Pause between calls to Confluence, in seconds"
-        min={0}
-        max={MAX_CONFLUENCE_PAUSE_SECONDS}
-        step={0.1}
-        value={draft}
-        onChange={(e) => setDraft(e.target.value)}
-        onBlur={commit}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") e.currentTarget.blur();
-        }}
-      />
-    </label>
   );
 }

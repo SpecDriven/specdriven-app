@@ -5,14 +5,15 @@
 
 import { test, expect, describe } from "bun:test";
 import {
-  attachmentNames, escapeXml, featureView, renameAttachments,
+  attachmentNames, featureView, renameAttachments,
   renderFeatureStorage,
   renderInlineStorage,
   renderMarkdownStorage,
   scenariosInScope,
-} from "../src/server/confluenceStorage";
-import { TEMPLATE_PLACEHOLDERS, type TemplateView } from "../src/server/confluenceTemplate";
+} from "../src/plugins/builtin/confluence/server/storage";
+import { TEMPLATE_PLACEHOLDERS, type TemplateView } from "../src/plugins/builtin/confluence/server/template";
 import { parseFeature } from "../src/server/parser";
+import { escapeXml } from "../src/server/publishText";
 
 /** The number a scenario heading leads with: an anchor and a link to it. */
 const anchored = (n: number) =>

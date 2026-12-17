@@ -1,16 +1,12 @@
 // The Specs tab's remaining commands: a new feature in the folder selected,
 // "Move to folder…" for a feature, folding a folder and a feature's outline
-// in the tree, publishing a folder's features to Confluence, and the two
-// ways out of a merge conflict. Gathered in App.tsx, then moved out as they
+// in the tree, and the two ways out of a merge conflict. Gathered in App.tsx, then moved out as they
 // were, into a hook App.tsx calls.
 
-import { type FeatureListing } from "../../server/features";
 import { cleanSegments } from "../../server/text";
-import { type FolderFeature } from "../ConfluenceFolderPublishDialog";
 import { type PickOptions, type PromptOptions } from "../ModalPrompts";
 import { toast } from "../Toasts";
-import { type FolderNode, buildTree, folderLabel, folderOptions } from "../tree";
-import { setConfluenceFolder } from "./dialogs";
+import { buildTree, folderOptions } from "../tree";
 import { setConflict, setResolving, useEditorState } from "./editorState";
 import { type Listing, useSpecsListing } from "./listing";
 import { type OpenOptions, useOpenFeature } from "./openFeature";
@@ -132,33 +128,6 @@ export function useFeatureCommands(deps: FeatureCommandsDeps) {
    * A folder's whole subtree is its drop zone — dropping on a feature drops
    * into the folder that holds it; nested folders win via stopPropagation.
    */
-  // "Publish to Confluence…" on a folder: the dialog opens on the folder's
-  // features in the sidebar's order, its subfolders' after its own, then
-  // learns from the server which pages they link and where they were last
-  // published under.
-  const openConfluenceFolder = async (node: FolderNode) => {
-    const inOrder: FeatureListing[] = [];
-    const walk = (n: FolderNode) => {
-      inOrder.push(...n.features);
-      n.folders.forEach(walk);
-    };
-    walk(node);
-    const path = node.path;
-    setConfluenceFolder({ path, label: folderLabel(node), features: null });
-    let known = new Map<string, FolderFeature>();
-    try {
-      const res = await fetch(`/api/folders/${encodeURIComponent(path)}/confluence`);
-      if (res.ok) {
-        const data = (await res.json()) as { features: FolderFeature[] };
-        known = new Map(data.features.map((f) => [f.file, f]));
-      }
-    } catch {
-      // Without the server's answer every feature reads as a new page; the
-      // publish itself still finds the pages they link.
-    }
-    const features = inOrder.map((f) => known.get(f.fileName) ?? { file: f.fileName, name: f.name });
-    setConfluenceFolder((open) => (open?.path === path ? { ...open, features } : open));
-  };
   // Move to folder… (specs/ui/folders.feature.md "move a feature from its
   // menu"): the keyboard's way to what a drag does — pick a folder from the
   // list, the top level included, and the same git mv runs.
@@ -181,7 +150,6 @@ export function useFeatureCommands(deps: FeatureCommandsDeps) {
     createFeatureIn,
     dismissConflict,
     moveFeaturePrompt,
-    openConfluenceFolder,
     resolveWith,
     toggleFolder,
     toggleOutline,

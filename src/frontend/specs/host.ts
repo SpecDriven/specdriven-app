@@ -32,8 +32,7 @@ import type { ResourceLinkKind } from "../../server/resourceLinks";
 import type { AgentModels } from "../AgentModels";
 import type { AhaSite } from "../AhaToken";
 import type { Crumb } from "../Breadcrumbs";
-import type { ConfluencePublishResult } from "../ConfluencePublishDialog";
-import type { ConfluenceWiki } from "../ConfluenceToken";
+import type { ConfluencePublishResult } from "../confluencePublish";
 import type { ImportSite } from "../../server/importSources";
 import type { LinkDraft } from "../externallinks";
 import type { ScenarioRow, scenarioNeighbors } from "../tree";
@@ -104,8 +103,6 @@ export interface SpecsActions {
   demo: boolean;
   hosted: boolean;
   codeGen: boolean;
-  /** Confluence is switched on, and this is neither the demo nor the hosted app. */
-  confluenceEnabled: boolean;
   /** A code gen session is starting, and how many specs and scenarios one would take. */
   sessionRunning: boolean;
   sessionCount: number;
@@ -163,10 +160,9 @@ export interface SpecsActions {
   confluencePublished(data: ConfluencePublishResult): void;
   /** The Observability page, on a service's log. */
   openObservability(component?: string): void;
-  /** The sites this device holds a token for. */
-  confluenceWikis: ConfluenceWiki[];
+  /** The sites this device holds a token for: Aha!'s, and by kind those an import reads. */
   ahaSites: AhaSite[];
-  jiraSites: ImportSite[];
+  importSites: Record<string, ImportSite[]>;
   /** The coding agents and their models, for an import an agent drafts. */
   agents: AgentDescriptor[];
   agentModels: AgentModels;

@@ -5,13 +5,13 @@
 // Confluence page by hand.
 //
 // The file is made from the very body the wiki would get
-// (./confluenceStorage.ts), so it reads the same: only Confluence's own
+// (./storage.ts), so it reads the same: only Confluence's own
 // `ac:` macros are rewritten as plain HTML — a code macro as a `<pre>`, an
 // image as an `<img>`, a scenario's anchor as its number. Everything taken
 // from the feature was escaped when the body was written, and a code block's
 // text sits in CDATA the one pattern below takes whole, so the macros found
 // here are the ones the renderer wrote — or ones the page's template wrote
-// (./confluenceTemplate.ts): a table of contents, a panel. Those mean
+// (./template.ts): a table of contents, a panel. Those mean
 // nothing to a browser, so they are taken out, what a panel holds kept.
 //
 // The file stands on its own: an image the app stores, which the wiki would

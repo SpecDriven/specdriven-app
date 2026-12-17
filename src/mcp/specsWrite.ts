@@ -31,7 +31,7 @@ import {
   type SpecAttribute,
 } from "../server/parser";
 import { SPECS_FOLDER } from "../server/walk";
-import { ToolError } from "./confluenceTools";
+import { ToolError } from "./toolText";
 import { testFileUrl } from "./specsModel";
 
 const quote = (text: string) => `"${text}"`;

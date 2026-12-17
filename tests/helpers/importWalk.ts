@@ -2,7 +2,7 @@
 // reached through value imports (a type-only import is erased before
 // bundling and does not count) and every package named along the way, each
 // with the module that led to it. The guards that keep Effect out of a
-// bundle — the browser's, the Confluence MCP server's — are built on it.
+// bundle — the browser's, the specs MCP server's — are built on it.
 
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";

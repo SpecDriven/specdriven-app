@@ -324,11 +324,9 @@ export async function bundleElectron(outdir: string, opts: { production: boolean
   // The shim is its own file: it imports main.js by a computed path, so the
   // bundler leaves the two apart (src/electron/boot.ts).
   await bundle("src/electron/boot.ts", outdir, opts.production, []);
-  // The Confluence MCP server (src/mcp/confluence.ts), which main.js runs
-  // as node beside an agent session (src/server/agentMcp.ts).
-  await bundle("src/mcp/confluence.ts", join(outdir, "mcp"), opts.production, []);
-  // The specs MCP server (src/mcp/specs.ts), run the same way on the spec
-  // folder a session was started in.
+  // The specs MCP server (src/mcp/specs.ts), which main.js runs as node
+  // beside an agent session, on the spec folder the session was started in
+  // (src/server/agentMcp.ts).
   await bundle("src/mcp/specs.ts", join(outdir, "mcp"), opts.production, []);
   await copyBundleAssets(outdir, sources);
 

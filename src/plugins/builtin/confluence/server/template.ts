@@ -3,7 +3,7 @@
 // template, edited in Settings"): Confluence's storage format — XHTML with
 // `ac:` macros — with `{{placeholders}}` the app fills in. The built-in one
 // below is the page the app has always written; a data repo may keep its own
-// (./confluenceTemplateFile.ts), edited in Settings → Confluence.
+// (./templateFile.ts), edited in Settings → Confluence.
 //
 // The language is a small part of Mustache:
 //
@@ -14,7 +14,7 @@
 //
 // A name is looked up innermost first: a scenario's, then its group's, then
 // the page's. There is no raw form: every value arrives escaped, or as
-// markup the app rendered (./confluenceStorage.ts), so no template can let a
+// markup the app rendered (./storage.ts), so no template can let a
 // feature's text through unescaped.
 //
 // A line break in the template, with the spaces and tabs around it, is

@@ -8,7 +8,7 @@
 import { formatAttribute, formatExternalLink, formatFeatureFlags, formatTestRef, slugify, type ScenarioStatus } from "../server/parser";
 import { snippetOf } from "../server/searchText";
 import { SPECS_FOLDER } from "../server/walk";
-import { ToolError, truncate } from "./confluenceTools";
+import { ToolError, truncate } from "./toolText";
 import {
   featureAt,
   featureId,
@@ -38,7 +38,7 @@ import {
   type SpecModel,
 } from "./specsModel";
 
-export { ToolError } from "./confluenceTools";
+export { ToolError } from "./toolText";
 
 /** The server's name: its tools reach the agent as `mcp__specdriven-specs__<tool>`. */
 export const SPECS_MCP_SERVER = "specdriven-specs";

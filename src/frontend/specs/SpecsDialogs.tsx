@@ -1,7 +1,6 @@
 // The Specs tab's own dialogs — a publish the server refused over a merge
-// conflict, publishing a feature or a folder to Confluence, a plugin's
-// dialogs for a feature (qTest's publishing, say), and
-// the imports into a spec folder — rendered whatever the pane shows: an
+// conflict, a plugin's dialogs for a feature or a folder (Confluence's and
+// qTest's publishing, say), and the imports into a spec folder — rendered whatever the pane shows: an
 // import opens from the tree or the palette while the pane is the folder's
 // README (src/plugins/client/tabs.ts Overlay). Which one is open is in
 // ./dialogs.ts and ./editorState.ts.
@@ -9,8 +8,6 @@
 import { featureDialogs } from "../../plugins/client/featureActions";
 import { useRegistry, type TabApp } from "../../plugins/client/tabs";
 import { AhaImportDialog } from "../AhaImportDialog";
-import { ConfluenceFolderPublishDialog } from "../ConfluenceFolderPublishDialog";
-import { ConfluencePublishDialog } from "../ConfluencePublishDialog";
 import { ImportFromJiraWikiDialog } from "../ImportFromJiraWikiDialog";
 import { OpenSpecImportDialog, importSummary } from "../OpenSpecImportDialog";
 import { toast } from "../Toasts";
@@ -19,8 +16,6 @@ import { useSpellCheck } from "../spellCheckPref";
 import { useFocusTrap } from "../useFocusTrap";
 import {
   setAhaImportOpen,
-  setConfluenceFolder,
-  setConfluencePublishOpen,
   setImportOpen,
   setOpenSpecImportOpen,
   useSpecsDialogs,
@@ -35,8 +30,6 @@ import { setCollapsed } from "./treeState";
 export function SpecsDialogs({ app, actions }: { app: TabApp; actions: SpecsActions }) {
   const { conflict, resolving, conflictDraft } = useEditorState();
   const {
-    confluencePublishOpen,
-    confluenceFolder,
     ahaImportOpen,
     openSpecImportOpen,
     importOpen,
@@ -45,8 +38,6 @@ export function SpecsDialogs({ app, actions }: { app: TabApp; actions: SpecsActi
   const spellCheckOn = useSpellCheck();
   const pluginDialogs = useRegistry(featureDialogs);
   const conflictTrapRef = useFocusTrap(conflict !== null);
-  const confluenceTrapRef = useFocusTrap(confluencePublishOpen);
-  const confluenceFolderTrapRef = useFocusTrap(confluenceFolder !== null);
   const ahaTrapRef = useFocusTrap(ahaImportOpen !== null);
   const openSpecTrapRef = useFocusTrap(openSpecImportOpen !== null);
   const importTrapRef = useFocusTrap(importOpen !== null);
@@ -56,11 +47,10 @@ export function SpecsDialogs({ app, actions }: { app: TabApp; actions: SpecsActi
     agents,
     ahaSites,
     confluencePublished,
-    confluenceWikis,
     demo,
     dismissConflict,
     hosted,
-    jiraSites,
+    importSites,
     markSaved,
     openObservability,
     resolveWith,
@@ -162,72 +152,7 @@ export function SpecsDialogs({ app, actions }: { app: TabApp; actions: SpecsActi
         </div>
       </div>
     )}
-    {confluencePublishOpen && selected && feature && (
-      <ConfluencePublishDialog
-        file={selected}
-        featureName={feature.name}
-        linkedUrl={feature.confluence?.url}
-        initialParentUrl={feature.confluencePage?.parentUrl ?? ""}
-        wikis={confluenceWikis}
-        trapRef={confluenceTrapRef}
-        onClose={() => setConfluencePublishOpen(false)}
-        onOpenLogs={() => {
-          setConfluencePublishOpen(false);
-          openObservability("confluence");
-        }}
-        onPublished={(data) => {
-          confluencePublished(data);
-          setConfluencePublishOpen(false);
-        }}
-        onSavedFile={(saved) => {
-          setConfluencePublishOpen(false);
-          toast.success(`Saved “${saved.name}” — open it and copy the page into Confluence`);
-          if (saved.warning) toast.error(saved.warning);
-        }}
-      />
-    )}
-    {confluenceFolder && (
-      <ConfluenceFolderPublishDialog
-        key={`${confluenceFolder.path}:${confluenceFolder.features === null ? "loading" : "ready"}`}
-        folderPath={confluenceFolder.path}
-        folderLabel={confluenceFolder.label}
-        features={confluenceFolder.features}
-        wikis={confluenceWikis}
-        trapRef={confluenceFolderTrapRef}
-        onClose={() => setConfluenceFolder(null)}
-        onOpenLogs={() => {
-          setConfluenceFolder(null);
-          openObservability("confluence");
-        }}
-        onPublished={(file, data) => {
-          // The open feature now links its page: show it as saved.
-          if (file !== selected) return;
-          setFeature(featureFromResponse(data, selected));
-          setDirty(false);
-          markSaved();
-        }}
-        onSavedFile={(saved, count) => {
-          setConfluenceFolder(null);
-          toast.success(
-            `Saved ${count} page${count === 1 ? "" : "s"} as “${saved.name}” — open each file and copy its page into Confluence`,
-          );
-          if (saved.warning) toast.error(saved.warning);
-        }}
-        onFinished={(results) => {
-          setConfluenceFolder(null);
-          const created = results.filter((r) => r.created).length;
-          const parts = [
-            ...(created > 0 ? [`published ${created}`] : []),
-            ...(results.length - created > 0 ? [`updated ${results.length - created}`] : []),
-          ];
-          const said = parts.join(", ");
-          toast.success(`${said.charAt(0).toUpperCase()}${said.slice(1)} in Confluence`);
-          const warnings = results.flatMap((r) => (r.warning ? [`${r.title}: ${r.warning}`] : []));
-          if (warnings.length > 0) toast.error(warnings.join(" "));
-        }}
-      />
-    )}
-    {/* What plugins add (src/plugins/client/featureActions.ts): qTest's
+    {/* What plugins add (src/plugins/client/featureActions.ts): Confluence's
         publish dialogs, say — each rendered always, showing itself when
         its own store says so. */}
     {pluginDialogs.map(({ id, Component }) => (
@@ -301,8 +226,8 @@ export function SpecsDialogs({ app, actions }: { app: TabApp; actions: SpecsActi
       <ImportFromJiraWikiDialog
         folder={importOpen.folder}
         mode={importOpen.mode}
-        jiraSites={jiraSites}
-        wikis={confluenceWikis}
+        jiraSites={importSites.jira ?? []}
+        wikis={importSites.wiki ?? []}
         agents={agents}
         agentModels={agentModels}
         trapRef={importTrapRef}

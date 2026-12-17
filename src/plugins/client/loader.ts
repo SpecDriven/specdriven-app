@@ -14,6 +14,7 @@ import { builtinClientPlugins } from "../builtin/client";
 import { Registry, type PluginView, type TabPlugin } from "./tabs";
 import { settingsSections } from "./settings";
 import { featureActions, featureDialogs } from "./featureActions";
+import { folderActions } from "./folderActions";
 import { filesPlugin } from "../../frontend/files/plugin";
 
 export const client = new Context();
@@ -24,6 +25,7 @@ client.provide("tabs", tabs);
 client.provide("settings", settingsSections);
 client.provide("featureActions", featureActions);
 client.provide("featureDialogs", featureDialogs);
+client.provide("folderActions", folderActions);
 
 const mounted = new Map<string, { scope: Scope; rev?: string }>();
 let turn: Promise<void> = Promise.resolve();
