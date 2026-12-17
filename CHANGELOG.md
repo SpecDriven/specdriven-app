@@ -4,6 +4,12 @@ What changed in each release of SpecDriven, newest first. `bun run bump` writes
 each version's section from the pull requests merged since the version before
 it ([docs/releasing.md](docs/releasing.md)).
 
+## v0.1.328 — 2026-12-17
+
+- Confluence is a built-in plugin, and agent sessions no longer get a Confluence MCP server ([#572](https://github.com/SpecDriven/specdriven-app/pull/572))
+- Clear bun audit: semver 7.8.6 ([#573](https://github.com/SpecDriven/specdriven-app/pull/573))
+- Remove New window from the folder menu, and the /api/windows route behind it ([#571](https://github.com/SpecDriven/specdriven-app/pull/571))
+
 ## v0.1.327 — 2026-12-14
 
 - A saved edit not committed yet no longer keeps a teammate's push out ([#570](https://github.com/SpecDriven/specdriven-app/pull/570))
