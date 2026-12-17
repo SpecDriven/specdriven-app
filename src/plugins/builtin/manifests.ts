@@ -4,7 +4,6 @@
 // without pulling in a plugin's code.
 
 import type { PluginManifest } from "../manifest";
-import { manifest as confluence } from "./confluence/manifest";
 import { manifest as issues } from "./issues/manifest";
 import { manifest as notebook } from "./notebook/manifest";
 import { manifest as project } from "./project/manifest";
@@ -23,7 +22,6 @@ export const builtinManifests: readonly PluginManifest[] = [
   tests,
   selfFix,
   project,
-  confluence,
 ];
 
 /** The manifest of a built-in plugin, by id. */
@@ -35,13 +33,15 @@ export function builtinManifest(id: string): PluginManifest | undefined {
  * Built-ins that left the tree for the marketplace — the Event Models, now
  * the `event-model` plugin of the SpecDriven/plugins index, the three coding
  * agents (specs/agents/agent-plugins.feature.md), which the app installs by
- * itself where it finds their commands, and qTest's publishing and Jira's
- * issue reading, which the app installs by itself where they were on
- * (`autoInstall`). Kept for the profile alone: a settings file from before
- * plugins with the old switch on (`models: true`, `qtestLinks: true`,
- * `jiraEnabled: true`) still lists the plugin, a folder's list from when
- * the agents or Jira were built in still names them, and Settings → Plugins
- * names each and offers to install it rather than reporting an unknown id.
+ * itself where it finds their commands, and qTest's publishing, Jira's
+ * issue reading and Confluence's publishing and page reading, which the app
+ * installs by itself where they were on (`autoInstall`). Kept for the
+ * profile alone: a settings file from before plugins with the old switch on
+ * (`models: true`, `qtestLinks: true`, `jiraEnabled: true`,
+ * `confluenceEnabled: true`) still lists the plugin, a folder's list from
+ * when the agents, Jira or Confluence were built in still names them, and
+ * Settings → Plugins names each and offers to install it rather than
+ * reporting an unknown id.
  */
 export const retiredManifests: readonly PluginManifest[] = [
   {
@@ -78,6 +78,23 @@ export const retiredManifests: readonly PluginManifest[] = [
     description: "Jira issues read into a new feature from a folder's ⋯ menu, with a Jira token per site in Settings",
     defaultEnabled: false,
     legacyKey: "jiraEnabled",
+    autoInstall: true,
+  },
+  // Confluence (specs/external-links/confluence-wiki.feature.md): built in as
+  // a plugin in 0.1.328, now the `confluence` plugin of the SpecDriven/plugins
+  // index. The link a published feature carries (`[Confluence:99999](url)`),
+  // its chip, what makes a url a page's and Import from Jira/Wiki stayed in
+  // the core; the plugin publishes the pages, reads them for the import, and
+  // keeps the tokens and the page's template. `confluenceEnabled` is the
+  // switch Settings → Confluence had before plugins.
+  {
+    id: "confluence",
+    api: "1",
+    displayName: "Confluence",
+    description:
+      "Features published as pages of a Confluence wiki, or as files to copy into it, and wiki pages read into a new feature, with a token per wiki in Settings",
+    defaultEnabled: false,
+    legacyKey: "confluenceEnabled",
     autoInstall: true,
   },
   {

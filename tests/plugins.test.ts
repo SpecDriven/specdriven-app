@@ -62,7 +62,6 @@ test("the Tests switch mounts the plugin's routes and unmounts them again", asyn
     row("issues", false),
     row("tests", false),
     row("project", false),
-    row("confluence", false),
   ]);
   expect(pluginStates().map((p) => [p.displayName, p.description])).toEqual([
     ["Specs", "Features and their scenarios, in the folder tree"],
@@ -73,7 +72,6 @@ test("the Tests switch mounts the plugin's routes and unmounts them again", asyn
     ["GitHub issues", "The code repo's GitHub issues on their own tab"],
     ["Test management", "Test cases, plans and runs on their own tab"],
     ["Project", "The code repository's files on their own tab, opened in the code editor"],
-    ["Confluence", "Features published as pages of a Confluence wiki, or as files to copy into it, and wiki pages read into a new feature, with a token per wiki in Settings"],
   ]);
 
   await syncPlugins({ testing: true });
@@ -122,7 +120,6 @@ test("a settings file from before plugins is read as the matching profile", () =
     notebook: true,
     issues: false,
     testing: true,
-    confluenceEnabled: false,
   });
   // Writing the profile stores it for the open folder, drops the legacy
   // switches and keeps the section's other keys; the file then says its
@@ -171,7 +168,6 @@ test("the profile's order is the tab order, and an id nothing provides is report
     ["issues", false, false, true],
     ["self-fix", false, false, true],
     ["project", false, false, true],
-    ["confluence", false, false, true],
   ]);
   expect(pluginStates()[1]!.error).toMatch(/No installed plugin has this id/);
   expect(matchApi("GET", "/api/tests")).not.toBeNull();

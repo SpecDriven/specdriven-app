@@ -2,14 +2,17 @@
 // autoInstall.ts ensureRetiredPlugins, specs/external-links/qtest-test-cases
 // .feature.md "An app that had qTest on installs it from the marketplace",
 // specs/jira-integration/jira-plugin.feature.md "An app that had Jira on
-// installs it from the marketplace"): qTest and Jira left the app for the
+// installs it from the marketplace", specs/external-links/confluence-wiki
+// .feature.md "An app that had Confluence on installs it from the
+// marketplace"): qTest, Jira and Confluence left the app for the
 // marketplace, so an app that finds one on in a profile — a folder's list,
-// or `qtestLinks: true` / `jiraEnabled: true` from before plugins — and not
-// installed installs it at start, once, remembered only when it worked;
-// turning qTest's Settings switch on installs it too. The Event Models,
-// retired without the flag, are left to "Find in marketplace". Driven with
-// fakes for the marketplace and the installer, and at the start and the
-// switch through the API with a dist-only stand-in for the plugin.
+// or `qtestLinks: true` / `jiraEnabled: true` / `confluenceEnabled: true`
+// from before plugins — and not installed installs it at start, once,
+// remembered only when it worked; turning qTest's Settings switch on
+// installs it too. The Event Models, retired without the flag, are left to
+// "Find in marketplace". Driven with fakes for the marketplace and the
+// installer, and at the start and the switch through the API with a
+// dist-only stand-in for the plugin.
 
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -48,6 +51,7 @@ const rows: MarketplacePlugin[] = [
   { name: "event-model", source: "./plugins/event-model", description: "Event models" },
   { name: "qtest", source: "./plugins/qtest", description: "qTest" },
   { name: "jira", source: "./plugins/jira", description: "Jira" },
+  { name: "confluence", source: "./plugins/confluence", description: "Confluence" },
 ];
 
 function fakes(over: { installed?: string[]; fail?: boolean; indexes?: AutoInstallDeps["indexes"] } = {}) {
@@ -157,9 +161,41 @@ test("Jira on from when it was built in — by its old switch, or on a folder's 
   expect(off.installed).toEqual([]);
 });
 
+test("Confluence on from when it was built in — by its old switch, or on a folder's list — installs it, once", async () => {
+  // The switch Settings → Confluence had before plugins.
+  const old = fakes();
+  const fromSwitch = await ensureRetiredPlugins({ confluenceEnabled: true, plugins: { format: 2, repos: {} } }, old.persist, old.deps);
+  expect(fromSwitch.installed).toEqual(["confluence"]);
+  // A folder's list from 0.1.328, where Confluence was a built-in plugin.
+  const state: Record<string, unknown> = {
+    dataRepo: "/a",
+    plugins: { format: 2, repos: { "/a": { enabled: ["specs"] }, "/b": { enabled: ["specs", "confluence"] } } },
+  };
+  const listed = fakes();
+  expect((await ensureRetiredPlugins(state, listed.persist, listed.deps)).installed).toEqual(["confluence"]);
+  expect(autoInstalled(listed.persisted[0]!)).toEqual(["confluence"]);
+  // Once: removed since, it is left alone.
+  const again = fakes();
+  expect((await ensureRetiredPlugins(state, again.persist, again.deps)).skipped).toEqual([
+    { name: "confluence", why: "removed by the user" },
+  ]);
+  // Off, or never on: nothing — a fresh device finds it in the marketplace.
+  const off = fakes();
+  expect((await ensureRetiredPlugins({ confluenceEnabled: false }, off.persist, off.deps)).installed).toEqual([]);
+  expect(off.installed).toEqual([]);
+  // Beside Jira, each is installed.
+  const both = fakes();
+  const pair = await ensureRetiredPlugins({ jiraEnabled: true, confluenceEnabled: true }, both.persist, both.deps);
+  expect([...pair.installed].sort()).toEqual(["confluence", "jira"]);
+});
+
+/** The kind of source each stand-in reads for the import, as the real plugin does. */
+const READS: Record<string, string> = { jira: "jira", confluence: "wiki" };
+
 // The start and the switch (src/server/api.ts): a dist-only stand-in for
 // the plugin, as a marketplace install leaves it, whose host half adds the
-// token route — and, for Jira, the reader the import asks for an issue.
+// token route — and, for Jira and Confluence, the reader the import asks for
+// an issue or a page.
 async function standIn(_entry: MarketplaceRef, name: string): Promise<void> {
   const dir = join(pluginsHome(), name);
   await mkdir(join(dir, "dist"), { recursive: true });
@@ -172,8 +208,8 @@ async function standIn(_entry: MarketplaceRef, name: string): Promise<void> {
     }),
   );
   const reader =
-    name === "jira"
-      ? `ctx.effect(() => ctx.need("importReaders").add("jira", { sites: async () => [], read: async (ref) => ({ url: ref.url, title: ref.key, text: "" }) }));`
+    READS[name]
+      ? `ctx.effect(() => ctx.need("importReaders").add(${JSON.stringify(READS[name])}, { sites: async () => [], read: async (ref) => ({ url: ref.url, title: ref.key, text: "" }) }));`
       : "";
   await writeFile(
     join(dir, "dist", "host.js"),
@@ -278,14 +314,53 @@ test("a start with Jira on from when it was built in installs it, mounts it and 
   });
 });
 
-test("an app that never had Jira on installs nothing, and lists no Jira plugin", async () => {
+// specs/external-links/confluence-wiki.feature.md "An app that had Confluence
+// on installs it from the marketplace": the same, and the tokens kept on this
+// device while it was built in stay where the plugin looks for them.
+test("a start with Confluence on from when it was built in installs it, mounts it and reads wiki pages for the import again", async () => {
+  await withApp(async (root, data) => {
+    const kept = JSON.stringify([{ base: "https://wiki.acme.com", token: "kept", user: "Ada" }]);
+    await writeFile(join(home, "confluence-tokens.json"), kept);
+    await writeState(
+      { dataRepo: data, reloadFrequencySeconds: 0, confluenceEnabled: true, confluencePauseSeconds: 2 } as never,
+      root,
+    );
+    await applyStartupState();
+    await autoInstalledOnStart();
+    const state = (await readState(root)) as {
+      plugins: { autoInstalled: string[] };
+      confluenceEnabled?: boolean;
+      confluencePauseSeconds?: number;
+    };
+    expect(state.plugins.autoInstalled).toEqual(["confluence"]);
+    expect(state.confluenceEnabled).toBeUndefined();
+    // The pause from before the plugin is left for the plugin to take over.
+    expect(state.confluencePauseSeconds).toBe(2);
+    expect(await Bun.file(join(home, "confluence-tokens.json")).text()).toBe(kept);
+    expect(pluginStates().find((p) => p.id === "confluence")).toMatchObject({ installed: true, enabled: true, active: true });
+    expect((await handleApi(new Request("http://localhost/api/confluence/tokens")))?.status).toBe(200);
+    const shown = (await (await handleApi(new Request("http://localhost/api/state")))!.json()) as Record<string, unknown>;
+    expect(shown.importKinds).toEqual(["wiki"]);
+    expect(shown.confluenceEnabled).toBe(true);
+  });
+});
+
+async function expectNeverInstalled(id: string): Promise<void> {
   await withApp(async (root, data) => {
     await writeState({ dataRepo: data, reloadFrequencySeconds: 0 } as never, root);
     await applyStartupState();
     await autoInstalledOnStart();
-    expect(pluginStates().find((p) => p.id === "jira")).toBeUndefined();
-    expect(await handleApi(new Request("http://localhost/api/jira/tokens"))).toBeNull();
+    expect(pluginStates().find((p) => p.id === id)).toBeUndefined();
+    expect(await handleApi(new Request(`http://localhost/api/${id}/tokens`))).toBeNull();
     const shown = (await (await handleApi(new Request("http://localhost/api/state")))!.json()) as Record<string, unknown>;
     expect(shown.importKinds).toEqual([]);
   });
+}
+
+test("an app that never had Jira on installs nothing, and lists no Jira plugin", async () => {
+  await expectNeverInstalled("jira");
+});
+
+test("an app that never had Confluence on installs nothing, and lists no Confluence plugin", async () => {
+  await expectNeverInstalled("confluence");
 });

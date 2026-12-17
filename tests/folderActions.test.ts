@@ -1,8 +1,8 @@
 // The Specs tree's extension point (specs/app/plugins.feature.md "A plugin
 // adds an action to a folder's ⋯ menu"): mounted, a plugin's browser half
 // puts items in a folder's ⋯ menu — in order, offered as its `when` says —
-// and unmounted they go. Confluence, the first plugin to use it, is tested
-// in the page itself in confluencePlugin.test.tsx.
+// and unmounted they go. The menu in the page itself is tested in
+// pluginMenus.test.tsx.
 
 import { afterEach, expect, test } from "bun:test";
 import { folderActions, visibleFolderActions, type FolderActionContext } from "../src/plugins/client/folderActions";

@@ -9,7 +9,7 @@ import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SiteTokens } from "../../src/server/persistence/Credentials";
-import { CONFLUENCE_TOKENS } from "../../src/plugins/builtin/confluence/server/tokens";
+import { sameBase } from "../../src/server/confluenceUrl";
 import { sameJiraBase } from "../../src/server/jiraUrl";
 import { sameQtestBase } from "../../src/server/qtestUrl";
 import {
@@ -23,6 +23,8 @@ import { errorOf, exitOf, valueOf } from "../helpers/persistence";
 
 /** Jira's kind as the Jira plugin names it: the store's name and file it had when Jira was built in. */
 const JIRA_TOKENS: SiteTokenKind = { name: "jira", file: "jira-tokens.json", same: sameJiraBase };
+/** Confluence's as its plugin names it, the same way. */
+const CONFLUENCE_TOKENS: SiteTokenKind = { name: "confluence", file: "confluence-tokens.json", same: sameBase };
 
 let home: string;
 

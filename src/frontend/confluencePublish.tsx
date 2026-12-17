@@ -6,8 +6,8 @@ import { whenText, type FailureDetails } from "./FailureDetails";
 // Publishing a feature to Confluence from a plugin's dialog: the wikis this
 // device holds a token for, what is wrong with a parent page's url, the
 // request itself, and the notice for a page changed in Confluence since. The
-// routes are the Confluence plugin's (src/plugins/builtin/confluence), and
-// so are its dialogs; this much is the app's because more than one plugin
+// routes are the Confluence plugin's (`confluence` in the SpecDriven
+// marketplace), and so are its dialogs; this much is the app's because more than one plugin
 // publishes a page — qTest's "Publish to Wiki & qTest…" does, the same way —
 // and both reach it through `@specdriven/client` (src/plugins/sdk/client.ts).
 

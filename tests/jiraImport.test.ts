@@ -4,7 +4,7 @@
 // Confluence pages are read by whatever reader a plugin registers
 // (specs/app/plugins.feature.md "A plugin reads a kind of source for the
 // import") — here stand-ins that answer as the Jira and the Confluence
-// plugins do; Confluence's own is automated in confluencePublish.test.ts.
+// marketplace plugins do.
 // The agent is a fake provider that records what it was asked.
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
@@ -19,7 +19,7 @@ import { handleApi, reloader } from "../src/server/api";
 import { createFeature } from "../src/server/features";
 import { classifySource } from "../src/server/importSources";
 import { CONFLUENCE_OFF, IMPORT_AGENT_MISSING, ImportError, JIRA_OFF, readSources, SOURCE_MAX } from "../src/server/jiraWikiImport";
-import { readState, writeState } from "../src/server/state";
+import { writeState } from "../src/server/state";
 import { fakeProvider } from "./helpers/fakeAgent";
 
 const site = "https://acme.test";
@@ -105,7 +105,7 @@ beforeEach(async () => {
   data = join(root, "data");
   await createFeature(data, "Seed");
   // A reader of each kind registered the way a plugin registers one — the
-  // Jira and the Confluence plugins themselves are off; the off cases take a
+  // Jira and the Confluence plugins are not installed; the off cases take a
   // reader away.
   await writeState({ dataRepo: data }, root);
   await syncPlugins({});
@@ -378,17 +378,14 @@ describe("the Jira and the Confluence plugins gate the import", () => {
 describe("the state names the kinds of source the plugins read", () => {
   const kinds = async () => (await call("GET", "/api/state")).body.importKinds;
 
-  test("each kind while its plugin reads it, and the Confluence plugin's own once it is switched on", async () => {
+  test("each kind while a plugin reads it, and no longer than that", async () => {
     expect(await kinds()).toEqual(["jira", "wiki"]);
     jiraOff();
     expect(await kinds()).toEqual(["wiki"]);
     confluenceOff();
     expect(await kinds()).toEqual([]);
-    const on = await call("PUT", "/api/state", { confluenceEnabled: true });
-    expect(on.body.importKinds).toEqual(["wiki"]);
-    const off = await call("PUT", "/api/state", { confluenceEnabled: false });
-    expect(off.body.importKinds).toEqual([]);
-    expect((await readState(root)).confluenceEnabled).toBeUndefined();
+    dropWiki = importReaders.add("wiki", wikiStandIn);
+    expect(await kinds()).toEqual(["wiki"]);
   });
 });
 

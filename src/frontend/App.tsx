@@ -5908,8 +5908,8 @@ export function App() {
       {renderPluginSettings("qtest")}
       {/* Settings → Jira is the Jira plugin's section (`jira` in the
           SpecDriven marketplace) and Settings → Confluence the Confluence
-          plugin's, each there while its plugin is on: they follow qTest's
-          above. */}
+          plugin's (`confluence` there), each there while its plugin is
+          installed and on: they follow qTest's above. */}
       <PageSection
         id="settings-workflow"
         title="Workflow"
