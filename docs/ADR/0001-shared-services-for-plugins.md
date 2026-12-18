@@ -1,12 +1,12 @@
 # ADR 0001: Shared services for plugins, starting with AI
 
-**Status:** Accepted, 2026-12-17. The app's side of the rollout is built:
-the AI service over the agent plugins and over a model's own server, with
-Settings → AI (steps 1 and 2), `provides` and `requires` in the manifest
-with a waiting plugin saying why (step 3), and the marketplace and
-per-folder parts (step 5). The Jira plugin's move onto the service (step 4)
-is built in the plugins repository, as jira 3.0.0, and is released once an
-app release carries the service. The rollout is in
+**Status:** Accepted, 2026-12-17. Shipped, 2026-12-18. The app's side is in
+SpecDriven 0.1.332: the AI service over the agent plugins and over a
+model's own server, with Settings → AI (steps 1 and 2), `provides` and
+`requires` in the manifest with a waiting plugin saying why (step 3), and
+the marketplace and per-folder parts (step 5). The Jira plugin's move onto
+the service (step 4) is jira 3.0.0 in the marketplace, which needs that app
+release. Step 6 has nothing to build yet. The rollout is in
 [0001-shared-services-for-plugins-plan.md](0001-shared-services-for-plugins-plan.md).
 
 A **shared service** is a component that is configured once and that
@@ -283,6 +283,11 @@ The marketplace and gating parts wait for a plugin-provided service.
 - A new shared service, or a change to a contract's major, needs an app
   release, and consumers name it in `minAppVersion`. This is the cost of
   keeping contracts in the SDK.
+- A value added to the SDK's exports reaches every plugin's bundle: a
+  bundle names each export in a line at its top, and a name that is also a
+  local in bundled code makes the build rename the local. `ai` did that to
+  agent-claude, which had to be rebuilt and released again with no change
+  of its own (see the plan, step 4). A new export gets a long name.
 - The `ai` plugin becomes a single point: a fault in it reaches Import,
   Extract specs, Estimate, the Jira chat and time tracking together. Its
   tests carry that weight.

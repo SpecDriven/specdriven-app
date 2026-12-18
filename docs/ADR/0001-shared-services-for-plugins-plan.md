@@ -1,10 +1,10 @@
 # Plan: shared services for plugins, starting with AI
 
-**Status:** 2026-12-17. Steps 1, 2, 3 and 5 are built, in this repository.
-Step 4 is the Jira plugin's and is built in the plugins repository, on the
-branch `claude/jira-ai-service` (jira 3.0.0); its release waits for the app
-release that carries the service. Step 6 has nothing to build until
-Confluence gains an AI feature. It carries out
+**Status:** 2026-12-18. Steps 1, 2, 3 and 5 are built, in this repository,
+and released in SpecDriven 0.1.332. Step 4 is the Jira plugin's and is
+released from the plugins repository as jira 3.0.0, which needs that app
+release. Step 6 has nothing to build until Confluence gains an AI feature.
+It carries out
 [ADR 0001](0001-shared-services-for-plugins.md), which holds the decisions
 and the reasons. Written by Claude with David Vydra.
 
@@ -30,9 +30,9 @@ scenarios in the spec repository — `specs/app/plugins.feature.md` for the
 dependency layer, a new `specs/agents/ai-service.feature.md` for the
 service — and links its tests from them.
 
-Steps 1 and 2 are in this repository. Step 3 is too. Step 4 is in the
-plugins repository and needs the app release that follows step 2. Steps 5
-and 6 wait for a reason to build them.
+Steps 1, 2, 3 and 5 are in this repository. Step 4 is in the plugins
+repository and needs the app release that carries the service, which was
+0.1.332. Step 6 waits for a reason to build it.
 
 As carried out, steps 1, 2, 3 and 5 went into one pull request, at David's
 word: step 5 was built ahead of its reason so that the whole of the app's
@@ -145,7 +145,7 @@ and a use that needs tools can be given a model.
   kept in `config.secrets("keys")`: never in `settings.yaml`, never sent to
   the browser. The list tells the browser only whether a key is held.
 - Then an app release, which David cuts. Its version is the
-  `minAppVersion` of step 4.
+  `minAppVersion` of step 4: 0.1.332.
 
 **Tests.** The two clients against a `Bun.serve` stub: a plain turn, a turn
 with a tool call, a refused key, a model the server does not list.
@@ -237,7 +237,7 @@ For both: the old keys stay in the settings file for one release, as
 `PluginSettings.adopt` does elsewhere. A marketplace install runs `dist/`,
 so each is rebuilt and released as a zip.
 
-As built (jira 3.0.0, plugins branch `claude/jira-ai-service`):
+As built (jira 3.0.0, released on 2026-12-18):
 
 - The host half injects `ai`, declares the use `jira.chat` ("Jira chat",
   needing `tools`) and hands its handle to the chat, which asks
@@ -256,15 +256,27 @@ As built (jira 3.0.0, plugins branch `claude/jira-ai-service`):
   `GET /api/jira/pane` answers the sites only, and a message is posted
   without a model.
 - The manifest names `"requires": { "ai": "1" }` and `minAppVersion`
-  0.1.331, which was **assumed** to be the release that carries the
-  service. That release went out on 2026-12-17 without it, so
-  `minAppVersion` is raised to the release that does carry it before the
-  plugin is released: the app's `plugin build` and `plugin release` refuse
-  a plugin that needs a newer app than the checkout, so the release zip
-  and the row in `marketplace.json` are written after that app release.
-  `dist/` is built from the 3.0.0 sources.
-- Its 151 tests run against this branch of the app with a tsconfig that
+  0.1.332, the release that carries the service; an older app keeps
+  offering jira 2.2.0. The release zip and the row in `marketplace.json`
+  were written after that app release, because the app's `plugin build`
+  and `plugin release` refuse a plugin that needs a newer app than the
+  checkout.
+- Its 151 tests ran against the app at v0.1.332 with a tsconfig that
   points `@specdriven/*` at it (`bun test --tsconfig-override`).
+- Not tried: a real model server, a real Jira, or an update from an
+  installed 2.2.0 through the marketplace.
+
+What the app release did to another plugin. The service is exported from
+the SDK's host module as the value `ai`. A plugin bundle starts with one
+`var <name> = m.<name>;` line for every value the building app's SDK
+exports, and the Agent SDK bundled in agent-claude has a local of the
+same name, so a build against 0.1.332 writes that local as `ai2`. The
+plugins repository checks that a committed `dist/` is what `src/` builds
+to with the newest app release, so that check failed on every pull
+request there until agent-claude was rebuilt and released as 1.23.4, with
+no change to its own code. Nothing was wrong for an installed plugin: a
+bundle keeps the lines it was built with. A value added to the SDK is
+given a long name from here on, never two or three letters.
 
 ## Step 5 — When a marketplace plugin first provides a service
 
