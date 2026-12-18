@@ -31,6 +31,7 @@ import {
   syncedOnStart,
 } from "../src/server/api";
 import { readState, writeState } from "../src/server/state";
+import { sourceLiteral } from "./helpers/sourceLiteral";
 
 const realHome = process.env.SPECDRIVEN_HOME;
 let home: string;
@@ -209,12 +210,12 @@ async function standIn(_entry: MarketplaceRef, name: string): Promise<void> {
   );
   const reader =
     READS[name]
-      ? `ctx.effect(() => ctx.need("importReaders").add(${JSON.stringify(READS[name])}, { sites: async () => [], read: async (ref) => ({ url: ref.url, title: ref.key, text: "" }) }));`
+      ? `ctx.effect(() => ctx.need("importReaders").add(${sourceLiteral(READS[name])}, { sites: async () => [], read: async (ref) => ({ url: ref.url, title: ref.key, text: "" }) }));`
       : "";
   await writeFile(
     join(dir, "dist", "host.js"),
-    `export default { name: ${JSON.stringify(name)}, inject: ["routes", "importReaders"], apply(ctx) {
-      ctx.effect(() => ctx.need("routes").add("GET", ${JSON.stringify(`/api/${name}/tokens`)}, () => Response.json({ tokens: [] })));
+    `export default { name: ${sourceLiteral(name)}, inject: ["routes", "importReaders"], apply(ctx) {
+      ctx.effect(() => ctx.need("routes").add("GET", ${sourceLiteral(`/api/${name}/tokens`)}, () => Response.json({ tokens: [] })));
       ${reader}
     } };`,
   );

@@ -162,6 +162,49 @@ test("a proposal that is not a number is refused", async () => {
   expect(minutesFromResult({ text: "45", isError: true })).toBeNull();
 });
 
+test("the estimate asks the agent Settings → AI names, no longer Claude alone", async () => {
+  const codexAsked: OneShotRequest[] = [];
+  const codex = agents.register(
+    fakeProvider({
+      id: "codex",
+      rank: 20,
+      label: "Codex",
+      capabilities: { oneShot: true },
+      oneShot: async (req) => {
+        codexAsked.push(req);
+        return success("45", { minutes: 45 });
+      },
+    }).provider,
+  );
+  try {
+    // The default every use follows (specs/agents/ai-service.feature.md).
+    const settings = { dataRepo: data, tasks: true, googleCalendar: true };
+    await writeState({ ...settings, pluginSettings: { ai: { default: { connection: "agent:codex" } } } }, root);
+    const res = await estimate();
+    expect(await res.json()).toEqual({ minutes: 45 });
+    expect(codexAsked).toHaveLength(1);
+    expect(asked).toHaveLength(0);
+    // A pick for the estimate alone comes before the default, with its model.
+    await writeState(
+      {
+        ...settings,
+        pluginSettings: {
+          ai: {
+            default: { connection: "agent:codex" },
+            uses: { "tasks.estimate": { connection: "agent:claude", model: "claude-haiku-5-5" } },
+          },
+        },
+      },
+      root,
+    );
+    expect(await (await estimate()).json()).toEqual({ minutes: 90 });
+    expect(asked).toHaveLength(1);
+    expect(asked[0]!.model).toBe("claude-haiku-5-5");
+  } finally {
+    await codex();
+  }
+});
+
 test("an agent exiting without an answer is 502, and the prompt asks for minutes only", async () => {
   answer = new Error("Claude exited without an answer");
   const res = await estimate();

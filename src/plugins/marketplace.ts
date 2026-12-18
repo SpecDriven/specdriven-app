@@ -16,6 +16,7 @@
 // server, the CLI and the browser.
 
 import { API_MAJOR, PLUGIN_ID_PATTERN, compareVersions as compareAppVersions } from "./manifest";
+import { majorOf, readServiceMap, type ServiceMap } from "./requirements";
 
 /** A marketplace as the settings name it: a short name and a git url. */
 export interface MarketplaceRef {
@@ -44,6 +45,14 @@ export interface MarketplacePlugin {
    * the app installs the plugin for when it finds the command.
    */
   agent?: { id: string; command: string };
+  /**
+   * The shared services the plugin provides and requires, as its manifest
+   * does (src/plugins/requirements.ts). The index says them so that
+   * installing a plugin can bring the one that provides what it needs; the
+   * manifest's own `requires` is read again once the plugin is fetched.
+   */
+  provides?: ServiceMap;
+  requires?: ServiceMap;
   /**
    * The versions released in the plugin's `release` folder, newest first —
    * read by the host from `releases.json`, never from the index itself.
@@ -211,6 +220,15 @@ export function parseMarketplaceIndex(raw: unknown): MarketplaceIndex {
       agentRow && typeof agentRow.id === "string" && agentRow.id.trim() && typeof agentRow.command === "string" && agentRow.command.trim()
         ? { id: agentRow.id.trim(), command: agentRow.command.trim() }
         : undefined;
+    const services = (field: "provides" | "requires") => {
+      try {
+        return readServiceMap(p[field], field);
+      } catch (e) {
+        throw new Error(`"${pname}": ${(e as Error).message}`);
+      }
+    };
+    const provides = services("provides");
+    const requires = services("requires");
     plugins.push({
       name: pname,
       source,
@@ -220,6 +238,8 @@ export function parseMarketplaceIndex(raw: unknown): MarketplaceIndex {
       ...(str("category") ? { category: str("category") } : {}),
       ...(api ? { api } : {}),
       ...(agent ? { agent } : {}),
+      ...(provides ? { provides } : {}),
+      ...(requires ? { requires } : {}),
     });
   });
   let owner: MarketplaceIndex["owner"];
@@ -230,6 +250,43 @@ export function parseMarketplaceIndex(raw: unknown): MarketplaceIndex {
     }
   }
   return { name, ...(owner ? { owner } : {}), plugins };
+}
+
+/**
+ * The index rows to install with a plugin (specs/app/plugins.feature.md
+ * "Installing a plugin brings the plugin that provides what it needs"):
+ * for each service it requires that neither the app nor an installed plugin
+ * provides, the marketplace's row that does, at the same major — and what
+ * that row requires in turn, by the index, providers first. A service no
+ * row provides is named in `unprovided`: the plugin installs and waits.
+ */
+export function providersToInstall(
+  requires: ServiceMap | undefined,
+  self: string,
+  index: MarketplaceIndex,
+  provided: (service: string, want: string) => boolean,
+): { providers: MarketplacePlugin[]; unprovided: string[] } {
+  const providers: MarketplacePlugin[] = [];
+  const unprovided: string[] = [];
+  const seen = new Set([self]);
+  const visit = (needs: ServiceMap | undefined) => {
+    for (const [service, want] of Object.entries(needs ?? {})) {
+      if (provided(service, want)) continue;
+      const fits = (row: MarketplacePlugin) =>
+        row.provides?.[service] !== undefined && majorOf(row.provides[service]!) === majorOf(want);
+      if (providers.some(fits)) continue;
+      const row = index.plugins.find((candidate) => !seen.has(candidate.name) && fits(candidate));
+      if (!row) {
+        if (!unprovided.includes(service)) unprovided.push(service);
+        continue;
+      }
+      seen.add(row.name);
+      visit(row.requires);
+      providers.push(row);
+    }
+  };
+  visit(requires);
+  return { providers, unprovided };
 }
 
 /** Why an index row cannot be installed before anything is fetched, or null. */

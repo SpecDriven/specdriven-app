@@ -16,6 +16,8 @@ import { ChevronDown, ChevronUp, Settings } from "lucide-react";
 import type { PluginStatus } from "../plugins/client/loader";
 import type { MarketplaceRef } from "../plugins/marketplace";
 import { SPECS_PLUGIN } from "../plugins/profile";
+import { appServices } from "../plugins/builtin/manifests";
+import { dependentsOf, dependentsSentence } from "../plugins/requirements";
 import { AppPageLayout, PageSection } from "./AppPage";
 import type { ConfirmOptions, PromptOptions } from "./ModalPrompts";
 import { PluginMarketplace, switchPluginVersion } from "./PluginMarketplace";
@@ -74,6 +76,22 @@ export function PluginsPage(props: PluginsPageProps) {
       setRolling(null);
     }
   };
+  // Switching off a plugin others need is asked about first: they would
+  // wait until it is back (specs/app/plugins.feature.md "Switching off a
+  // plugin others need asks first").
+  const setEnabled = async (plugin: PluginStatus, enabled: boolean) => {
+    const dependents = enabled ? [] : dependentsOf(plugin.id, plugins, appServices);
+    if (dependents.length > 0) {
+      const name = plugin.displayName ?? plugin.id;
+      const sure = await props.confirm({
+        title: `Switch off ${name}?`,
+        body: dependentsSentence(name, dependents),
+        confirmLabel: "Switch off",
+      });
+      if (!sure) return;
+    }
+    await props.setEnabled(plugin.id, enabled);
+  };
   const on = plugins.filter((p) => p.enabled);
   // Specs, when on, is always first ("Specs is a built-in plugin"): it has
   // no arrows, and nothing moves above it.
@@ -126,6 +144,11 @@ export function PluginsPage(props: PluginsPageProps) {
               This plugin came with the data folder, which is pulled from GitHub. It runs with the app's own
               rights once trusted
               {plugin.permissions?.length ? ` and asks for ${plugin.permissions.join(", ")}` : ""}.
+            </span>
+          )}
+          {plugin.waitingFor && !plugin.error && (
+            <span className="settings-row-hint plugin-row-waiting" role="status">
+              {plugin.waitingFor}
             </span>
           )}
           {plugin.error && (
@@ -194,7 +217,7 @@ export function PluginsPage(props: PluginsPageProps) {
               role="switch"
               aria-label={name}
               checked={plugin.enabled}
-              onChange={(e) => void props.setEnabled(plugin.id, e.target.checked)}
+              onChange={(e) => void setEnabled(plugin, e.target.checked)}
             />
             <span className="switch-track" aria-hidden="true" />
           </label>

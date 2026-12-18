@@ -53,6 +53,37 @@ export type {
   PermissionOutcome,
   PermissionRequest,
 } from "../host/agents";
+// The AI service (specs/agents/ai-service.feature.md): a plugin declares
+// what it asks a model for and asks its handle; which model answers is set
+// once, in Settings → AI.
+export { AiError, ai } from "../host/ai";
+export type {
+  AiBackend,
+  AiCompleteRequest,
+  AiCompleteResult,
+  AiHandle,
+  AiModel,
+  AiService,
+  AiStatus,
+  AiUseSpec,
+} from "../host/ai";
+// A chat turn asked with the caller's tools (`AiHandle.turn`), and the
+// failure a model's own server answers with.
+export { AiModelError } from "../host/aiModels/types";
+export type { AiMessage, AiTool, AiToolCall, AiTurnEvent, AiTurnRequest } from "../host/aiModels/types";
+export { agentConnection, agentOfConnection, endpointConnection, isEndpointConnection } from "../../server/aiTypes";
+export type {
+  AiConnectionInfo,
+  AiDescription,
+  AiEndpointCheck,
+  AiEndpointDraft,
+  AiEndpointInfo,
+  AiEndpointKind,
+  AiNeed,
+  AiPatch,
+  AiPick,
+  AiUseInfo,
+} from "../../server/aiTypes";
 export type {
   AgentCapabilities,
   AgentChoices,

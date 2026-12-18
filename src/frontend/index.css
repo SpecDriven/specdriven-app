@@ -3983,6 +3983,37 @@ button.table-add:hover {
   max-width: 50%;
 }
 
+/* Settings → AI (specs/agents/ai-service.feature.md): a row's two menus —
+   who answers, and which model — side by side, and the line under a use's
+   name when nothing answers it. */
+.ai-picker {
+  display: flex;
+  flex: 0 1 60%;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.settings-row .ai-picker select {
+  max-width: 100%;
+  min-width: 0;
+}
+
+.ai-servers-title {
+  margin: 1.25rem 0 0.25rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.settings-row.ai-server > button,
+.settings-row.ai-server-actions > button {
+  flex: none;
+}
+
+.settings-row-hint.ai-use-problem {
+  color: var(--danger-fg);
+}
+
 .settings-row-hint {
   font-size: 0.6875rem;
   font-weight: 400;
@@ -4021,6 +4052,11 @@ button.table-add:hover {
 
 .plugin-row-error {
   color: var(--danger-fg);
+}
+
+/* On and not running: the service it waits for. */
+.plugin-row-waiting {
+  color: var(--text-1);
 }
 
 .plugin-row-order {
@@ -4130,7 +4166,7 @@ button.table-add:hover {
 }
 
 .code-repo-badge.missing {
-  color: var(--danger, #c0392b);
+  color: var(--danger-fg);
   border-color: currentColor;
 }
 
@@ -4163,7 +4199,7 @@ button.table-add:hover {
 }
 
 .code-repo-clone-error {
-  color: var(--danger, #c0392b);
+  color: var(--danger-fg);
   font-family: inherit;
 }
 

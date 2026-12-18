@@ -17,7 +17,8 @@
 
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import { agents } from "../plugins/host/agents";
+import { ai } from "../plugins/host/ai";
+import { agentPick } from "./aiTypes";
 import type { OneShotResult } from "../plugins/host/agents";
 import { repoPath } from "./files";
 import {
@@ -270,6 +271,9 @@ export interface Refined {
 /** What the job says when no agent here answers one-shot turns. */
 export const REFINE_AGENT_MISSING = "No agent can regroup the folders — install the Claude or Codex agent plugin";
 
+/** What the regrouping asks a model for, as Settings → AI lists it (specs/agents/ai-service.feature.md). */
+const regrouping = ai.use({ id: "extract.refine", label: "Extract specs — regroup the folders" });
+
 /**
  * Ask an agent once to regroup a project's proposed folders. Throws an
  * ExtractError with the status the job reports: 503 without an agent that
@@ -279,20 +283,19 @@ export async function refineProposal(
   codeDir: string,
   options: { agent?: string; model?: string; signal?: AbortSignal } = {},
 ): Promise<Refined> {
-  const provider = agents.oneShot(options.agent);
-  if (!provider?.oneShot) throw new ExtractError(503, REFINE_AGENT_MISSING);
+  const provider = await regrouping.resolve(agentPick(options.agent, options.model));
+  if (!provider) throw new ExtractError(503, REFINE_AGENT_MISSING);
   const snapshot = await scanProject(codeDir);
   const proposal = analyseModules(snapshot);
   if (refineUnits(proposal).size < 2) throw new ExtractError(409, "There is only one folder: nothing to regroup");
   const readmes = await readReadmes(codeDir, proposal, moduleFiles(snapshot));
   let result: OneShotResult;
   try {
-    result = await provider.oneShot({
+    result = await provider.complete({
       cwd: codeDir,
-      systemPrompt: REFINE_SYSTEM_PROMPT,
+      system: REFINE_SYSTEM_PROMPT,
       prompt: refinePrompt(proposal, readmes),
       schema: REFINE_SCHEMA,
-      ...(options.model ? { model: options.model } : {}),
       timeoutMs: REFINE_TIMEOUT_MS,
       ...(options.signal ? { signal: options.signal } : {}),
     });

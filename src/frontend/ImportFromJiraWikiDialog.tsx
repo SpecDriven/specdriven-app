@@ -10,8 +10,8 @@ import {
   type ImportSite,
 } from "../server/importSources";
 import type { AgentDescriptor } from "../server/agentTypes";
-import { ModelSelect, chosenModel, type AgentModels, type ModelRow } from "./AgentModels";
-import { useAgentChoices } from "./agentChat";
+import { ModelSelect, type AgentModels } from "./AgentModels";
+import { useAgentPick } from "./ai";
 
 // "Import from Jira/Wiki here…" in a folder's ⋯ menu
 // (specs/jira-wiki-import.feature.md): the user collects up
@@ -83,29 +83,13 @@ export interface Proposal {
   sources: ProposeResult["sources"];
 }
 
-const AGENT_KEY = "specdriven.importAgent";
+// The agent and model fields are the AI service's (src/frontend/ai.ts):
+// they start on what Settings → AI keeps for the import, and a change is
+// kept there.
+export { modelProblem, oneShotAgents } from "./ai";
 
-/** What a model field holds that the server would refuse, or null. */
-export function modelProblem(model: string): string | null {
-  const m = model.trim();
-  if (!m || /^(?!-)[\w.:/@[\]-]{1,100}$/.test(m)) return null;
-  return "A model name is letters, digits and . - _ : / @ [ ], like claude-sonnet-4-6.";
-}
-
-/** The agents that answer one-shot turns here, by rank. */
-export function oneShotAgents(agents: AgentDescriptor[]): AgentDescriptor[] {
-  return agents.filter((a) => a.available && a.capabilities.oneShot);
-}
-
-function lastAgent(choices: AgentDescriptor[]): string {
-  try {
-    const kept = localStorage.getItem(AGENT_KEY);
-    if (kept && choices.some((a) => a.id === kept)) return kept;
-  } catch {
-    // no storage: the first agent
-  }
-  return choices[0]?.id ?? "";
-}
+/** What the import asks a model for, as Settings → AI lists it. */
+const IMPORT_USE = "import.propose";
 
 /** A page url's last path words, for the row's label. */
 function pageLabel(url: string): string {
@@ -213,11 +197,13 @@ export function ImportFromJiraWikiDialog({
   onCreated: (result: ImportCreateResult) => void;
   onClose: () => void;
 }) {
-  const choices = oneShotAgents(agents);
+  const { choices, chosen, offered, menu, model, sentModel, badModel, chooseAgent, chooseModel: setModel } = useAgentPick(
+    IMPORT_USE,
+    agents,
+    agentModels,
+  );
   const [url, setUrl] = useState("");
   const [rows, setRows] = useState<ImportSource[]>([]);
-  const [agent, setAgent] = useState(() => lastAgent(choices));
-  const [model, setModel] = useState("");
   const [proposal, setProposal] = useState<Proposal | null>(initialProposal ?? null);
   const [busy, setBusy] = useState<"analyze" | "more" | "create" | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -228,25 +214,6 @@ export function ImportFromJiraWikiDialog({
   const urlPlaceholder =
     mode === "wiki" ? "https://wiki.acme.com/spaces/ABC/pages/99999/Page" : "https://jira.acme.com/browse/ABC-123";
   const sourcesWord = mode === "jira" ? "The issues are" : mode === "wiki" ? "The pages are" : "The issues and pages are";
-  const chosen = choices.find((a) => a.id === agent) ?? choices[0];
-  // The Model dropdown: what the agent offers, asked of its plugin; the
-  // data repo's list for it from an agent that offers nothing. What the
-  // dropdown shows is what the agent answers with.
-  const offered = useAgentChoices(chosen?.id ?? null);
-  const menu: ModelRow[] = offered?.models ?? agentModels[chosen?.id ?? ""] ?? [];
-  const sentModel = chosen ? chosenModel(menu, model, offered?.model ?? null) : "";
-  const badModel = modelProblem(sentModel);
-
-  const chooseAgent = (next: string) => {
-    setAgent(next);
-    // Another agent names its models differently: back to its own default.
-    setModel("");
-    try {
-      localStorage.setItem(AGENT_KEY, next);
-    } catch {
-      // no storage: remembered for this dialog only
-    }
-  };
 
   const add = () => {
     const row = sourceRow(url);

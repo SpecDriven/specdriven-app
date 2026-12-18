@@ -7,7 +7,8 @@
 // than fifteen the answer names the rest, and the dialog asks before going
 // on. Node APIs only: this runs under Electron.
 
-import { agents } from "../plugins/host/agents";
+import { ai } from "../plugins/host/ai";
+import { agentPick } from "./aiTypes";
 import type { OneShotResult } from "../plugins/host/agents";
 import type { ImportReader } from "../plugins/host/services";
 import { sameBase } from "./confluenceUrl";
@@ -239,6 +240,9 @@ export function proposalFromResult(
   return { title, scenarios, more: strings(raw.more).map(cleanName).filter(Boolean) };
 }
 
+/** What the import asks a model for, as Settings → AI lists it. */
+const proposing = ai.use({ id: "import.propose", label: "Import from Jira/Wiki" });
+
 /**
  * Ask the agent once for the feature the sources describe. Throws an
  * ImportError with the status the route answers: 503 without an agent that
@@ -249,16 +253,17 @@ export async function proposeFeature(
   cwd: string,
   options: { agent?: string; model?: string; exclude?: string[]; timeoutMs?: number } = {},
 ): Promise<Proposal> {
-  const provider = agents.oneShot(options.agent);
-  if (!provider?.oneShot) throw new ImportError(503, IMPORT_AGENT_MISSING);
+  // The agent and model the dialog named, where it named any; else what
+  // Settings → AI keeps for the import (specs/agents/ai-service.feature.md).
+  const provider = await proposing.resolve(agentPick(options.agent, options.model));
+  if (!provider) throw new ImportError(503, IMPORT_AGENT_MISSING);
   const who = provider.label;
   try {
-    const result = await provider.oneShot({
+    const result = await provider.complete({
       cwd,
-      systemPrompt: SYSTEM_PROMPT,
+      system: SYSTEM_PROMPT,
       prompt: proposePrompt(sources, options.exclude ?? []),
       schema: PROPOSAL_SCHEMA,
-      ...(options.model ? { model: options.model } : {}),
       timeoutMs: options.timeoutMs ?? IMPORT_TIMEOUT_MS,
     });
     if (result.isError) {

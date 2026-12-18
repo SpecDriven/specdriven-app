@@ -166,6 +166,7 @@
     }
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "1.20.0",
     "@automerge/automerge": "^3.5.0",
     "@automerge/automerge-repo": "^2.6.0-alpha.3",
     "@automerge/automerge-repo-network-websocket": "^2.6.0-alpha.3",

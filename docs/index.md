@@ -21,3 +21,4 @@
 | [Hosted tenant isolation](docs/hosted-tenant-isolation.md) | Firmer walls between people in the hosted app: the three steps built, and what each closes |
 | [Cloud mode on Cloudflare](docs/cloudflare-migration.md) | A plan to run the hosted app on Workers and Durable Objects, and what four experiments found |
 | [Observability](docs/observability.md) | OpenTelemetry export, log files, the in-app log viewer |
+| [ADR 0001: Shared services for plugins](docs/ADR/0001-shared-services-for-plugins.md) | One AI service set up once and used by the app and its plugins; how a plugin declares the services it needs. With its [plan](docs/ADR/0001-shared-services-for-plugins-plan.md) |

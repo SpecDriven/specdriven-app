@@ -4,6 +4,8 @@
 // without pulling in a plugin's code.
 
 import type { PluginManifest } from "../manifest";
+import type { ServiceMap } from "../requirements";
+import { manifest as ai } from "./ai/manifest";
 import { manifest as issues } from "./issues/manifest";
 import { manifest as notebook } from "./notebook/manifest";
 import { manifest as project } from "./project/manifest";
@@ -23,6 +25,13 @@ export const builtinManifests: readonly PluginManifest[] = [
   selfFix,
   project,
 ];
+
+/**
+ * The shared services the app provides itself, whatever a folder has
+ * switched on (specs/app/plugins.feature.md "A plugin says which services
+ * it needs"): the AI service, whose plugin is mounted for good.
+ */
+export const appServices: ServiceMap = { ...ai.provides };
 
 /** The manifest of a built-in plugin, by id. */
 export function builtinManifest(id: string): PluginManifest | undefined {

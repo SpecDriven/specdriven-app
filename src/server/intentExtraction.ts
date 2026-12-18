@@ -26,7 +26,9 @@ import { createHash, randomUUID } from "node:crypto";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, join, resolve } from "node:path";
-import { agents, type OneShotResult } from "../plugins/host/agents";
+import type { OneShotResult } from "../plugins/host/agents";
+import { ai, type AiModel } from "../plugins/host/ai";
+import { agentPick } from "./aiTypes";
 import { specdrivenHome } from "./appSource";
 import { createFeature, listFeatures, readFeature, readFeatureView, readFolderDescription, saveFeature } from "./features";
 import { repoPath } from "./files";
@@ -335,6 +337,12 @@ async function askAgain<T>(turn: Turn<T>): Promise<{ value: T } | null> {
   }
 }
 
+// What the two passes ask a model for, as Settings → AI lists them
+// (specs/agents/ai-service.feature.md). A run keeps the agent and model it
+// was started with (`job.agent`, `job.model`): they are named on every turn.
+const drafting = ai.use({ id: "extract.draft", label: "Extract specs — draft the features" });
+const linking = ai.use({ id: "extract.link", label: "Extract specs — link the tests" });
+
 /**
  * The drafting: each pending folder's batches, a turn each — and, in a run
  * that links tests, a turn more for each feature as soon as it is written,
@@ -355,8 +363,8 @@ async function draftPass(entry: Running, abort: AbortController, ctx: () => Prom
     for (const [index, batch] of folder.batches.entries()) {
       if (stopped()) break;
       if (batch.state !== "pending") continue;
-      const provider = agents.oneShot(job.agent);
-      if (!provider?.oneShot) {
+      const provider = await drafting.resolve(agentPick(job.agent, job.model));
+      if (!provider) {
         // Nothing to ask: the run waits for an agent rather than failing every folder.
         folder.state = "pending";
         job.state = "interrupted";
@@ -382,7 +390,7 @@ async function draftPass(entry: Running, abort: AbortController, ctx: () => Prom
             // The specification folder, never the project: an agent that can read
             // files where it runs is shown the project only through this prompt.
             cwd: job.dataDir,
-            systemPrompt: draftSystemPrompt(job.instructions, max),
+            system: draftSystemPrompt(job.instructions, max),
             prompt: draftPrompt(
               {
                 project: job.project,
@@ -395,13 +403,12 @@ async function draftPass(entry: Running, abort: AbortController, ctx: () => Prom
               rendered.text,
             ),
             schema: draftSchema(max),
-            ...(job.model ? { model: job.model } : {}),
             timeoutMs: draftTimeoutMs(max),
             signal: abort.signal,
           };
           // A turn that fails is asked again before the folder is given up on.
           const answer = await askAgain({
-            ask: () => provider.oneShot!(request),
+            ask: () => provider.complete(request),
             read: (result) => {
               const read = draftFromResult(result, rendered.shown, max);
               if (!read) throw new Error(`${provider.label} did not answer with a title and scenarios`);
@@ -519,7 +526,7 @@ type LinkOutcome = Pick<JobLink, "state" | "linked" | "note">;
 async function linkFeature(
   job: ExtractionJob,
   link: JobLink,
-  oneShot: NonNullable<ReturnType<typeof agents.oneShot>>,
+  oneShot: AiModel,
   ctx: LinkContext,
   signal: AbortSignal,
 ): Promise<LinkOutcome | null> {
@@ -564,16 +571,15 @@ async function linkFeature(
   const rendered = await renderBatch(job.codeDir, { label: "", files: shownFiles });
   const request = {
     cwd: job.dataDir,
-    systemPrompt: LINK_SYSTEM_PROMPT,
+    system: LINK_SYSTEM_PROMPT,
     prompt: linkPrompt({ project: job.project, feature: view.parsed.name }, scenarios, rendered.text, tests, rendered.shown),
     schema: LINK_SCHEMA,
-    ...(job.model ? { model: job.model } : {}),
     timeoutMs: LINK_TIMEOUT_MS,
     signal,
   };
   // A turn that fails is asked again before the feature is given up on.
   const answer = await askAgain({
-    ask: () => oneShot.oneShot!(request),
+    ask: () => oneShot.complete(request),
     read: (result) => {
       const read = linksFromResult(result, scenarios, tests);
       if (!read) throw new Error(`${oneShot.label} did not answer with links`);
@@ -630,8 +636,8 @@ async function linkOne(
   ctx: () => Promise<LinkContext>,
 ): Promise<"linked" | "stopped" | "no agent"> {
   const { job } = entry;
-  const provider = agents.oneShot(job.agent);
-  if (!provider?.oneShot) return "no agent";
+  const provider = await linking.resolve(agentPick(job.agent, job.model));
+  if (!provider) return "no agent";
   job.agentLabel = provider.label;
   link.state = "running";
   delete link.error;

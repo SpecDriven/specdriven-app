@@ -28,7 +28,9 @@ import { version as appVersion } from "../../../package.json";
 import { checkoutRef, clonePluginRepo, commitAllAndPublish, headCommit, pull } from "../../server/git";
 import { removeTree } from "../../server/fsx";
 import { bodyOf, json, type Handler } from "../../server/http";
-import { builtinManifests, profileManifests } from "../builtin/manifests";
+import { appServices, builtinManifests, profileManifests } from "../builtin/manifests";
+import type { PluginManifest } from "../manifest";
+import { majorOf, unmet, type ServiceMap } from "../requirements";
 import {
   INSTALL_RECORD_FILE,
   RELEASE_DIR,
@@ -44,6 +46,7 @@ import {
   parseMarketplaceIndex,
   parseReleases,
   permanentMarketplaces,
+  providersToInstall,
   releaseOf,
   releaseRefusal,
   subdirectorySource,
@@ -53,7 +56,14 @@ import {
   type MarketplaceRef,
   type PluginRelease,
 } from "../marketplace";
-import { PROFILE_KEY, dropPlugin } from "../profile";
+import {
+  PROFILE_KEY,
+  dropPlugin,
+  readProfile,
+  sameProfile,
+  withPluginAndProviders,
+  writeProfile,
+} from "../profile";
 import { externalPlugin, notifyPluginChange, pluginStates, rebuildPlugin, rescanPlugins, type PluginState } from "./loader";
 import { marketplacesHome, pluginsHome, readPluginFolder, safeId } from "./sources";
 import { unzipInto } from "./zip";
@@ -263,6 +273,18 @@ export interface InstallPreview {
    * `replace` swaps out: what the consent step says a Reinstall replaces.
    */
   replaces?: InstalledPlugin;
+  /** The shared services the plugin provides and requires, by its manifest. */
+  provides?: ServiceMap;
+  requires?: ServiceMap;
+  /**
+   * The plugins staged with it — each provides a service it requires that
+   * nothing installed does — which the one confirmation installs too,
+   * providers first (specs/app/plugins.feature.md "Installing a plugin
+   * brings the plugin that provides what it needs").
+   */
+  providers?: InstallPreview[];
+  /** The services it requires that nothing installed or in the marketplace provides: it will wait. */
+  unprovided?: string[];
 }
 
 /** An installed plugin as the consent step names it. */
@@ -305,10 +327,72 @@ export async function stageInstall(
   name: string,
   version?: string,
 ): Promise<InstallPreview> {
+  const status = await marketplaceIndex(entry);
+  if (!status.index) throw new Error(`${entry.name}: ${status.error}`);
+  const index = status.index;
+  const { preview, manifest } = await stageOne(entry, status.dir, index, name, version);
+  // What it requires and nothing here provides comes with it, staged the
+  // same way and shown in the same consent.
+  const { providers, unprovided } = requiredFrom(manifest, name, index);
+  const staged: InstallPreview[] = [];
+  try {
+    for (const row of providers) {
+      const provider = await stageOne(entry, status.dir, index, row.name).catch((e) => {
+        throw new Error(`${row.name}, which it needs: ${(e as Error).message}`);
+      });
+      staged.push(provider.preview);
+    }
+  } catch (e) {
+    for (const row of providers) await discardStaged(row.name);
+    await discardStaged(name);
+    throw e;
+  }
+  return {
+    ...preview,
+    ...(staged.length ? { providers: staged } : {}),
+    ...(unprovided.length ? { unprovided } : {}),
+  };
+}
+
+/** The marketplace's rows to install with a plugin, by its manifest and what is installed now. */
+function requiredFrom(
+  manifest: Pick<PluginManifest, "requires">,
+  name: string,
+  index: MarketplaceIndex,
+): { providers: MarketplacePlugin[]; unprovided: string[] } {
+  const installed = pluginStates().filter((p) => p.installed);
+  return providersToInstall(
+    manifest.requires,
+    name,
+    index,
+    (service, want) =>
+      appServices[service] !== undefined ||
+      installed.some((p) => p.provides?.[service] !== undefined && majorOf(p.provides[service]!) === majorOf(want)),
+  );
+}
+
+/**
+ * The plugins a staged plugin's confirmation installs with it: the staged
+ * manifest read again, so nothing depends on what the page sends back.
+ */
+async function stagedProviders(entry: MarketplaceRef, name: string): Promise<string[]> {
+  const found = await readPluginFolder(stagingDir(name), "home", appVersion).catch(() => null);
+  if (!found?.manifest) return [];
+  const status = await marketplaceIndex(entry);
+  if (!status.index) return [];
+  return requiredFrom(found.manifest, name, status.index).providers.map((row) => row.name);
+}
+
+/** One plugin into its staging folder, checked; its preview and its manifest. */
+async function stageOne(
+  entry: MarketplaceRef,
+  marketplaceDir: string,
+  index: MarketplaceIndex,
+  name: string,
+  version?: string,
+): Promise<{ preview: InstallPreview; manifest: PluginManifest }> {
   return exclusive(name, "installed", async () => {
-    const status = await marketplaceIndex(entry);
-    if (!status.index) throw new Error(`${entry.name}: ${status.error}`);
-    const row = status.index.plugins.find((p) => p.name === name);
+    const row = index.plugins.find((p) => p.name === name);
     if (!row) throw new Error(`${entry.name} lists no plugin named "${name}"`);
     const early = indexRowRefusal(row);
     if (early) throw new Error(early);
@@ -317,7 +401,7 @@ export async function stageInstall(
     await removeTree(staging);
     await mkdir(join(pluginsHome(), ".staging"), { recursive: true });
     try {
-      const { commit, release } = await fetchInto(row, status.dir, staging, version);
+      const { commit, release } = await fetchInto(row, marketplaceDir, staging, version);
       const found = await readPluginFolder(staging, "home", appVersion);
       if (!found) throw new Error("the plugin has no package.json");
       if (found.error) throw new Error(found.error);
@@ -326,6 +410,10 @@ export async function stageInstall(
         throw new Error(`the id "${manifest.id}" belongs to a built-in plugin`);
       }
       refuseMislabelled(release, manifest.version);
+      // A service the app itself provides at another major: no install
+      // would bring it, so the plugin is refused like one for a newer app.
+      const gap = unmet(manifest.requires, appServices, []);
+      if (gap && "refused" in gap) throw new Error(gap.refused);
       const replaces = await installedPlugin(manifest.id);
       const next = manifest.version ?? row.version;
       const was = externalPlugin(manifest.id)?.install;
@@ -346,7 +434,7 @@ export async function stageInstall(
         installedAt: new Date().toISOString(),
       };
       await writeFile(join(staging, INSTALL_RECORD_FILE), JSON.stringify(record, null, 2) + "\n");
-      return {
+      const preview: InstallPreview = {
         id: manifest.id,
         displayName: manifest.displayName,
         description: manifest.description,
@@ -358,7 +446,10 @@ export async function stageInstall(
         ...(row.ref ? { ref: row.ref } : {}),
         commit,
         ...(replaces ? { replaces } : {}),
+        ...(manifest.provides ? { provides: manifest.provides } : {}),
+        ...(manifest.requires ? { requires: manifest.requires } : {}),
       };
+      return { preview, manifest };
     } catch (e) {
       await removeTree(staging);
       throw e;
@@ -369,6 +460,20 @@ export async function stageInstall(
 /** Throw away a staged plugin the user did not confirm. */
 export async function discardStaged(name: string): Promise<void> {
   await removeTree(stagingDir(name));
+}
+
+/**
+ * A plugin staged at the version the consent step showed; with its folder
+ * gone, or at another version, it is staged afresh — and with it the
+ * plugins that provide what it requires.
+ */
+async function ensureStaged(entry: MarketplaceRef, name: string, asked?: string): Promise<void> {
+  const staged = await readFile(join(stagingDir(name), INSTALL_RECORD_FILE), "utf8")
+    .then((text) => JSON.parse(text) as InstallRecord)
+    .catch(() => null);
+  if (!staged || (asked !== undefined && (!staged.version || compareVersions(staged.version, asked) !== 0))) {
+    await stageInstall(entry, name, asked);
+  }
 }
 
 /**
@@ -385,14 +490,7 @@ export async function confirmInstall(
   opts: { replace?: boolean; version?: string } = {},
 ): Promise<{ id: string; dir: string; replaced: boolean }> {
   const staging = stagingDir(name);
-  // Staged at the version the consent step showed; anything else is staged afresh.
-  const staged = await readFile(join(staging, INSTALL_RECORD_FILE), "utf8")
-    .then((text) => JSON.parse(text) as InstallRecord)
-    .catch(() => null);
-  const asked = opts.version;
-  if (!staged || (asked !== undefined && (!staged.version || compareVersions(staged.version, asked) !== 0))) {
-    await stageInstall(entry, name, asked);
-  }
+  await ensureStaged(entry, name, opts.version);
   return exclusive(name, "installed", async () => {
     const found = await readPluginFolder(staging, "home", appVersion);
     if (!found?.manifest) {
@@ -881,10 +979,18 @@ export function marketplaceRoutes(deps: MarketplaceRouteDeps): {
       const entry = (await entries()).find((m) => m.name === marketplace);
       if (!entry) return json({ error: `No marketplace named "${marketplace}" is configured` }, 400);
       if (step === "cancel") {
+        for (const provider of await stagedProviders(entry, name)) await discardStaged(provider);
         await discardStaged(name);
         return json({ ok: true });
       }
       if (step === "confirm") {
+        // The plugins that provide what it requires go in first, by the one
+        // consent that named them.
+        const also: string[] = [];
+        await ensureStaged(entry, name, version);
+        for (const provider of await stagedProviders(entry, name)) {
+          also.push((await confirmInstall(entry, provider)).id);
+        }
         const { id, replaced } = await confirmInstall(entry, name, { replace: body.replace === true, version });
         if (replaced) {
           // A reinstall starts over like a fresh install: dropped from
@@ -898,11 +1004,23 @@ export function marketplaceRoutes(deps: MarketplaceRouteDeps): {
           }
         }
         await rescanPlugins();
+        // On, it brings its providers on with it, as its switch would: one
+        // whose manifest starts off would leave it waiting.
+        if (also.length > 0) {
+          const state = await deps.readState();
+          const { enabled } = readProfile(state, profileManifests);
+          const next = enabled.includes(id) ? withPluginAndProviders(enabled, id, pluginStates(), appServices) : enabled;
+          if (!sameProfile(enabled, next)) {
+            writeProfile(state, next, profileManifests);
+            await deps.persist(state);
+            await rescanPlugins();
+          }
+        }
         if (replaced) {
           await remount(id);
           notifyPluginChange();
         }
-        return json({ id, replaced, plugin: row(id) ?? null });
+        return json({ id, replaced, ...(also.length ? { providers: also } : {}), plugin: row(id) ?? null });
       }
       return json({ preview: await stageInstall(entry, name, version) });
     }),

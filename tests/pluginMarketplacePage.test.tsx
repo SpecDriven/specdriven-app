@@ -407,3 +407,92 @@ describe("initializing a marketplace, and the one that stays", () => {
     expect(container.querySelector('[role="alert"]')?.textContent).toContain("Could not push");
   });
 });
+
+// Removing a plugin that provides a shared service (specs/app/plugins
+// .feature.md "Removing a plugin others need says who will wait"): the
+// question names every installed plugin that requires it — on in this
+// folder or not, since the folder goes for all of them.
+describe("removing a plugin others need", () => {
+  const realFetch = globalThis.fetch;
+  let requests: { method: string; url: string }[] = [];
+  let asked: { title: string; body?: string }[] = [];
+  afterEach(() => {
+    globalThis.fetch = realFetch;
+    document.body.innerHTML = "";
+  });
+  const flush = () => act(async () => void (await new Promise((r) => setTimeout(r, 0))));
+  const index = {
+    name: "Local",
+    plugins: [
+      { name: "greeter", source: "./plugins/greeter", description: "Greets", provides: { greeter: "1" } },
+      { name: "card", source: "./plugins/card", description: "Cards", requires: { greeter: "1" } },
+    ],
+  };
+  const installed = (id: string, extra: Partial<PluginStatus>): PluginStatus => ({
+    id,
+    enabled: true,
+    installed: true,
+    version: "1.0.0",
+    install: { marketplace: "local", name: id, version: "1.0.0" },
+    ...extra,
+  });
+
+  async function mount(answer: boolean) {
+    requests = [];
+    asked = [];
+    globalThis.fetch = (async (url: string, init?: RequestInit) => {
+      requests.push({ method: init?.method ?? "GET", url });
+      const body = url.includes("/marketplaces")
+        ? { marketplaces: [{ name: "local", source: "https://example.test/plugins", index }] }
+        : {};
+      return new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
+    }) as unknown as typeof fetch;
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    await act(async () =>
+      createRoot(container).render(
+        <PluginMarketplace
+          marketplaces={[{ name: "local", source: "https://example.test/plugins" }]}
+          plugins={[
+            installed("greeter", { displayName: "Greeter", provides: { greeter: "1" } }),
+            // Off in this folder, and still left waiting wherever it is on.
+            installed("card", { displayName: "Cards", requires: { greeter: "1" }, enabled: false }),
+          ]}
+          patchSettings={async () => true}
+          prompt={async () => null}
+          confirm={async (opts) => {
+            asked.push({ title: opts.title, body: opts.body });
+            return answer;
+          }}
+          onChanged={async () => {}}
+        />,
+      ),
+    );
+    await act(async () => click(buttonNamed(container, "Browse plugins")));
+    await flush();
+    requests = [];
+    return container;
+  }
+  const remove = async (container: Element, name: string) => {
+    const row = container.querySelector(`.plugin-market-row[data-plugin="${name}"]`)!;
+    await act(async () => click(buttonNamed(row, "Remove")));
+    await flush();
+  };
+
+  test("the question says which installed plugins need it, and nothing is deleted on a no", async () => {
+    const container = await mount(false);
+    await remove(container, "greeter");
+    expect(asked).toHaveLength(1);
+    expect(asked[0]!.title).toBe("Remove Greeter?");
+    expect(asked[0]!.body).toEndWith("\n\nCards needs Greeter and will wait until it is back.");
+    expect(requests).toEqual([]);
+  });
+
+  test("a plugin nothing needs is asked about as before, and a yes deletes it", async () => {
+    const container = await mount(true);
+    await remove(container, "card");
+    expect(asked[0]!.title).toBe("Remove Cards?");
+    expect(asked[0]!.body).not.toContain("will wait");
+    expect(requests[0]).toEqual({ method: "DELETE", url: "/api/plugins/card" });
+  });
+});
