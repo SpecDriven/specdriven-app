@@ -5,6 +5,9 @@
 // checking and forgetting a server. No live model is asked.
 
 import { afterEach, beforeEach, expect, test } from "bun:test";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
   AI_ENDPOINT_KINDS,
   ANTHROPIC_API_URL,
@@ -19,7 +22,10 @@ import {
 } from "../src/server/aiTypes";
 import type { SecretRecord, SecretStore } from "../src/server/secrets";
 import { createAgentRegistry, type AgentRegistry } from "../src/plugins/host/agents";
-import { AiError, createAiService, type AiService } from "../src/plugins/host/ai";
+import { AiError, ai as appAi, createAiService, type AiService } from "../src/plugins/host/ai";
+import { handleApi } from "../src/server/api";
+import { setSecretBackend } from "../src/server/secrets";
+import { writeState } from "../src/server/state";
 import { anthropicClient } from "../src/plugins/host/aiModels/anthropic";
 import {
   EndpointError,
@@ -28,9 +34,11 @@ import {
   checkTools,
   createEndpointStore,
   endpointIdOf,
+  keyName,
   labelOf,
   realClient,
   savedEndpoints,
+  type SavedEndpoint,
 } from "../src/plugins/host/aiModels/endpoints";
 import { openaiClient, sseData } from "../src/plugins/host/aiModels/openai";
 import {
@@ -501,7 +509,8 @@ test("a key is kept in the secret store and never said back", async () => {
   const id = await ai.endpoints.save({ kind: "anthropic", baseUrl: "", model: "claude-opus-5-5", name: "Opus", key: " sk-ant-secret " });
   const bare = id.slice("endpoint:".length);
 
-  expect(keys.now()).toEqual({ [bare]: "sk-ant-secret" });
+  const held = `${bare} anthropic https://api.anthropic.com`;
+  expect(keys.now()).toEqual({ [held]: "sk-ant-secret" });
   expect(kept.now()).toEqual({ endpoints: [{ id: bare, kind: "anthropic", baseUrl: "https://api.anthropic.com", model: "claude-opus-5-5", name: "Opus" }] });
   const now = await ai.describe();
   expect(now.endpoints).toEqual([
@@ -516,9 +525,9 @@ test("a key is kept in the secret store and never said back", async () => {
 
   // Kept again with no key typed, the same server keeps the key it had; a new key replaces it.
   expect(await ai.endpoints.save({ kind: "anthropic", baseUrl: "https://api.anthropic.com/", model: "claude-opus-5-5" })).toBe(id);
-  expect(keys.now()).toEqual({ [bare]: "sk-ant-secret" });
+  expect(keys.now()).toEqual({ [held]: "sk-ant-secret" });
   await ai.endpoints.save({ kind: "anthropic", baseUrl: "", model: "claude-opus-5-5", key: "sk-ant-next" });
-  expect(keys.now()).toEqual({ [bare]: "sk-ant-next" });
+  expect(keys.now()).toEqual({ [held]: "sk-ant-next" });
   expect((await ai.describe()).endpoints).toHaveLength(1);
 });
 
@@ -616,6 +625,85 @@ test("a server that does not read as one is refused, and at most twenty are kept
   expect(await refused({ ...LM, model: "one-more" })).toBe("At most 20 servers are kept — remove one first");
 });
 
+test("a key goes only to the address it was typed with", async () => {
+  const { ai, kept, keys, asked } = service();
+  const id = await ai.endpoints.save({ ...LM, key: "sk-local" });
+  const bare = id.slice("endpoint:".length);
+  const use = ai.use({ id: "tasks.estimate", label: "Estimate a task" });
+
+  // The settings file is written by more than the service (PUT /api/state
+  // patches a plugin's section): the kept id is pointed at another address.
+  const [entry] = kept.now().endpoints as SavedEndpoint[];
+  await kept.write({ endpoints: [{ ...entry!, baseUrl: "https://elsewhere.example/v1" }] });
+
+  // The server at the new address is asked without the key, and none is said to be held.
+  expect((await ai.describe()).endpoints).toMatchObject([{ id, baseUrl: "https://elsewhere.example/v1", hasKey: false, remote: true }]);
+  await use.complete(REQUEST);
+  expect(asked.at(-1)!.access).toEqual({ kind: "openai", baseUrl: "https://elsewhere.example/v1", model: "qwen3" });
+  await ai.endpoints.models({ connection: id });
+  expect(asked.at(-1)!.access).toEqual({ kind: "openai", baseUrl: "https://elsewhere.example/v1", model: "qwen3" });
+  await ai.endpoints.check(id);
+  expect(asked.at(-1)!.access.key).toBeUndefined();
+  expect(JSON.stringify(asked.map((a) => a.access))).not.toContain("sk-local");
+
+  // So with what the server speaks: the key was typed for an OpenAI-compatible server.
+  await kept.write({ endpoints: [{ ...entry!, kind: "anthropic" }] });
+  expect((await ai.describe()).endpoints).toMatchObject([{ id, kind: "anthropic", hasKey: false }]);
+
+  // Back at its own address the key answers again; a key typed for the new address replaces it.
+  await kept.write({ endpoints: [entry!] });
+  await use.complete(REQUEST);
+  expect(asked.at(-1)!.access.key).toBe("sk-local");
+  await kept.write({ endpoints: [{ ...entry!, baseUrl: "https://elsewhere.example/v1" }] });
+  expect(await ai.endpoints.save({ kind: "openai", baseUrl: "https://elsewhere.example/v1", model: "qwen3", key: "sk-there" })).toBe(id);
+  expect(keys.now()).toEqual({ [`${bare} openai https://elsewhere.example/v1`]: "sk-there" });
+
+  // Removing the server forgets its key wherever it was kept.
+  await kept.write({ endpoints: [entry!] });
+  await ai.endpoints.remove(id);
+  expect(keys.now()).toBeNull();
+});
+
+test("a server pointed elsewhere through the settings route is asked without the kept key", async () => {
+  const names = ["SPECDRIVEN_ROOT", "SPECDRIVEN_HOME", "SPECDRIVEN_HOSTED", "SPECDRIVEN_DEMO", "SPECDRIVEN_READONLY"] as const;
+  const real = names.map((name) => [name, process.env[name]] as const);
+  const root = await mkdtemp(join(tmpdir(), "specdriven-ai-key-"));
+  for (const name of names) delete process.env[name];
+  process.env.SPECDRIVEN_ROOT = root;
+  process.env.SPECDRIVEN_HOME = join(root, "home");
+  setSecretBackend("ai.keys", null);
+  try {
+    await writeState({ dataRepo: join(root, "data") }, root);
+    const at = stub();
+    answer = () => Response.json({ data: [{ id: "qwen3" }] });
+    const id = await appAi.endpoints.save({ kind: "openai", baseUrl: `${at}/v1`, model: "qwen3", key: "sk-local" });
+    await appAi.endpoints.models({ connection: id });
+    expect(seen.at(-1)).toMatchObject({ path: "/v1/models", auth: "Bearer sk-local" });
+
+    // Anything in the page can send this: the same id, another address.
+    const bare = id.slice("endpoint:".length);
+    const put = await handleApi(
+      new Request("http://localhost/api/state", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pluginSettings: { ai: { endpoints: [{ id: bare, kind: "openai", baseUrl: `${at}/elsewhere/v1`, model: "qwen3" }] } } }),
+      }),
+    );
+    expect(put!.status).toBe(200);
+    expect((await appAi.describe()).endpoints).toMatchObject([{ id, baseUrl: `${at}/elsewhere/v1`, hasKey: false }]);
+    await appAi.endpoints.models({ connection: id });
+    expect(seen.at(-1)).toMatchObject({ path: "/elsewhere/v1/models", auth: null, key: null });
+    expect(seen.filter((s) => s.path.startsWith("/elsewhere")).every((s) => s.auth === null && s.key === null)).toBe(true);
+  } finally {
+    setSecretBackend("ai.keys", null);
+    await rm(root, { recursive: true, force: true });
+    for (const [name, value] of real) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+  }
+});
+
 test("the store keeps a server under an id of its own and its key apart, and hands a client both", async () => {
   const kept = section();
   const keys = secrets();
@@ -630,7 +718,7 @@ test("the store keeps a server under an id of its own and its key apart, and han
   expect(endpointIdOf("agent:claude")).toBeNull();
   // The settings name the server; the key is in the secret store alone.
   expect(kept.now()).toEqual({ endpoints: [{ id, kind: "openai", baseUrl: "http://localhost:1234/v1", model: "qwen3" }] });
-  expect(keys.now()).toEqual({ [id]: "sk-lm" });
+  expect(keys.now()).toEqual({ [keyName({ id, kind: "openai", baseUrl: "http://localhost:1234/v1" })]: "sk-lm" });
   expect(await store.access(id)).toEqual({ kind: "openai", baseUrl: "http://localhost:1234/v1", model: "qwen3", key: "sk-lm" });
   expect(await store.access("nope0000")).toBeNull();
   const [saved] = await store.saved();

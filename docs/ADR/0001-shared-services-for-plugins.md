@@ -196,7 +196,11 @@ Settings and its `status()` says why.
 **Keys.** A key is kept in a secret store of the `ai` plugin on this
 device. It is never written to `settings.yaml`, never sent to the browser
 and never handed to a consumer. A consumer can ask whether the model is
-outside this device, to say so before sending.
+outside this device, to say so before sending. A key is kept under its
+server's id together with what the server speaks and its address, and is
+sent only there: the settings file can be written by other routes
+(`PUT /api/state` patches any plugin's section), and a kept server
+pointed at another address that way is asked without the key.
 
 **Where it is off.** In the demo, the hosted app and the read-only site,
 `status()` answers not ready with the reason, and no route writes.

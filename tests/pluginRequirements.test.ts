@@ -18,6 +18,7 @@ import { pluginsHome } from "../src/plugins/host/sources";
 import { parsePackageManifest } from "../src/plugins/manifest";
 import { appServices } from "../src/plugins/builtin/manifests";
 import { withPluginAndProviders } from "../src/plugins/profile";
+import { sourceLiteral } from "./helpers/sourceLiteral";
 import {
   SERVICE_KEY_PATTERN,
   dependentsOf,
@@ -181,17 +182,17 @@ describe("the loader", () => {
         specdriven: { id, api: "1", displayName: `The ${id} plugin`, description: "", src: { host: "./src/host.ts" }, ...manifest },
       }),
     );
-    await writeFile(join(dir, "src", "host.ts"), `export default { name: ${JSON.stringify(id)}, apply(ctx: any) { ${apply} } };`);
+    await writeFile(join(dir, "src", "host.ts"), `export default { name: ${sourceLiteral(id)}, apply(ctx: any) { ${apply} } };`);
   }
 
   const provider = (id: string, version: string, word = "hello") =>
-    plugin(id, { provides: { greeter: version } }, `ctx.provide("greeter", { word: () => ${JSON.stringify(word)} });`);
+    plugin(id, { provides: { greeter: version } }, `ctx.provide("greeter", { word: () => ${sourceLiteral(word)} });`);
   const consumer = (id: string, requires: Record<string, string>) =>
     plugin(
       id,
       { requires },
       `const greeter = ctx.get("greeter");
-       ctx.effect(() => ctx.need("routes").add("GET", ${JSON.stringify(`/api/${id}`)}, () =>
+       ctx.effect(() => ctx.need("routes").add("GET", ${sourceLiteral(`/api/${id}`)}, () =>
          Response.json({ word: greeter ? greeter.word() : null, ai: typeof ctx.need("ai").use })));`,
     );
 

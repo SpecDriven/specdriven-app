@@ -3,7 +3,10 @@
 // connection", "A key stays on this device"): which servers and which of
 // their models, in the `ai` plugin's section of the settings file; a key,
 // where a server wants one, in a secret store — on this device only, never
-// in settings.yaml and never sent to the browser.
+// in settings.yaml and never sent to the browser. The settings file is
+// written by more than this module (PUT /api/state patches any plugin's
+// section), so a key is kept under its server's id AND address: a list
+// rewritten to point a kept id somewhere else finds no key to send there.
 
 import { randomBytes } from "node:crypto";
 import {
@@ -68,6 +71,14 @@ export function savedEndpoints(section: Record<string, unknown>): SavedEndpoint[
 /** What a saved server goes by in the menus. */
 export const labelOf = (e: SavedEndpoint): string => e.name ?? endpointLabel(e.model, e.baseUrl);
 
+/**
+ * The name a server's key is kept under: its id with what it speaks and its
+ * address ("A server's key stays on this device": a key goes only to the
+ * address it was typed with). An id holds no space, so `<id> ` starts the
+ * names of one server alone.
+ */
+export const keyName = (e: Pick<SavedEndpoint, "id" | "kind" | "baseUrl">): string => `${e.id} ${e.kind} ${e.baseUrl}`;
+
 /** The saved id behind a connection's id, or null when it is no server's. */
 export const endpointIdOf = (connection: string): string | null =>
   isEndpointConnection(connection) ? connection.slice(connection.indexOf(":") + 1) : null;
@@ -103,13 +114,16 @@ export function createEndpointStore(deps: {
       return {};
     }
   };
-  const keepKey = async (id: string, key: string | null): Promise<void> => {
-    const all = await keys();
-    if (key) all[id] = key;
-    else delete all[id];
+  /** The keys without a server's own, under whatever address it was kept. */
+  const keysWithout = async (id: string): Promise<Record<string, string>> =>
+    Object.fromEntries(Object.entries(await keys()).filter(([name]) => !name.startsWith(`${id} `)));
+  const writeKeys = async (all: Record<string, string>): Promise<void> => {
     if (Object.keys(all).length > 0) await deps.secrets().save(all);
     else await deps.secrets().clear();
   };
+  const keepKey = async (of: SavedEndpoint, key: string): Promise<void> =>
+    writeKeys({ ...(await keysWithout(of.id)), [keyName(of)]: key });
+  const forgetKey = async (id: string): Promise<void> => writeKeys(await keysWithout(id));
 
   return {
     saved,
@@ -122,7 +136,7 @@ export function createEndpointStore(deps: {
         baseUrl: e.baseUrl,
         model: e.model,
         label: labelOf(e),
-        hasKey: Boolean(held[e.id]),
+        hasKey: Boolean(held[keyName(e)]),
         remote: isRemoteAddress(e.baseUrl),
       }));
     },
@@ -130,7 +144,7 @@ export function createEndpointStore(deps: {
     async access(id) {
       const found = (await saved()).find((e) => e.id === id);
       if (!found) return null;
-      const key = (await keys())[id];
+      const key = (await keys())[keyName(found)];
       return { kind: found.kind, baseUrl: found.baseUrl, model: found.model, ...(key ? { key } : {}) };
     },
 
@@ -153,14 +167,15 @@ export function createEndpointStore(deps: {
       const entry: SavedEndpoint = { id, kind: draft.kind, baseUrl, model, ...(name ? { name } : same?.name ? { name: same.name } : {}) };
       await deps.settings().write({ [ENDPOINTS_KEY]: same ? all.map((e) => (e.id === id ? entry : e)) : [...all, entry] });
       // A server kept again with no key typed keeps the key it had.
-      if (key || !same) await keepKey(id, key || null);
+      if (key) await keepKey(entry, key);
+      else if (!same) await forgetKey(id);
       return id;
     },
 
     async remove(id) {
       const rest = (await saved()).filter((e) => e.id !== id);
       await deps.settings().write({ [ENDPOINTS_KEY]: rest.length > 0 ? rest : null });
-      await keepKey(id, null);
+      await forgetKey(id);
     },
   };
 }

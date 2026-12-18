@@ -22,6 +22,7 @@ import { setBuildDisabled } from "../src/plugins/host/build";
 import { pluginsHome } from "../src/plugins/host/sources";
 import { parseMarketplaceIndex, providersToInstall } from "../src/plugins/marketplace";
 import { consentBody } from "../src/frontend/PluginMarketplace";
+import { sourceLiteral } from "./helpers/sourceLiteral";
 
 let root: string;
 let home: string;
@@ -76,12 +77,12 @@ interface Fixture {
 
 const provides = (word: string, manifest: Record<string, unknown> = {}): Fixture => ({
   manifest: { provides: { greeter: "1.0" }, permissions: ["network"], ...manifest },
-  apply: `ctx.provide("greeter", { word: () => ${JSON.stringify(word)} });`,
+  apply: `ctx.provide("greeter", { word: () => ${sourceLiteral(word)} });`,
 });
 const requires = (id: string, needs: Record<string, string>): Fixture => ({
   manifest: { requires: needs },
   apply: `const greeter = ctx.get("greeter");
-    ctx.effect(() => ctx.need("routes").add("GET", ${JSON.stringify(`/api/${id}`)}, () =>
+    ctx.effect(() => ctx.need("routes").add("GET", ${sourceLiteral(`/api/${id}`)}, () =>
       Response.json({ word: greeter ? greeter.word() : null })));`,
 });
 
@@ -104,7 +105,7 @@ async function marketplace(plugins: Record<string, Fixture>): Promise<string> {
         specdriven: { id, api: "1", displayName: `The ${id} plugin`, description: `${id}, described`, host: "./dist/host.js", ...manifest },
       }),
     );
-    await writeFile(join(folder, "dist", "host.js"), `export default { name: ${JSON.stringify(id)}, apply(ctx) { ${apply} } };`);
+    await writeFile(join(folder, "dist", "host.js"), `export default { name: ${sourceLiteral(id)}, apply(ctx) { ${apply} } };`);
     rows.push({
       name: id,
       source: `./plugins/${id}`,

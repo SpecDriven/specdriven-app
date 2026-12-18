@@ -164,8 +164,11 @@ As built:
   says so; a model's own server takes tools and holds an answer to a
   schema.
 - The servers are kept in the `ai` section of the settings file and the
-  keys in the secret store `ai.keys`. Removing a server deletes its key and
-  takes away the default or the use's pick that named it.
+  keys in the secret store `ai.keys`, each under its server's id, kind and
+  address (`keyName` in `src/plugins/host/aiModels/endpoints.ts`), so a
+  key goes only to the address it was typed with. Removing a server
+  deletes its key and takes away the default or the use's pick that named
+  it.
 - The routes are `POST /api/ai/endpoints`, `DELETE /api/ai/endpoints/:id`,
   `POST /api/ai/endpoints/:id/check` and `POST /api/ai/models`
   ([host.ts](../../src/plugins/builtin/ai/host.ts)). Check asks the model
@@ -253,11 +256,12 @@ As built (jira 3.0.0, plugins branch `claude/jira-ai-service`):
   `GET /api/jira/pane` answers the sites only, and a message is posted
   without a model.
 - The manifest names `"requires": { "ai": "1" }` and `minAppVersion`
-  0.1.331, **assumed** to be the release that carries the service: the
-  app's `plugin build` and `plugin release` refuse a plugin that needs a
-  newer app than the checkout, so the release zip and the row in
-  `marketplace.json` are written after that app release, and
-  `minAppVersion` is corrected first if the release has another number.
+  0.1.331, which was **assumed** to be the release that carries the
+  service. That release went out on 2026-12-17 without it, so
+  `minAppVersion` is raised to the release that does carry it before the
+  plugin is released: the app's `plugin build` and `plugin release` refuse
+  a plugin that needs a newer app than the checkout, so the release zip
+  and the row in `marketplace.json` are written after that app release.
   `dist/` is built from the 3.0.0 sources.
 - Its 151 tests run against this branch of the app with a tsconfig that
   points `@specdriven/*` at it (`bun test --tsconfig-override`).
