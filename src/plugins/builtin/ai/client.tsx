@@ -15,6 +15,7 @@ import {
   LM_STUDIO_BASE_URL,
   isRemoteAddress,
   normalizeModelUrl,
+  type AiConnectionInfo,
   type AiDescription,
   type AiEndpointCheck,
   type AiEndpointInfo,
@@ -28,10 +29,23 @@ import type { AgentModels } from "../../../frontend/AgentModels";
 import { aiStore, useAi } from "../../../frontend/ai";
 import { manifest } from "./manifest";
 
-/** What a row says under its name: who answers it now, or why nobody does. */
-export function answeredBy(use: Pick<AiUseInfo, "resolved" | "problem">): string {
-  if (!use.resolved) return use.problem ?? "No model answers this";
+/** What a row says under its name: who answers it now, why nobody does, or what is done while it has no pick. */
+export function answeredBy(use: Pick<AiUseInfo, "resolved" | "problem" | "unpicked">): string {
+  if (!use.resolved) return use.problem ?? (use.unpicked ? `Not set — ${use.unpicked}` : "No model answers this");
   return `Answered by ${use.resolved.label}${use.resolved.model ? ` · ${use.resolved.model}` : ""}`;
+}
+
+/** Whether a row's words say something is wrong, in red: not while a use answered only by its own pick has none. */
+export const useProblem = (use: Pick<AiUseInfo, "resolved" | "problem">): boolean => !use.resolved && use.problem !== undefined;
+
+/**
+ * The connections a use's menu offers: every one, except for a use answered
+ * only by its own pick, whose menu offers only those that can answer it
+ * (Claude Code's: the Anthropic API servers), and the pick kept for it.
+ */
+export function offeredFor(use: Pick<AiUseInfo, "needs" | "unpicked" | "override">, connections: readonly AiConnectionInfo[]): AiConnectionInfo[] {
+  if (use.unpicked === undefined) return [...connections];
+  return connections.filter((c) => c.id === use.override?.connection || use.needs.every((n) => c.capabilities[n]));
 }
 
 /** What the default's menu offers first: the connection that answers while none is picked. */
@@ -264,12 +278,12 @@ export function AiSettings({ settings }: Pick<SettingsSectionProps, "settings">)
           <div className="settings-row" key={use.id} data-use={use.id}>
             <span className="settings-row-label">
               {use.label}
-              <span className={`settings-row-hint${use.resolved ? "" : " ai-use-problem"}`}>{answeredBy(use)}</span>
+              <span className={`settings-row-hint${useProblem(use) ? " ai-use-problem" : ""}`}>{answeredBy(use)}</span>
             </span>
             <AiPicker
-              connections={now.connections}
+              connections={offeredFor(use, now.connections)}
               value={use.override}
-              inherit={followsDefault(now)}
+              inherit={use.unpicked ?? followsDefault(now)}
               label={use.label}
               agentModels={agentModels}
               onChange={saveUse(use.id)}

@@ -5,10 +5,14 @@
 // (a pick). Pure on purpose — the browser imports it, so it names nothing
 // of the server's.
 
-/** What a use may need of the model that answers it. */
-export type AiNeed = "schema" | "tools";
+/**
+ * What a use may need of the model that answers it: an answer held to a
+ * schema, tools of the caller's, or Anthropic's Messages API itself — a
+ * server a caller hands its own client, as Claude Code is handed one.
+ */
+export type AiNeed = "schema" | "tools" | "anthropic";
 
-export const AI_NEEDS: readonly AiNeed[] = ["schema", "tools"];
+export const AI_NEEDS: readonly AiNeed[] = ["schema", "tools", "anthropic"];
 
 /** A connection and, where one is named, the model asked of it. */
 export interface AiPick {
@@ -41,8 +45,14 @@ export interface AiUseInfo {
   override: AiPick | null;
   /** What answers it now, or null when nothing does. */
   resolved: (AiPick & { label: string }) | null;
-  /** Why nothing answers it, when nothing does. */
+  /** Why nothing answers it, when nothing does — not said while a use answered only by its own pick has none. */
   problem?: string;
+  /**
+   * Set for a use answered only by a pick of its own, never the default or
+   * the first that answers: what happens while it has none ("Claude Code's
+   * own sign-in"), the first entry of its menu.
+   */
+  unpicked?: string;
 }
 
 /** `GET /api/ai`. */
@@ -74,6 +84,22 @@ export interface AiEndpointInfo {
   hasKey: boolean;
   /** Whether the address is somewhere other than this device. */
   remote: boolean;
+}
+
+/**
+ * A model's own server as a caller that asks it through its own client is
+ * handed it (`AiHandle.access`): where it is and its key. Never sent to the
+ * browser.
+ */
+export interface AiServerAccess {
+  /** The connection it is: `endpoint:<id>`. */
+  connection: string;
+  label: string;
+  kind: AiEndpointKind;
+  baseUrl: string;
+  /** The model the pick names, else the server's own. */
+  model: string;
+  key?: string;
 }
 
 /** `POST /api/ai/endpoints`: a server to add. One already kept for the same server and model takes the new key. */

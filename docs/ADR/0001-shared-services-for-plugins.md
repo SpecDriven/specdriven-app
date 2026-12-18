@@ -6,7 +6,9 @@ model's own server, with Settings → AI (steps 1 and 2), `provides` and
 `requires` in the manifest with a waiting plugin saying why (step 3), and
 the marketplace and per-folder parts (step 5). The Jira plugin's move onto
 the service (step 4) is jira 3.0.0 in the marketplace, which needs that app
-release. Step 6 has nothing to build yet. The rollout is in
+release. Step 6 has nothing to build yet. Amended, 2026-12-18: an Anthropic server
+picked for an agent's own use is handed to that agent (see "An Anthropic
+server for an agent" in section 6). The rollout is in
 [0001-shared-services-for-plugins-plan.md](0001-shared-services-for-plugins-plan.md).
 
 A **shared service** is a component that is configured once and that
@@ -202,6 +204,20 @@ sent only there: the settings file can be written by other routes
 (`PUT /api/state` patches any plugin's section), and a kept server
 pointed at another address that way is asked without the key.
 
+**An Anthropic server for an agent** (amended 2026-12-18). Claude Code
+makes its own API calls, so it cannot be answered through `complete` and
+`turn`; before this, the Claude plugin kept its own proxy address and token
+beside Settings → AI. One exception to "never handed to a consumer" ends
+that. A use may say what is done without a pick (`unpicked`): such a use
+never follows the default or a fallback, only a connection picked for it,
+and Settings → AI offers it only connections that meet its needs. For such
+a use `access()` returns the picked endpoint's address, model and key; for
+any other use, or with nothing picked, it returns null. The `anthropic`
+need limits the pick to Anthropic API servers. So a key reaches a plugin
+only when the user picked that server for that plugin's own use by name.
+The Claude plugin declares `agent-claude.api` this way ("Claude Code's own
+sign-in" without a pick) and passes the server to Claude Code at launch.
+
 **Where it is off.** In the demo, the hosted app and the read-only site,
 `status()` answers not ready with the reason, and no route writes.
 
@@ -214,7 +230,9 @@ interface AiUseSpec {
   id: string;
   /** The row's name in Settings → AI. */
   label: string;
-  needs?: ("schema" | "tools")[];
+  needs?: ("schema" | "tools" | "anthropic")[];
+  /** Answered only by its own pick; this says what is done without one. */
+  unpicked?: string;
 }
 
 interface AiService {
@@ -243,6 +261,8 @@ interface AiHandle {
     tools: AiTool[];
     signal?: AbortSignal;
   }): AsyncGenerator<AiEvent>;
+  /** For an `unpicked` use only: the server picked for it, with its key. */
+  access(): Promise<{ baseUrl: string; model: string; key?: string; label: string } | null>;
   dispose(): void;
 }
 ```
