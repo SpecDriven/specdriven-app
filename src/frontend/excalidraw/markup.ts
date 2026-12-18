@@ -112,6 +112,46 @@ export function shiftElements<T extends { x: number; y: number }>(
   return elements.map((el) => ({ ...el, x: el.x + dx, y: el.y + dy }));
 }
 
+// ---- The image on the canvas ----
+
+/** Canvas pixels kept clear around the image as the pane opens on it. */
+export const FIT_MARGIN = 16;
+
+/** Excalidraw's own floor for a zoom (its MIN_ZOOM). */
+const MIN_ZOOM = 0.1;
+
+interface Size {
+  width: number;
+  height: number;
+}
+
+/** Where a canvas looks: Excalidraw draws scene point p at `(p + scroll) * zoom`. */
+export interface CanvasView {
+  zoom: number;
+  scrollX: number;
+  scrollY: number;
+}
+
+/**
+ * The view that shows the whole image — its corner at the scene's origin —
+ * centred in the canvas with a margin around it, as large as that allows but
+ * never past its own pixels. Excalidraw's own fit rounds the zoom down to a
+ * tenth, which in a canvas that shares the window with the tools around it
+ * (index.css `.markup-frame`) can leave a quarter of the room unused.
+ */
+export function fitToCanvas(image: Size, canvas: Size): CanvasView {
+  const room = (side: number) => Math.max(side - 2 * FIT_MARGIN, 1);
+  const zoom = Math.max(
+    MIN_ZOOM,
+    Math.min(room(canvas.width) / image.width, room(canvas.height) / image.height, 1),
+  );
+  return {
+    zoom,
+    scrollX: (canvas.width / zoom - image.width) / 2,
+    scrollY: (canvas.height / zoom - image.height) / 2,
+  };
+}
+
 // ---- PNG text chunks ----
 
 const SIGNATURE = [137, 80, 78, 71, 13, 10, 26, 10];

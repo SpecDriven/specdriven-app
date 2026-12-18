@@ -11,7 +11,11 @@ import {
   getSceneVersion,
   restoreElements,
 } from "@excalidraw/excalidraw";
-import type { BinaryFileData, ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
+import type {
+  BinaryFileData,
+  ExcalidrawImperativeAPI,
+  NormalizedZoomValue,
+} from "@excalidraw/excalidraw/types";
 import type {
   ExcalidrawElement,
   ExcalidrawImageElement,
@@ -22,7 +26,14 @@ import { useModalPrompts } from "../ModalPrompts";
 // Through the diagram pane, so the library's stylesheet and font path are
 // set up once, by the one module that does it.
 import { useDarkTheme } from "./ExcalidrawPane";
-import { MAX_MARKUP_BYTES, markupFileName, readMarkup, shiftElements, withMarkup } from "./markup";
+import {
+  MAX_MARKUP_BYTES,
+  fitToCanvas,
+  markupFileName,
+  readMarkup,
+  shiftElements,
+  withMarkup,
+} from "./markup";
 
 // The markup pane (specs/image-editor-markup.feature.md): an image already in
 // the text opened in Excalidraw as a locked background, for boxes and arrows
@@ -161,9 +172,14 @@ export function MarkupPane({ src, alt, onSave, onCancel }: MarkupPaneProps) {
           { type: "image", fileId, x: 0, y: 0, ...size(image), locked: true, status: "saved" },
         ]);
         const elements = [element!, ...restoreElements(shapes, null)];
-        api.updateScene({ elements, captureUpdate: CaptureUpdateAction.NEVER });
+        // The whole image in view, as large as the canvas allows.
+        const { zoom, scrollX, scrollY } = fitToCanvas(size(image), api.getAppState());
+        api.updateScene({
+          elements,
+          appState: { zoom: { value: zoom as NormalizedZoomValue }, scrollX, scrollY },
+          captureUpdate: CaptureUpdateAction.NEVER,
+        });
         api.history.clear();
-        api.scrollToContent(element, { fitToContent: true });
         api.setActiveTool({ type: "rectangle" });
         background.current = { source, fileId, image };
         base.current = getSceneVersion(api.getSceneElementsIncludingDeleted());
@@ -316,32 +332,36 @@ export function MarkupPane({ src, alt, onSave, onCancel }: MarkupPaneProps) {
             <X size={14} aria-hidden="true" />
           </button>
         </div>
-        <div className="excalidraw-body">
-          <Excalidraw
-            excalidrawAPI={setApi}
-            autoFocus
-            theme={dark ? "dark" : "light"}
-            initialData={{ appState: MARKUP_STYLE }}
-            onChange={(elements) => {
-              // Nothing counts until the image is on the canvas.
-              if (base.current === null) return;
-              setChanged(getSceneVersion(elements) !== base.current);
-            }}
-            UIOptions={{
-              // Save is the one way out, so the file actions are off — and
-              // Clear canvas, which would take the image with it.
-              canvasActions: {
-                changeViewBackgroundColor: false,
-                clearCanvas: false,
-                export: false,
-                loadScene: false,
-                saveToActiveFile: false,
-                saveAsImage: false,
-                toggleTheme: false,
-              },
-              tools: { image: false },
-            }}
-          />
+        {/* The frame keeps Excalidraw's tools beside the canvas, never over
+            the image (index.css `.markup-frame`). */}
+        <div className="excalidraw-body markup-body">
+          <div className="markup-frame">
+            <Excalidraw
+              excalidrawAPI={setApi}
+              autoFocus
+              theme={dark ? "dark" : "light"}
+              initialData={{ appState: MARKUP_STYLE }}
+              onChange={(elements) => {
+                // Nothing counts until the image is on the canvas.
+                if (base.current === null) return;
+                setChanged(getSceneVersion(elements) !== base.current);
+              }}
+              UIOptions={{
+                // Save is the one way out, so the file actions are off — and
+                // Clear canvas, which would take the image with it.
+                canvasActions: {
+                  changeViewBackgroundColor: false,
+                  clearCanvas: false,
+                  export: false,
+                  loadScene: false,
+                  saveToActiveFile: false,
+                  saveAsImage: false,
+                  toggleTheme: false,
+                },
+                tools: { image: false },
+              }}
+            />
+          </div>
         </div>
         {modal}
       </div>
