@@ -4,6 +4,10 @@ What changed in each release of SpecDriven, newest first. `bun run bump` writes
 each version's section from the pull requests merged since the version before
 it ([docs/releasing.md](docs/releasing.md)).
 
+## v0.1.332 — 2026-12-18
+
+- One AI service, set once in Settings → AI, and plugins that say which services they need ([#578](https://github.com/SpecDriven/specdriven-app/pull/578))
+
 ## v0.1.331 — 2026-12-18
 
 - The mark-up pane keeps Excalidraw's tools beside the image, never over it ([#579](https://github.com/SpecDriven/specdriven-app/pull/579))
