@@ -29,6 +29,7 @@ import {
   type ReadOnlyConfig,
   type ReadOnlyProject,
 } from "./readOnlyMode";
+import { builtinManifests } from "../plugins/builtin/manifests";
 import { PROFILE_FORMAT } from "../plugins/profile";
 import { ungatePlugins } from "../plugins/host/loader";
 import { preinstallPlugins } from "../plugins/host/preinstall";
@@ -61,11 +62,16 @@ function siteSettings(dirs: string[]): Partial<SpecDrivenState> {
     showTestLinks: true,
     plugins: {
       seen: [...READ_ONLY_PLUGINS],
-      repos: Object.fromEntries(dirs.map((dir) => [dir, { enabled: [...READ_ONLY_PLUGINS] }])),
+      // A built-in that switches itself on in every folder (Import specs) is
+      // marked as done, so the site's list stays as written.
+      repos: Object.fromEntries(dirs.map((dir) => [dir, { enabled: [...READ_ONLY_PLUGINS], autoEnabled: SELF_ENABLING }])),
       format: PROFILE_FORMAT,
     },
   };
 }
+
+/** The built-ins that would switch themselves on in a folder. */
+const SELF_ENABLING = builtinManifests.filter((m) => m.autoEnable).map((m) => m.id);
 
 /** How long in-flight requests may keep using a replaced snapshot. */
 const OLD_SNAPSHOT_TTL_MS = 30_000;

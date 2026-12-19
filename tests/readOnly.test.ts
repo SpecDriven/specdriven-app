@@ -257,10 +257,15 @@ test("the state says read-only, names the repo and no one signed in", async () =
   expect(enabled).toEqual([...READ_ONLY_PLUGINS]);
   const stored = (await readSettings(statePath(root))) as {
     dataRepo: string;
-    plugins: { format: number; repos: Record<string, { enabled: string[]; checked?: boolean }> };
+    plugins: { format: number; repos: Record<string, { enabled: string[]; checked?: boolean; autoEnabled?: string[] }> };
   };
   expect(stored.plugins.format).toBe(PROFILE_FORMAT);
-  expect(stored.plugins.repos[stored.dataRepo]).toEqual({ enabled: ["specs", "roadmap", "event-model"] });
+  // Import specs, which switches itself on in a folder, is marked as done
+  // there, so it stays off.
+  expect(stored.plugins.repos[stored.dataRepo]).toEqual({
+    enabled: ["specs", "roadmap", "event-model"],
+    autoEnabled: ["import-specs"],
+  });
 });
 
 test("the Event Models are installed from the marketplace at start and mounted; a write to a model is still refused", async () => {

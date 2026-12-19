@@ -197,9 +197,6 @@ import { SettingsFileDialog, type SettingsFile } from "./SettingsFileDialog";
 import { accessShown, GitAccessChoice, type GitAccess } from "./GitAccessChoice";
 import { SignedCommits } from "./SignedCommits";
 import { AgentModelList, agentModelsOf, agentsWithoutSection, type AgentModels } from "./AgentModels";
-import { fetchImportSites } from "./ImportFromJiraWikiDialog";
-import { importsKind, type ImportSite } from "../server/importSources";
-import { AhaTokens, fetchAhaTokens, type AhaSite } from "./AhaToken";
 import { ExtractSpecsDialog, type ExtractCreated } from "./ExtractSpecsDialog";
 import { ExtractionProgress, PublishSpecsDialog, useExtraction } from "./ExtractionProgress";
 import { LinkTestsDialog } from "./LinkTestsDialog";
@@ -256,9 +253,7 @@ import {
 } from "./specs/featurePageState";
 import {
   resetSpecsDialogs,
-  setAhaImportOpen,
   setExtractOpen,
-  setImportOpen,
   setLinkTestsOpen,
   setOpenSpecImportOpen,
   setPublishOpen,
@@ -270,12 +265,9 @@ import {
   DEFAULT_PROJECT_MANAGEMENT_TOOL,
   NO_RESOURCE_LINKS,
   resetSpecsSettings,
-  setAhaImportOn,
   setAssignments,
-  setConfluenceEnabledOn,
   setDeletePublished,
   setFeatureFlags,
-  setJiraEnabledOn,
   setPreviewLines,
   setProjectManagement,
   setProjectManagementTool,
@@ -1101,9 +1093,6 @@ export function App() {
     projectManagementTool,
     resourceLinksOn,
     qtestLinks,
-    ahaImportOn,
-    jiraEnabledOn,
-    confluenceEnabledOn,
     deletePublished,
     assignments,
     featureFlags,
@@ -1224,23 +1213,10 @@ export function App() {
   // specs server is switched on in Settings"): new agent sessions in a spec
   // folder get it once switched on; default OFF.
   const [specsMcpOn, setSpecsMcpOn] = useState(false);
-  // Which of the Specs tab's dialogs is open — imports, publishing,
-  // extracting, linking tests — is in a store their openers set
+  // Which of the Specs tab's dialogs is open — OpenSpec's import,
+  // publishing, extracting, linking tests — is in a store their openers set
   // (src/frontend/specs/dialogs.ts); they are still rendered here.
-  const {
-    ahaImportOpen,
-    openSpecImportOpen,
-    extractOpen,
-    importOpen,
-    publishOpen,
-    linkTestsOpen,
-  } = useSpecsDialogs();
-  /** Aha! (specs/external-links/aha-import.feature.md): the sites this
-      device holds an API key for. */
-  const [ahaSites, setAhaSites] = useState<AhaSite[]>([]);
-  /** Whether "Import from Aha!" is offered at all — switched on in Settings
-      → Aha!. Never in the demo or the hosted app, which keep no API key. */
-  const ahaImport = ahaImportOn && !demo && !hosted;
+  const { openSpecImportOpen, extractOpen, publishOpen, linkTestsOpen } = useSpecsDialogs();
   /** Import from OpenSpec (specs/external-links/openspec-import.feature.md)
       needs no key, so no Settings switch; never in the demo or the hosted
       app, which have no code repo on disk. */
@@ -1250,14 +1226,6 @@ export function App() {
       user's own machine, never the demo, the hosted app or the read-only
       site. */
   const extractSpecs = canOpenCodeRepo && !demo && !hosted;
-  /** Import from Jira/Wiki (specs/jira-wiki-import.feature.md): the sites
-      the Jira and the Confluence plugins hold a token for on this device, by
-      kind. Never in the demo or the hosted app. */
-  const [importSites, setImportSites] = useState<Record<string, ImportSite[]>>({});
-  /** Jira and Confluence, each on while its plugin reads sources here: never
-      in the demo or the hosted app, which keep no tokens. */
-  const jiraEnabled = jiraEnabledOn && !demo && !hosted;
-  const confluenceEnabled = confluenceEnabledOn && !demo && !hosted;
   /** Code gen sessions offered at all (specs/agents/claude.feature.md). */
   const [codeGen, setCodeGen] = useState(true);
   /** Whether Claude.app is installed, so a session can open in Claude Code
@@ -1401,7 +1369,6 @@ export function App() {
   const [settingsResourceLinksDraft, setSettingsResourceLinksDraft] =
     useState<ResourceLinkSwitches>(NO_RESOURCE_LINKS);
   const [settingsQtestLinksDraft, setSettingsQtestLinksDraft] = useState(false);
-  const [settingsAhaImportDraft, setSettingsAhaImportDraft] = useState(false);
   const [settingsCodeGenDraft, setSettingsCodeGenDraft] = useState(true);
   const [settingsDeletePublishedDraft, setSettingsDeletePublishedDraft] = useState(false);
   const [settingsAssignmentsDraft, setSettingsAssignmentsDraft] = useState(false);
@@ -1556,9 +1523,6 @@ export function App() {
           setProjectManagementTool(state.projectManagementTool);
         }
         setResourceLinksOn(resourceLinkSwitches(state));
-        setAhaImportOn(state.ahaImport === true);
-        setJiraEnabledOn(importsKind(state, "jira"));
-        setConfluenceEnabledOn(importsKind(state, "wiki"));
         setQtestLinks(state.qtestLinks === true);
         if (typeof state.codeGen === "boolean") {
           setCodeGen(state.codeGen);
@@ -3338,29 +3302,6 @@ export function App() {
   // the state the boot just loaded. A layout effect, so the fields never
   // paint with their defaults first.
   const settingsShown = appPage === "settings";
-  // The sites those plugins hold a token for, read when the import opens
-  // (each plugin's own Settings section reads its list itself).
-  useEffect(() => {
-    if (hosted || importOpen === null) return;
-    let live = true;
-    void fetchImportSites().then((sites) => {
-      if (live) setImportSites(sites);
-    });
-    return () => {
-      live = false;
-    };
-  }, [hosted, importOpen]);
-  // The Aha! sites this device holds an API key for, read the same way.
-  useEffect(() => {
-    if (hosted || (!settingsShown && ahaImportOpen === null)) return;
-    let live = true;
-    void fetchAhaTokens().then((sites) => {
-      if (live) setAhaSites(sites);
-    });
-    return () => {
-      live = false;
-    };
-  }, [hosted, settingsShown, ahaImportOpen]);
   useLayoutEffect(() => {
     if (!settingsShown) return;
     // A stored 0 means autosync is off; the field keeps a usable frequency so
@@ -3378,7 +3319,6 @@ export function App() {
     setSettingsPublishLinksDraft(publishExternalLinks);
     setSettingsResourceLinksDraft(resourceLinksOn);
     setSettingsQtestLinksDraft(qtestLinks);
-    setSettingsAhaImportDraft(ahaImportOn);
     setSettingsCodeGenDraft(codeGen);
     setSettingsDeletePublishedDraft(deletePublished);
     setSettingsAssignmentsDraft(assignments);
@@ -3573,9 +3513,6 @@ export function App() {
       setProjectManagementTool(data.projectManagementTool);
     }
     setResourceLinksOn(resourceLinkSwitches(data));
-    setAhaImportOn(data.ahaImport === true);
-    setJiraEnabledOn(importsKind(data, "jira"));
-    setConfluenceEnabledOn(importsKind(data, "wiki"));
     setQtestLinks(data.qtestLinks === true);
     // Switched off, a selection left over from before must not linger as a
     // session waiting to be started.
@@ -3761,14 +3698,6 @@ export function App() {
     if (!(await patchSettings({ qtestLinks: on }))) setSettingsQtestLinksDraft(!on);
   };
 
-  // Import from Aha! (specs/external-links/aha-import.feature.md "Import from
-  // Aha! is switched on in Settings"): off takes the folder menu item, the
-  // header button and the palette command away; the API keys stay.
-  const toggleAhaImport = async (on: boolean) => {
-    setSettingsAhaImportDraft(on);
-    if (!(await patchSettings({ ahaImport: on }))) setSettingsAhaImportDraft(!on);
-  };
-
   const toggleResourceLinks = async (kind: ResourceLinkKind, on: boolean) => {
     setSettingsResourceLinksDraft((prev) => ({ ...prev, [kind]: on }));
     if (!(await patchSettings({ [RESOURCE_LINK_SETTING[kind]]: on }))) {
@@ -3915,7 +3844,6 @@ export function App() {
   const dialogOpen =
     userInfoOpen ||
     settingsFileOpen ||
-    importOpen !== null ||
     openSpecImportOpen !== null ||
     extractOpen !== null ||
     publishOpen ||
@@ -3975,6 +3903,7 @@ export function App() {
       if (compact) setDrawerOpen(true);
       else if (sidebarCollapsed) toggleSidebar();
     },
+    selectedFolder: () => selectedFolder,
   };
   const toggleEditor = () => {
     setEditorHidden((h) => {
@@ -4008,12 +3937,10 @@ export function App() {
     if (tokenSignInOpen) return setTokenSignInOpen(false);
     // A plugin's own dialog (src/plugins/client/appDialogs.ts): Confluence's and qTest's publishing, say.
     if (closeTopAppDialog()) return;
-    if (ahaImportOpen !== null) return setAhaImportOpen(null);
     if (openSpecImportOpen !== null) return setOpenSpecImportOpen(null);
     if (extractOpen !== null) return setExtractOpen(null);
     if (publishOpen) return setPublishOpen(false);
     if (linkTestsOpen) return setLinkTestsOpen(false);
-    if (importOpen !== null) return setImportOpen(null);
     if (featureLinkOpen) return setFeatureTicketsOpen(false);
     if (featureQtestOpen) return setFeatureQtestDraft(null);
     if (featurePrsOpen) return setFeaturePrsOpen(false);
@@ -4174,20 +4101,10 @@ export function App() {
     leave: leaveFeature,
     refresh: refreshOpenFeature,
     createFeature: () => void createFeature(),
-    // Imports into the selected spec folder (specs/external-links/aha-import
-    // .feature.md, OpenSpec's likewise), while their switches are on.
+    // The OpenSpec import into the selected spec folder
+    // (specs/external-links/openspec-import.feature.md); the import-specs
+    // plugin adds its own commands.
     shortcuts: [
-      {
-        id: "import-aha",
-        keys: [],
-        label: selectedFolder ? `Import from Aha! into "${selectedFolder}"…` : "Import from Aha!…",
-        group: "Create",
-        inFields: false,
-        reveal: false,
-        icon: <Import size={14} />,
-        when: () => ahaImport && editing === null,
-        run: () => setAhaImportOpen({ folder: selectedFolder }),
-      },
       {
         id: "import-openspec",
         keys: [],
@@ -4551,8 +4468,6 @@ export function App() {
       editing || onFeaturePage ? <Plus size={14} /> : <NewFeatureIcon size={14} />,
     ),
     action("new-folder", "New folder", <NewFolderIcon size={14} />, () => void createFolder()),
-    // Only while Import from Aha! is switched on in Settings
-    // (specs/external-links/aha-import.feature.md).
     // A specification folder for a code project, drafted from its code
     // (specs/app/extract-specs-from-code.feature.md); and, for a folder made
     // on this computer only, its repository on GitHub.
@@ -5783,44 +5698,6 @@ export function App() {
                 <span className="switch-track" aria-hidden="true" />
               </span>
             </label>
-            {/* specs/external-links/aha-import.feature.md "Import from Aha!
-                is switched on in Settings": opt-in, like the links. On, it
-                offers "Import from Aha!…" in the folder menu, beside "New
-                feature" and in the palette, and the key form ("An Aha! API
-                key is kept per site on this device"). Not in the demo or the
-                hosted app, which keep no device secrets. */}
-            {kind === "aha" && !demo && !hosted && (
-              <>
-                <label className="settings-row">
-                  <span className="settings-row-label">
-                    Import features from Aha!
-                    <span className="settings-row-hint">
-                      {settingsAhaImportDraft
-                        ? `With a key for the site, "Import from Aha!…" turns an Aha! feature into a feature here: its name and description, its requirements as scenarios, each linking its Aha! record. Importing switches Aha! links on.`
-                        : "Import from Aha! is off: nothing in the app offers it. Keys already saved are kept."}
-                    </span>
-                  </span>
-                  <span className="switch">
-                    <input
-                      type="checkbox"
-                      role="switch"
-                      aria-label="Import features from Aha!"
-                      checked={settingsAhaImportDraft}
-                      onChange={(e) => void toggleAhaImport(e.target.checked)}
-                    />
-                    <span className="switch-track" aria-hidden="true" />
-                  </span>
-                </label>
-                {settingsAhaImportDraft && (
-                  <div className="settings-row">
-                    <span className="settings-row-label">
-                      Aha! API keys
-                      <AhaTokens sites={ahaSites} onChange={setAhaSites} />
-                    </span>
-                  </div>
-                )}
-              </>
-            )}
           </PageSection>
         );
       })}
@@ -6255,7 +6132,6 @@ export function App() {
       ];
   const specsSidebarProps: SpecsSidebarProps = {
     agents,
-    ahaImport,
     assignments,
     attributeDefs,
     barTabs,
@@ -6263,7 +6139,6 @@ export function App() {
     cloneTreeScenario,
     codeGen,
     confirm,
-    confluenceEnabled,
     copyLink,
     createFeature,
     createFeatureIn,
@@ -6281,7 +6156,6 @@ export function App() {
     filtering,
     folderMenuKey,
     hosted,
-    jiraEnabled,
     loadError,
     loadFeatures,
     locked,
@@ -6313,8 +6187,6 @@ export function App() {
     sessionNotice,
     sessionRunning,
     sessionTarget,
-    setAhaImportOpen,
-    setImportOpen,
     setOpenSpecImportOpen,
     spaClick,
     specSelection,
@@ -6399,13 +6271,10 @@ export function App() {
     startSession,
     toggleScenarioPolarityAt,
     // The dialogs'.
-    agentModels,
-    agents,
-    ahaSites,
     confluencePublished,
     dismissConflict,
-    importSites,
     markSaved,
+    refreshSettings: () => void refreshPlugins(),
     openObservability,
     resolveWith,
   };

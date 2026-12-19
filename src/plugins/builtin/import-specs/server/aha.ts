@@ -3,10 +3,10 @@
 //
 // Every call carries the user's API key as a bearer token. The import reads
 // one feature — its name, description and requirements — and nothing is
-// written to Aha!. Descriptions come back as HTML; src/server/ahaImport.ts
+// written to Aha!. Descriptions come back as HTML; ./ahaImport.ts
 // turns them into the markdown the spec editor reads.
 
-import { ahaRecordUrl } from "./ahaUrl";
+import { ahaRecordUrl } from "../../../sdk/host";
 
 /** A failed Aha! call, with the HTTP status so the route can pass it on. */
 export class AhaError extends Error {
@@ -55,7 +55,7 @@ async function describeFailure(res: Response): Promise<AhaError> {
   const body = (await res.json().catch(() => null)) as { error?: unknown; message?: unknown } | null;
   const detail = [body?.error, body?.message].find((d): d is string => typeof d === "string" && d.length > 0);
   if (res.status === 401) {
-    return new AhaError("Aha! rejected the API key; save a new one in Settings → Aha!.", 401);
+    return new AhaError("Aha! rejected the API key; save a new one in Settings → Import specs.", 401);
   }
   if (res.status === 403) {
     return new AhaError(`Aha! refused the request — the key cannot see this record${detail ? `: ${detail}` : ""}`, 403);

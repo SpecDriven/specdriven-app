@@ -7,11 +7,16 @@
 // plugins/qtest); the token store's backend for a plugin's kind is in
 // persistence/siteTokens.test.ts.
 
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeAll, describe, expect, test } from "bun:test";
 import { Window } from "happy-dom";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { client } from "../src/plugins/client/loader";
+import { client, syncClientPlugins } from "../src/plugins/client/loader";
+// Built-in plugins another test file mounted stay mounted in this process
+// (Import specs adds folder items, a feature dialog and commands); start
+// from none, so the registries hold only this file's fixtures.
+beforeAll(() => syncClientPlugins([]));
+
 import {
   featureActions,
   featureDialogs,

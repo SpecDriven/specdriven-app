@@ -4,9 +4,14 @@
 // and unmounted they go. The menu in the page itself is tested in
 // pluginMenus.test.tsx.
 
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, beforeAll, expect, test } from "bun:test";
 import { folderActions, visibleFolderActions, type FolderActionContext } from "../src/plugins/client/folderActions";
-import { client } from "../src/plugins/client/loader";
+import { client, syncClientPlugins } from "../src/plugins/client/loader";
+// Built-in plugins another test file mounted stay mounted in this process
+// (Import specs adds folder items, a feature dialog and commands); start
+// from none, so the registries hold only this file's fixtures.
+beforeAll(() => syncClientPlugins([]));
+
 import type { Context, Plugin } from "../src/plugins/kernel";
 
 const ctx = (over: Partial<FolderActionContext> = {}): FolderActionContext => ({

@@ -13,12 +13,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { agents } from "../src/plugins/host/agents";
 import type { OneShotRequest, OneShotResult } from "../src/plugins/host/agents";
-import { importReaders, syncPlugins } from "../src/plugins/host/loader";
+import { importReaders, pluginStates, syncPlugins } from "../src/plugins/host/loader";
 import type { ImportReader } from "../src/plugins/host/services";
 import { handleApi, reloader } from "../src/server/api";
 import { createFeature } from "../src/server/features";
-import { classifySource } from "../src/server/importSources";
-import { CONFLUENCE_OFF, IMPORT_AGENT_MISSING, ImportError, JIRA_OFF, readSources, SOURCE_MAX } from "../src/server/jiraWikiImport";
+import { classifySource, CONFLUENCE_OFF, IMPORT_AGENT_MISSING, ImportError, JIRA_OFF, readSources, SOURCE_MAX } from "../src/plugins/builtin/import-specs/server/propose";
 import { writeState } from "../src/server/state";
 import { fakeProvider } from "./helpers/fakeAgent";
 
@@ -108,7 +107,8 @@ beforeEach(async () => {
   // Jira and the Confluence plugins are not installed; the off cases take a
   // reader away.
   await writeState({ dataRepo: data }, root);
-  await syncPlugins({});
+  // The routes are the Import specs plugin's: mounted, as a folder lists it.
+  await syncPlugins({ plugins: { format: 2, enabled: ["specs", "import-specs"] } });
   jiraSites = [];
   wikiSites = [];
   read = [];
@@ -507,5 +507,47 @@ describe("where there is no device", () => {
     expect(res.status).toBe(403);
     expect(res.body.error).toMatch(/demo mode/);
     expect((await call("POST", "/api/import/create", {})).status).toBe(403);
+  });
+});
+
+// The import is a plugin of its own (src/plugins/builtin/import-specs): its
+// routes exist only while a folder lists it, and it switches itself on in a
+// folder from before it, once.
+describe("the Import specs plugin", () => {
+  const routes = [
+    ["GET", "/api/import/sites"],
+    ["POST", "/api/import/propose"],
+    ["POST", "/api/import/create"],
+    ["GET", "/api/aha/tokens"],
+    ["POST", "/api/aha/import"],
+  ] as const;
+  const reach = (method: string, path: string) =>
+    handleApi(new Request(`http://localhost${path}`, { method, headers: { "Content-Type": "application/json" }, body: method === "GET" ? undefined : "{}" }));
+
+  test("switched off, none of its routes is there", async () => {
+    await syncPlugins({ plugins: { format: 2, enabled: ["specs"] } });
+    for (const [method, path] of routes) expect(await reach(method, path)).toBeNull();
+    await syncPlugins({ plugins: { format: 2, enabled: ["specs", "import-specs"] } });
+    for (const [method, path] of routes) expect(await reach(method, path)).not.toBeNull();
+  });
+
+  test("a folder whose list is from before the plugin gets it on, and a later switch-off holds", async () => {
+    const state: Record<string, unknown> = { dataRepo: data, plugins: { format: 2, repos: { [data]: { enabled: ["specs", "tests"] } } } };
+    await syncPlugins(state, { dataDir: data });
+    expect(pluginStates().filter((p) => p.enabled).map((p) => p.id)).toEqual(["specs", "tests", "import-specs"]);
+    expect(state.plugins).toEqual({
+      format: 2,
+      repos: { [data]: { enabled: ["specs", "tests", "import-specs"], autoEnabled: ["import-specs"] } },
+    });
+    expect(await reach("GET", "/api/import/sites")).not.toBeNull();
+
+    // Off in Settings → Plugins: the folder remembers it went on once.
+    const off: Record<string, unknown> = {
+      dataRepo: data,
+      plugins: { format: 2, repos: { [data]: { enabled: ["specs", "tests"], autoEnabled: ["import-specs"] } } },
+    };
+    await syncPlugins(off, { dataDir: data });
+    expect(pluginStates().find((p) => p.id === "import-specs")).toMatchObject({ enabled: false, active: false });
+    expect(await reach("GET", "/api/import/sites")).toBeNull();
   });
 });

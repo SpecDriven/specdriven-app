@@ -14,7 +14,6 @@ import type { MouseEvent, ReactNode, RefObject } from "react";
 import type { OpenViewOptions, TabShortcut } from "../../plugins/client/tabs";
 import type { SpecsView } from "../../plugins/builtin/specs/route";
 import type { AttributeDefinitions, KnownAttributes } from "../../server/customAttributes";
-import type { AgentDescriptor } from "../../server/agentTypes";
 import type { FeatureListing } from "../../server/features";
 import type { ProjectMember } from "../../server/members";
 import type {
@@ -29,11 +28,8 @@ import type {
   SpecAttribute,
 } from "../../server/parser";
 import type { ResourceLinkKind } from "../../server/resourceLinks";
-import type { AgentModels } from "../AgentModels";
-import type { AhaSite } from "../AhaToken";
 import type { Crumb } from "../Breadcrumbs";
 import type { ConfluencePublishResult } from "../confluencePublish";
-import type { ImportSite } from "../../server/importSources";
 import type { LinkDraft } from "../externallinks";
 import type { ScenarioRow, scenarioNeighbors } from "../tree";
 
@@ -160,12 +156,8 @@ export interface SpecsActions {
   confluencePublished(data: ConfluencePublishResult): void;
   /** The Observability page, on a service's log. */
   openObservability(component?: string): void;
-  /** The sites this device holds a token for: Aha!'s, and by kind those an import reads. */
-  ahaSites: AhaSite[];
-  importSites: Record<string, ImportSite[]>;
-  /** The coding agents and their models, for an import an agent drafts. */
-  agents: AgentDescriptor[];
-  agentModels: AgentModels;
+  /** The app's settings changed on the server (a plugin's import switched Aha! links on): read them again. */
+  refreshSettings(): void;
 }
 
 export interface SpecsHost {

@@ -202,12 +202,13 @@ describe("Specs is a built-in plugin", () => {
     await open("/");
     await until(() => sidebarText().includes("Chose the queue"), "the notebook's list in the sidebar");
 
-    // One tab is no tab bar, and Specs has no panel.
+    // One tab is no tab bar, and Specs has no panel; Import specs, which
+    // switches itself on in every folder, has no tab.
     expect(sideTabs()).toEqual([]);
     expect(specsPanel()).toBe(false);
     expect(readmeOpen()).toBe(true);
     const rows = (await (await api("/api/state")).json()).plugins as { id: string; enabled: boolean }[];
-    expect(rows.filter((p) => p.enabled).map((p) => p.id)).toEqual(["notebook"]);
+    expect(rows.filter((p) => p.enabled).map((p) => p.id)).toEqual(["notebook", "import-specs"]);
   });
 
   test("switched on after the notebook, Specs is still the first tab, and its tree is the sidebar when picked", async () => {
@@ -506,7 +507,7 @@ describe("The Specs tab's behaviour, kept through its move into the plugin", () 
 
   test("the palette offers the Aha! import while its switch and Specs are on, and not with Specs off", async () => {
     await setUp(BOTH);
-    expect((await putState({ ahaImport: true })).status).toBe(200);
+    expect((await putState({ pluginSettings: { "import-specs": { ahaImport: true } } })).status).toBe(200);
     await open("/");
     await until(() => sidebarText().includes("Quotes"), "the tree");
     await press("/");

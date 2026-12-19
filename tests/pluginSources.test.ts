@@ -243,12 +243,13 @@ test("an installed plugin whose manifest says autoEnable switches itself on in t
   await fixture(join(pluginsHome(), "pal"), "pal", { manifest: { autoEnable: true, defaultEnabled: false } });
   const opts = { sources: true, dataDir: null };
   // Found for the first time in a folder that has its own list: off by its
-  // manifest, yet on in that folder by autoEnable, and recorded as such.
+  // manifest, yet on in that folder by autoEnable, and recorded as such —
+  // beside the built-in Import specs, which does the same.
   const state: Record<string, unknown> = { dataRepo: repo, plugins: { format: 2, repos: { [repo]: { enabled: [] } } } };
   await syncPlugins(state, opts);
   expect(state.plugins).toEqual({
     format: 2,
-    repos: { [repo]: { enabled: ["pal"], autoEnabled: ["pal"] } },
+    repos: { [repo]: { enabled: ["import-specs", "pal"], autoEnabled: ["import-specs", "pal"] } },
     seen: ["pal"],
   });
   expect(matchApi("GET", "/api/pal")).not.toBeNull();
@@ -256,7 +257,7 @@ test("an installed plugin whose manifest says autoEnable switches itself on in t
 
   // Switched off in that folder afterwards: the record says it was done once.
   await syncPlugins(
-    { dataRepo: repo, plugins: { format: 2, repos: { [repo]: { enabled: [], autoEnabled: ["pal"] } }, seen: ["pal"] } },
+    { dataRepo: repo, plugins: { format: 2, repos: { [repo]: { enabled: [], autoEnabled: ["import-specs", "pal"] } }, seen: ["pal"] } },
     opts,
   );
   expect(matchApi("GET", "/api/pal")).toBeNull();

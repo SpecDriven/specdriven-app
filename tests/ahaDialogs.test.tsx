@@ -5,8 +5,8 @@
 // open state, the menu entries and the button.
 import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
-import { AhaImportDialog, importUrlProblem } from "../src/frontend/AhaImportDialog";
-import { AhaTokens } from "../src/frontend/AhaToken";
+import { AhaImportDialog, importUrlProblem } from "../src/plugins/builtin/import-specs/ui/AhaImportDialog";
+import { AhaTokens } from "../src/plugins/builtin/import-specs/ui/AhaToken";
 
 const html = (el: React.ReactElement) => renderToStaticMarkup(el);
 const noop = () => {};
@@ -39,9 +39,9 @@ describe("AhaImportDialog", () => {
       "Only an Aha! feature can be imported for now; APP-E-1 is an epic.",
     );
     expect(importUrlProblem("Basic Quote", SITE.base, [SITE])).toContain("Not an Aha! feature url");
-    expect(importUrlProblem("APP-123", "", [])).toBe("No Aha! API key on this device — add one in Settings → Aha!.");
+    expect(importUrlProblem("APP-123", "", [])).toBe("No Aha! API key on this device — add one in Settings → Import specs.");
     expect(importUrlProblem("https://other.aha.io/features/APP-1", "", [SITE])).toBe(
-      "No API key for https://other.aha.io — add one in Settings → Aha!.",
+      "No API key for https://other.aha.io — add one in Settings → Import specs.",
     );
   });
 

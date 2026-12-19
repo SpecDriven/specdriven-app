@@ -1,7 +1,7 @@
 import { useState } from "react";
-import { normalizeAhaBase } from "../server/ahaUrl";
+import { normalizeAhaBase } from "../../../sdk/client";
 
-// Settings → Aha! (specs/external-links/aha-import.feature.md "An Aha! API
+// Settings → Import specs (specs/external-links/aha-import.feature.md "An Aha! API
 // key is kept per site on this device"): the Aha! sites this device holds an
 // API key for, and a form to add one. The server checks a key against the
 // site before keeping it and never sends one back — the list shows the site

@@ -60,10 +60,9 @@ test("the storage core loads on its own, before any facade", () => {
   expect(run.code).toBe(0);
 });
 
-// The per-site token stores (siteTokens.ts and its form for Aha!, which the
-// desktop shell also loads) are facades of the storage core like the ones
-// above.
-for (const facade of ["src/server/siteTokens.ts", "src/server/ahaTokens.ts"]) {
+// The per-site token stores (siteTokens.ts, which the plugins' stores
+// use) are a facade of the storage core like the ones above.
+for (const facade of ["src/server/siteTokens.ts"]) {
   test(`${facade} loads first without a cycle through the storage core`, () => {
     const run = importInFreshProcess(facade, "src/server/persistence/runtime.ts", "src/server/api.ts");
     expect(run.stderr).not.toContain("before initialization");

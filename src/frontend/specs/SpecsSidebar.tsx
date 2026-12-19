@@ -32,7 +32,6 @@ import type { OpenOptions } from "./openFeature";
 /** What App hands the tree: the handlers that act on its state, and what it derives. */
 export interface SpecsSidebarProps {
   agents: AgentDescriptor[];
-  ahaImport: boolean;
   assignments: boolean;
   attributeDefs: AttributeDefinitions;
   barTabs: TabPlugin<unknown>[];
@@ -41,7 +40,6 @@ export interface SpecsSidebarProps {
   codeGen: boolean;
   confirm: Confirm;
   /** Confluence is on, and this is neither the demo nor the hosted app: its import is offered. */
-  confluenceEnabled: boolean;
   copyLink: (path: string) => Promise<void>;
   createFeature: () => Promise<void>;
   createFeatureIn: (parent: string | null) => Promise<void>;
@@ -59,7 +57,6 @@ export interface SpecsSidebarProps {
   filtering: boolean;
   folderMenuKey: (path: string) => string;
   hosted: boolean;
-  jiraEnabled: boolean;
   loadError: string | null;
   loadFeatures: () => Promise<Listing | null>;
   locked: boolean;
@@ -92,8 +89,6 @@ export interface SpecsSidebarProps {
   sessionNotice: ReactNode;
   sessionRunning: boolean;
   sessionTarget: string;
-  setAhaImportOpen: Dispatch<SetStateAction<{ folder: string | null; } | null>>;
-  setImportOpen: Dispatch<SetStateAction<{ folder: string | null; mode: "both" | "jira" | "wiki"; } | null>>;
   setOpenSpecImportOpen: Dispatch<SetStateAction<{ folder: string | null; } | null>>;
   spaClick: (e: MouseEvent, go: () => void) => void;
   specSelection: Map<string, Set<string> | "all">;
@@ -110,7 +105,6 @@ export interface SpecsSidebarProps {
 export function SpecsSidebar(props: SpecsSidebarProps) {
   const {
     agents,
-    ahaImport,
     assignments,
     attributeDefs,
     barTabs,
@@ -118,7 +112,6 @@ export function SpecsSidebar(props: SpecsSidebarProps) {
     cloneTreeScenario,
     codeGen,
     confirm,
-    confluenceEnabled,
     copyLink,
     createFeature,
     createFeatureIn,
@@ -136,7 +129,6 @@ export function SpecsSidebar(props: SpecsSidebarProps) {
     filtering,
     folderMenuKey,
     hosted,
-    jiraEnabled,
     loadError,
     loadFeatures,
     locked,
@@ -168,8 +160,6 @@ export function SpecsSidebar(props: SpecsSidebarProps) {
     sessionNotice,
     sessionRunning,
     sessionTarget,
-    setAhaImportOpen,
-    setImportOpen,
     setOpenSpecImportOpen,
     spaClick,
     specSelection,
@@ -835,20 +825,6 @@ export function SpecsSidebar(props: SpecsSidebarProps) {
                     icon: <NewFeatureIcon size={13} />,
                     onSelect: () => void createFeatureIn(child.path),
                   },
-                  // Import from Aha! (specs/external-links/aha-import
-                  // .feature.md): the feature lands in this folder. Only
-                  // while switched on in Settings; never in the demo or the
-                  // hosted app, which keep no API key.
-                  ...(!ahaImport
-                    ? []
-                    : [
-                        {
-                          id: "import-aha",
-                          label: "Import from Aha! here…",
-                          icon: <Import size={13} />,
-                          onSelect: () => setAhaImportOpen({ folder: child.path }),
-                        },
-                      ]),
                   // Import from OpenSpec (specs/external-links/openspec-
                   // import.feature.md): the code repo's capabilities land
                   // in this folder.
@@ -862,40 +838,6 @@ export function SpecsSidebar(props: SpecsSidebarProps) {
                           onSelect: () => setOpenSpecImportOpen({ folder: child.path }),
                         },
                       ]),
-                  // Import from Jira/Wiki (specs/external-links/jira-wiki
-                  // -import.feature.md "Jira and Confluence imports are
-                  // switched on in Settings"): which item shows depends on
-                  // which integrations are on — both the combined importer,
-                  // one that side only, neither no item. Never in the demo or
-                  // the hosted app, which keep no token and no agent.
-                  ...(jiraEnabled && confluenceEnabled
-                    ? [
-                        {
-                          id: "import-jira-wiki",
-                          label: "Import from Jira/Wiki here…",
-                          icon: <Import size={13} />,
-                          onSelect: () => setImportOpen({ folder: child.path, mode: "both" as const }),
-                        },
-                      ]
-                    : jiraEnabled
-                      ? [
-                          {
-                            id: "import-jira",
-                            label: "Import from Jira here…",
-                            icon: <Import size={13} />,
-                            onSelect: () => setImportOpen({ folder: child.path, mode: "jira" as const }),
-                          },
-                        ]
-                      : confluenceEnabled
-                        ? [
-                            {
-                              id: "import-confluence",
-                              label: "Import from Confluence here…",
-                              icon: <Import size={13} />,
-                              onSelect: () => setImportOpen({ folder: child.path, mode: "wiki" as const }),
-                            },
-                          ]
-                        : []),
                   {
                     id: "new-folder",
                     label: "New folder here",
@@ -1212,18 +1154,6 @@ export function SpecsSidebar(props: SpecsSidebarProps) {
             <NewFeatureIcon size={15} />
           </button>
         </Tooltip>
-        {ahaImport && (
-          <Tooltip label={selectedFolder ? `Import from Aha! into "${selectedFolder}"` : "Import from Aha!"}>
-            <button
-              type="button"
-              className="ibtn"
-              aria-label="Import from Aha!"
-              onClick={() => setAhaImportOpen({ folder: selectedFolder })}
-            >
-              <Import size={15} />
-            </button>
-          </Tooltip>
-        )}
         <Tooltip
           label={
             sessionRunning

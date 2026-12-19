@@ -1,15 +1,14 @@
 // Tokens kept per site — a Confluence wiki, an Aha! site, a qTest site — as
-// data: what a record is, how a stored list is read back, where its file
-// lives, and the core's one kind (a plugin brings its own: Confluence's,
-// Jira's and qTest's, in the `confluence`, `jira` and `qtest` marketplace
-// plugins). No I/O beyond naming a path.
+// data: what a record is, how a stored list is read back and where its file
+// lives. Each plugin brings its own kind: Confluence's, Jira's and qTest's in
+// the `confluence`, `jira` and `qtest` marketplace plugins, Aha!'s in the
+// import-specs plugin. No I/O beyond naming a path.
 //
 // The stores are the SiteTokens service (src/server/persistence/
-// Credentials.ts); ahaTokens.ts is its Promise form for Aha!.
+// Credentials.ts); ./siteTokens.ts is its Promise form.
 
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { sameAhaBase } from "./ahaUrl";
 import { STATE_DIR } from "./settingsModel";
 
 /** A site, the token for it, and who the token signs in as. */
@@ -36,7 +35,6 @@ export interface SiteTokenKind {
   readonly same: (a: string, b: string) => boolean;
 }
 
-export const AHA_TOKENS: SiteTokenKind = { name: "aha", file: "aha-tokens.json", same: sameAhaBase };
 
 /** A kind's default file as the process sees it now: under $SPECDRIVEN_HOME, else ~/.specdriven. */
 export function siteTokenPath(kind: SiteTokenKind): string {

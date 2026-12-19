@@ -68,7 +68,6 @@ import { setTokenBackend } from "../server/tokenStore";
 import { setSpecsMcpLauncher } from "../server/agentMcp";
 import { setDesktopResources } from "../server/resourceUsage";
 import { setSiteTokenBackendFactory } from "../server/siteTokens";
-import { setAhaTokenBackend } from "../server/ahaTokens";
 import { LEGACY_SECRET_FILES, setSecretBackendFactory } from "../server/secrets";
 import { appPagePath, DESKTOP_SCHEME } from "../frontend/route";
 import { appMenuTemplate } from "./appMenu";
@@ -926,14 +925,14 @@ if (!app.requestSingleInstanceLock()) {
       if (id && APP_ORIGINS.some((origin) => details.url.startsWith(`${origin}/`))) headers[WINDOW_HEADER] = id;
       done({ requestHeaders: headers });
     });
-    // GitHub, Aha! and Claude proxy token storage (specs/app/desktop-app.feature.md): OS-encrypted via
+    // GitHub and Claude proxy token storage (specs/app/desktop-app.feature.md): OS-encrypted via
     // safeStorage; without a key store the server's 0600-file backend
     // stays in place. safeStorage needs the ready app, hence here.
     if (await safeStorageAvailable()) {
       setTokenBackend(createSafeStorageBackend(join(userData, "github-token.enc")));
-      setAhaTokenBackend(createSiteTokenSafeStorageBackend(join(userData, "aha-tokens.enc")));
-      // A plugin's per-site tokens (Confluence's, qTest's): one encrypted file per
-      // kind, `<kind>-tokens.enc` — the name each had when it was built in.
+      // A plugin's per-site tokens (Confluence's, qTest's, the import's Aha!
+      // keys): one encrypted file per kind, `<kind>-tokens.enc` — the name
+      // each had when it was built in.
       setSiteTokenBackendFactory((kind) => createSiteTokenSafeStorageBackend(join(userData, `${kind.name}-tokens.enc`)));
       // The plugins' secret stores (src/server/secrets.ts), one encrypted
       // file each; a store from before them keeps its old file name.

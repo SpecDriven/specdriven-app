@@ -54,6 +54,13 @@ export interface FeatureDialogProps {
   applyFeature(file: string, data: { content: string; parsed?: Feature }): void;
   /** A page the dialog published to Confluence: the feature links it, and the toast says so. */
   confluencePublished(data: ConfluencePublishResult): void;
+  /**
+   * A feature the dialog created (an import's): the tree opens the folder it
+   * landed in — null for the top level — and the feature opens.
+   */
+  featureCreated(fileName: string, folder: string | null): void;
+  /** The app's settings changed on the server (an import switched Aha! links on): read them again. */
+  refreshSettings(): void;
   /** Leave for the Observability page, showing one component's entries. */
   openObservability(component: string): void;
   confirm: Confirm;

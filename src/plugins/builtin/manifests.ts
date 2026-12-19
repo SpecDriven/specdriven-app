@@ -6,6 +6,7 @@
 import type { PluginManifest } from "../manifest";
 import type { ServiceMap } from "../requirements";
 import { manifest as ai } from "./ai/manifest";
+import { manifest as importSpecs } from "./import-specs/manifest";
 import { manifest as issues } from "./issues/manifest";
 import { manifest as notebook } from "./notebook/manifest";
 import { manifest as project } from "./project/manifest";
@@ -24,6 +25,7 @@ export const builtinManifests: readonly PluginManifest[] = [
   tests,
   selfFix,
   project,
+  importSpecs,
 ];
 
 /**

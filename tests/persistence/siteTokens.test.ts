@@ -12,8 +12,8 @@ import { SiteTokens } from "../../src/server/persistence/Credentials";
 import { sameBase } from "../../src/server/confluenceUrl";
 import { sameJiraBase } from "../../src/server/jiraUrl";
 import { sameQtestBase } from "../../src/server/qtestUrl";
+import { sameAhaBase } from "../../src/server/ahaUrl";
 import {
-  AHA_TOKENS,
   parseSiteRecords,
   type SiteTokenBackend,
   type SiteTokenKind,
@@ -25,6 +25,8 @@ import { errorOf, exitOf, valueOf } from "../helpers/persistence";
 const JIRA_TOKENS: SiteTokenKind = { name: "jira", file: "jira-tokens.json", same: sameJiraBase };
 /** Confluence's as its plugin names it, the same way. */
 const CONFLUENCE_TOKENS: SiteTokenKind = { name: "confluence", file: "confluence-tokens.json", same: sameBase };
+/** Aha!'s as the import-specs plugin names it, the same way. */
+const AHA_TOKENS: SiteTokenKind = { name: "aha", file: "aha-tokens.json", same: sameAhaBase };
 
 let home: string;
 
