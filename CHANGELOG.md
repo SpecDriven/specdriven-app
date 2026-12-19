@@ -4,6 +4,11 @@ What changed in each release of SpecDriven, newest first. `bun run bump` writes
 each version's section from the pull requests merged since the version before
 it ([docs/releasing.md](docs/releasing.md)).
 
+## v0.1.333 — 2026-12-18
+
+- An Anthropic server picked in Settings → AI can be handed to Claude Code ([#581](https://github.com/SpecDriven/specdriven-app/pull/581))
+- ADR 0001: the shared services rollout has shipped ([#580](https://github.com/SpecDriven/specdriven-app/pull/580))
+
 ## v0.1.332 — 2026-12-18
 
 - One AI service, set once in Settings → AI, and plugins that say which services they need ([#578](https://github.com/SpecDriven/specdriven-app/pull/578))
