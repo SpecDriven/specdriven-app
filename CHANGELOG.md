@@ -4,6 +4,10 @@ What changed in each release of SpecDriven, newest first. `bun run bump` writes
 each version's section from the pull requests merged since the version before
 it ([docs/releasing.md](docs/releasing.md)).
 
+## v0.1.334 — 2026-12-18
+
+- Import from Jira/Wiki and Aha! moves into a built-in Import specs plugin ([#582](https://github.com/SpecDriven/specdriven-app/pull/582))
+
 ## v0.1.333 — 2026-12-18
 
 - An Anthropic server picked in Settings → AI can be handed to Claude Code ([#581](https://github.com/SpecDriven/specdriven-app/pull/581))
