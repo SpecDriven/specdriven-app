@@ -15,7 +15,7 @@
 // Node APIs only, so this also runs under Electron (src/server/run.ts).
 
 import { readdir, stat } from "node:fs/promises";
-import { cleanName } from "./jiraWikiImport";
+import { cleanName } from "./specName";
 import { repoPath } from "./files";
 
 /** Where OpenSpec keeps the current specs, relative to the repository. */

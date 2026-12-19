@@ -71,7 +71,7 @@ export type {
 // failure a model's own server answers with.
 export { AiModelError } from "../host/aiModels/types";
 export type { AiMessage, AiTool, AiToolCall, AiTurnEvent, AiTurnRequest } from "../host/aiModels/types";
-export { agentConnection, agentOfConnection, endpointConnection, isEndpointConnection } from "../../server/aiTypes";
+export { agentConnection, agentOfConnection, agentPick, endpointConnection, isEndpointConnection } from "../../server/aiTypes";
 export type {
   AiConnectionInfo,
   AiDescription,
@@ -143,6 +143,21 @@ export type { SearchSource } from "../../server/search";
 // Confluence's anchors and escaping, a Jira issue's key, what a failed call
 // to a site answered, and the per-site token stores.
 export { readFeatureView, saveFeature, saveQtestModule } from "../../server/features";
+// What an import of specifications needs of the app (the import-specs
+// plugin): the readers a window's folder may reach, names fit for headings,
+// the Jira issues a feature names as its tickets, the Aha! records it links
+// and the switch that shows them, and an Office file's parts.
+export { pluginGate } from "../host/gate";
+export type { PluginGate } from "../host/services";
+export { cleanName as cleanSpecName } from "../../server/specName";
+export { MAX_FEATURE_TICKETS, dedupeTicketLinks, formatExternalLink } from "../../server/parser";
+export type { ResourceLink } from "../../server/parser";
+export { saveResourceLinks } from "../../server/features";
+export { switchOnAhaLinks } from "../../server/ahaLinksSetting";
+export { ahaRecordUrl, normalizeAhaBase, parseAhaRecordUrl, parseAhaRef, sameAhaBase } from "../../server/ahaUrl";
+export type { AhaRecordKind, AhaRecordRef } from "../../server/ahaUrl";
+export { unzip as unzipEntries } from "../host/zip";
+export type { ZipLimits } from "../host/zip";
 export type { FeatureView } from "../../server/features";
 export { QTEST_PROGRAM, scenarioNumbers, serializeFeature } from "../../server/parser";
 export type { ExternalLink, Feature, QtestModule, Scenario } from "../../server/parser";

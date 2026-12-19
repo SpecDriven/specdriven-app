@@ -1,20 +1,35 @@
 // Import from Jira/Wiki (specs/jira-wiki-import.feature.md): up to five Jira
 // issues and five Confluence pages, read by those plugins' import readers
 // with the tokens this device holds, become the text an agent plugin is
-// asked — in one no-tools turn, like the task estimate (./estimate.ts) — to turn into a
+// asked — in one no-tools turn, through the AI service — to turn into a
 // feature: a title and up to fifteen scenarios, which the dialog shows for
 // review before any file is written. When the sources would justify more
 // than fifteen the answer names the rest, and the dialog asks before going
 // on. Node APIs only: this runs under Electron.
 
-import { ai } from "../plugins/host/ai";
-import { agentPick } from "./aiTypes";
-import type { OneShotResult } from "../plugins/host/agents";
-import type { ImportReader } from "../plugins/host/services";
-import { sameBase } from "./confluenceUrl";
-import { MAX_SCENARIOS, sourcesProblem, type SourceRef } from "./importSources";
-import { parseJiraIssueUrl, sameJiraBase } from "./jiraUrl";
-import { dedupeTicketLinks, formatExternalLink, MAX_FEATURE_TICKETS, type ExternalLink } from "./parser";
+import {
+  MAX_FEATURE_TICKETS,
+  agentPick,
+  ai,
+  cleanSpecName,
+  dedupeTicketLinks,
+  formatExternalLink,
+  parseConfluencePageUrl,
+  parseJiraIssueUrl,
+  sameConfluenceBase,
+  sameJiraBase,
+  type ExternalLink,
+  type ImportReader,
+  type OneShotResult,
+} from "../../../sdk/host";
+import {
+  CONFLUENCE_OFF,
+  JIRA_OFF,
+  MAX_SCENARIOS,
+  classifyWith,
+  sourcesProblem,
+  type SourceRef,
+} from "./sources";
 
 /** Why an import could not go on, with the HTTP status the route answers. */
 export class ImportError extends Error {
@@ -26,8 +41,11 @@ export class ImportError extends Error {
   }
 }
 
-export { classifySource, MAX_JIRA_SOURCES, MAX_SCENARIOS, MAX_WIKI_SOURCES, sourcesProblem } from "./importSources";
-export type { SourceRef } from "./importSources";
+export { CONFLUENCE_OFF, JIRA_OFF, MAX_JIRA_SOURCES, MAX_SCENARIOS, MAX_WIKI_SOURCES, sourcesProblem } from "./sources";
+export type { SourceRef } from "./sources";
+
+/** What a url names on the host: a Jira issue, a Confluence page, or nothing. */
+export const classifySource = classifyWith({ parseJiraIssueUrl, parseConfluencePageUrl });
 
 /** The refusal when no agent answers one-shot turns here. */
 export const IMPORT_AGENT_MISSING = "No agent can read the sources — install the Claude or Codex agent plugin";
@@ -56,12 +74,6 @@ function cut(text: string, max: number): string {
   return trimmed.length > max ? `${trimmed.slice(0, max)}…` : trimmed;
 }
 
-/** The refusal for a Jira issue while nothing reads Jira: the Jira plugin is off, or not installed. */
-export const JIRA_OFF = "Jira is off; turn on the Jira plugin in Settings → Plugins.";
-
-/** The refusal for a wiki page while nothing reads Confluence: its plugin is off, or not installed. */
-export const CONFLUENCE_OFF = "Confluence is off; turn on the Confluence plugin in Settings → Plugins.";
-
 /** What reads each kind of source: Jira's issues and Confluence's pages, each from its plugin. */
 export interface SourceReaders {
   jira?: ImportReader | null;
@@ -88,7 +100,7 @@ export async function readSources(refs: SourceRef[], readers: SourceReaders = {}
     try {
       const reader = readers[ref.kind];
       if (!reader) throw new ImportError(403, jira ? JIRA_OFF : CONFLUENCE_OFF);
-      const same = jira ? sameJiraBase : sameBase;
+      const same = jira ? sameJiraBase : sameConfluenceBase;
       if (!(await reader.sites()).some((site) => same(site.base, ref.base))) {
         const service = jira ? "Jira" : "Confluence";
         throw new ImportError(401, `No ${service} token for ${ref.base} — add one in Settings → ${service}.`);
@@ -187,19 +199,7 @@ export interface Proposal {
 }
 
 /** A line of text, with what the spec syntax would misread taken out, cut to 200 characters. */
-export function cleanName(raw: string): string {
-  return raw
-    .replace(/\s+/g, " ")
-    .trim()
-    .replace(/^#+\s*/, "")
-    .replace(/^S\d+:\s*/i, "")
-    .replace(/\s*@v\d+\b/gi, "")
-    .replace(/\s*\[(published|proposed|draft)\]/gi, "")
-    .replace(/\//g, "-")
-    .trim()
-    .slice(0, 200)
-    .trim();
-}
+export const cleanName = cleanSpecName;
 
 /** The first JSON object in a text, when the agent wrapped it in words or a fence. */
 function firstJson(text: string): unknown {

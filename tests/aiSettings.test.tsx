@@ -54,7 +54,7 @@ import type { AgentDescriptor } from "../src/server/agentTypes";
 import type { AiDescription, AiEndpointInfo, AiPatch } from "../src/server/aiTypes";
 import { AiPicker, connectionLabel } from "../src/frontend/AiPicker";
 import { ExtractSpecsDialog, type ExtractAnalysis } from "../src/frontend/ExtractSpecsDialog";
-import { ImportFromJiraWikiDialog } from "../src/frontend/ImportFromJiraWikiDialog";
+import { ImportFromJiraWikiDialog } from "../src/plugins/builtin/import-specs/ui/ImportDialog";
 import { aiStore, keptPick, useAgentPick, useAi } from "../src/frontend/ai";
 import { agentChat } from "../src/frontend/agentChat";
 import {

@@ -4,7 +4,7 @@
 // writes.
 
 import { describe, expect, test } from "bun:test";
-import { importsKind } from "../src/server/importSources";
+import { importsKind } from "../src/plugins/builtin/import-specs/server/sources";
 import { parseFeature } from "../src/server/parser";
 import {
   classifySource,
@@ -16,7 +16,7 @@ import {
   PROPOSAL_SCHEMA,
   sourcesProblem,
   type SourceRef,
-} from "../src/server/jiraWikiImport";
+} from "../src/plugins/builtin/import-specs/server/propose";
 
 const jira = (n: number): SourceRef => ({
   kind: "jira",

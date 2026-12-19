@@ -94,6 +94,24 @@ export { normalizeQtestBase, parseModuleUrl, sameQtestBase } from "../../server/
 // Jira's urls, kept in the core because ticket links and the import's source
 // list read them (the Jira plugin's token form normalizes a site with them).
 export { normalizeJiraBase } from "../../server/jiraUrl";
+// An import of specifications from a plugin's dialog (the import-specs
+// plugin): the agent and model fields an import an agent drafts shows, the
+// agents and their models off the state payload, and the urls of the sites
+// it reads — Jira's, Confluence's and Aha!'s, kept in the core because links
+// read them.
+export { modelProblem, oneShotAgents, useAgentPick } from "../../frontend/ai";
+export type { AgentPick } from "../../frontend/ai";
+export { ModelSelect, agentModelsOf } from "../../frontend/AgentModels";
+export type { AgentModels, ModelRow } from "../../frontend/AgentModels";
+export { agentsFromState } from "../../frontend/agentChat";
+export { parseJiraIssueUrl, sameJiraBase } from "../../server/jiraUrl";
+export {
+  parseParentPageUrl as parseConfluencePageUrl,
+  sameBase as sameConfluenceBase,
+} from "../../server/confluenceUrl";
+export type { ParentPageRef } from "../../server/confluenceUrl";
+export { normalizeAhaBase, parseAhaRecordUrl, parseAhaRef, sameAhaBase } from "../../server/ahaUrl";
+export type { AhaRecordKind, AhaRecordRef } from "../../server/ahaUrl";
 // The pause between a plugin's calls to a site: what a Settings field saves
 // for what was typed, held to the range a pause may be.
 export { MAX_PAUSE_SECONDS, pauseSecondsFromDraft } from "../../server/callPause";

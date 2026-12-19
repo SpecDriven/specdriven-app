@@ -18,7 +18,6 @@ import {
   normalizeFeatureFlags,
   normalizeGithubAccount,
   normalizeScenarioPolarity,
-  normalizeAhaImport,
   normalizeResourceLinks,
   normalizeAutosaveSeconds,
   normalizeCodeGen,
@@ -255,26 +254,9 @@ import { createSpecsLink, removeSpecsLink, SpecsLinkError, specsLinkStatus } fro
 import { codeRepoCloneJob, CodeRepoCloneError, startCodeRepoClone, suggestedCloneUrl } from "./codeRepoClone";
 import { extractScenarios, QTEST_PROGRAM } from "./parser";
 import type { ExternalLink } from "./parser";
-import { AhaError, getAhaFeature, validateAhaKey } from "./aha";
-import { normalizeAhaBase, parseAhaRecordUrl, parseAhaRef } from "./ahaUrl";
-import { ahaToken, clearAhaToken, listAhaTokens, saveAhaToken } from "./ahaTokens";
-import { isAhaImportScope, planAhaImport } from "./ahaImport";
 import { findOpenSpecSpecs, OPENSPEC_SPECS_DIR, parseOpenSpec, planOpenSpecImport, scenarioCount } from "./openspecImport";
 import { extractRoutes } from "./intentApi";
 import { interruptExtractions } from "./intentExtraction";
-import {
-  classifySource,
-  ImportError,
-  CONFLUENCE_OFF,
-  JIRA_OFF,
-  MAX_JIRA_SOURCES,
-  MAX_WIKI_SOURCES,
-  planImportedFeature,
-  proposeFeature,
-  readSources,
-  type SourceLink,
-  type SourceRef,
-} from "./jiraWikiImport";
 import type { ScenarioPick } from "./parser";
 import { isSearchScope, searchPages, searchScope, searchSpecs } from "./search";
 import { readReadme, writeReadme } from "./readme";
@@ -1260,9 +1242,6 @@ async function stateFields(state: SpecDrivenState) {
     // .feature.md): each offered only once switched on.
     ahaLinks: normalizeResourceLinks(state.ahaLinks),
     figmaLinks: normalizeResourceLinks(state.figmaLinks),
-    // Import from Aha! (specs/external-links/aha-import.feature.md): offered
-    // only once switched on.
-    ahaImport: normalizeAhaImport(state.ahaImport),
     // Jira's and Confluence's switches are their plugins' (`jiraEnabled`,
     // `confluenceEnabled`, with the legacy fields below).
     codeGen: normalizeCodeGen(state.codeGen),
@@ -1554,7 +1533,6 @@ const putState: Handler = async (req) => {
     projectManagementTool?: string;
     publishExternalLinks?: boolean;
     ahaLinks?: boolean;
-    ahaImport?: boolean;
     figmaLinks?: boolean;
     qtestLinks?: boolean;
     jiraEnabled?: boolean;
@@ -1601,7 +1579,6 @@ const putState: Handler = async (req) => {
     body.projectManagementTool === undefined &&
     body.publishExternalLinks === undefined &&
     body.ahaLinks === undefined &&
-    body.ahaImport === undefined &&
     body.figmaLinks === undefined &&
     body.qtestLinks === undefined &&
     body.jiraEnabled === undefined &&
@@ -1627,7 +1604,7 @@ const putState: Handler = async (req) => {
     return json(
       {
         error:
-          "dataRepo, openCodeRepo, forgetCodeRepo, reloadFrequencySeconds, scenarioPreviewLines, autosaveIntervalSeconds, gitEngine, gitAccess, signedCommitRepos, showTestLinks, openTestsInIdea, ghostty, specsMcp, projectManagement, projectManagementTool, publishExternalLinks, ahaLinks, ahaImport, figmaLinks, qtestLinks, jiraEnabled, confluenceEnabled, codeGen, codeGenTarget, deletePublished, assignments, featureFlags, scenarioPolarity, githubAccount, plugins, pluginSettings, roadmap, tasks, notebook, models, testing, googleCalendar, issues or syncServerUrl is required",
+          "dataRepo, openCodeRepo, forgetCodeRepo, reloadFrequencySeconds, scenarioPreviewLines, autosaveIntervalSeconds, gitEngine, gitAccess, signedCommitRepos, showTestLinks, openTestsInIdea, ghostty, specsMcp, projectManagement, projectManagementTool, publishExternalLinks, ahaLinks, figmaLinks, qtestLinks, jiraEnabled, confluenceEnabled, codeGen, codeGenTarget, deletePublished, assignments, featureFlags, scenarioPolarity, githubAccount, plugins, pluginSettings, roadmap, tasks, notebook, models, testing, googleCalendar, issues or syncServerUrl is required",
       },
       400,
     );
@@ -1944,12 +1921,11 @@ const putState: Handler = async (req) => {
   // Aha! and Figma links (specs/external-links/aha-and-figma-links
   // .feature.md): opt-in — the default OFF is an absent key. Off only takes
   // the chips and fields away; links already recorded stay in the documents.
-  // Import from Aha! (specs/external-links/aha-import.feature.md) switches
-  // the same way. qTest test case links (`qtestLinks`) are the qTest
+  // qTest test case links (`qtestLinks`) are the qTest
   // plugin's switch, an alias of its profile entry (below).
   // The Jira import (`jiraEnabled`) and Confluence (`confluenceEnabled`) are
   // those plugins' switches, aliases of their profile entries like qTest's.
-  for (const key of ["ahaLinks", "ahaImport", "figmaLinks"] as const) {
+  for (const key of ["ahaLinks", "figmaLinks"] as const) {
     const value = body[key];
     if (value === undefined) continue;
     if (typeof value !== "boolean") return json({ error: `${key} must be a boolean` }, 400);
@@ -2355,123 +2331,6 @@ function normalizeGitHubHost(value: unknown): string | null {
   return /^[a-z0-9.-]+(:\d+)?$/.test(host) ? host : null;
 }
 
-// Aha! (specs/external-links/aha-import.feature.md "An Aha! API key is kept
-// per site on this device"): one API key per Aha! site, kept on this device
-// (src/server/ahaTokens.ts), checked against the site before it is kept.
-// The list never carries a key.
-const getAhaTokens: Handler = async () => json({ tokens: await listAhaTokens() });
-
-const postAhaToken: Handler = async (req) => {
-  const body = (await req.json().catch(() => ({}))) as { base?: unknown; token?: unknown };
-  if (typeof body.token !== "string" || !body.token.trim() || body.token.length > 1024) {
-    return json({ error: "Paste an Aha! API key" }, 400);
-  }
-  const base = typeof body.base === "string" ? normalizeAhaBase(body.base) : null;
-  if (!base) {
-    return json({ error: "Enter the Aha! site's url, like https://acme.aha.io" }, 400);
-  }
-  try {
-    const { user } = await validateAhaKey(base, body.token.trim());
-    await saveAhaToken({ base, token: body.token.trim(), user });
-    return json({ base, user });
-  } catch (e) {
-    return json({ error: (e as Error).message }, 400);
-  }
-};
-
-const deleteAhaToken: Handler = async (req) => {
-  const body = (await req.json().catch(() => ({}))) as { base?: unknown };
-  if (typeof body.base !== "string" || !body.base.trim()) return json({ error: "base is required" }, 400);
-  await clearAhaToken(body.base);
-  return json({ tokens: await listAhaTokens() });
-};
-
-// (specs/external-links/aha-import.feature.md "Import a feature by its url",
-// "Requirements become scenarios", "The feature links its Aha! record"): the
-// Aha! feature the user names by its url — or its reference number against
-// a site with a key — becomes a new feature file in the chosen folder, its
-// requirements the scenarios, written the way createFeature writes a
-// plugin's scaffold. The feature and each scenario then link their Aha!
-// record on the document, like links added by hand, and Aha! links are
-// switched on so the chips show. Only while Import from Aha! is switched on
-// in Settings.
-const postAhaImport = withDataDir(async (dir, req) => {
-  if (!normalizeAhaImport((await readState(getAppRoot())).ahaImport)) {
-    return json({ error: "Import from Aha! is off; switch it on in Settings → Aha!." }, 403);
-  }
-  const body = (await req.json().catch(() => ({}))) as {
-    url?: unknown;
-    base?: unknown;
-    folder?: unknown;
-    scope?: unknown;
-  };
-  const scope = body.scope ?? "requirements";
-  if (!isAhaImportScope(scope)) return json({ error: "scope must be requirements or description" }, 400);
-  const raw = typeof body.url === "string" ? body.url.trim() : "";
-  const ref = parseAhaRecordUrl(raw) ?? (typeof body.base === "string" ? parseAhaRef(raw, body.base) : null);
-  if (!ref) {
-    return json({ error: "Paste an Aha! feature url, like https://acme.aha.io/features/APP-123" }, 400);
-  }
-  if (ref.kind !== "feature") {
-    return json({ error: `Only Aha! features can be imported for now; ${ref.ref} is an ${ref.kind}` }, 400);
-  }
-  const record = await ahaToken(ref.base);
-  if (!record) {
-    return json({ error: `No Aha! API key for ${ref.base} — add one in Settings → Aha!` }, 401);
-  }
-  const folder = typeof body.folder === "string" ? body.folder.trim().replace(/^\/+|\/+$/g, "") : "";
-  let ahaFeature: Awaited<ReturnType<typeof getAhaFeature>>;
-  try {
-    ahaFeature = await getAhaFeature(ref.base, record.token, ref.ref);
-  } catch (e) {
-    if (e instanceof AhaError) return json({ error: e.message }, e.status);
-    return json({ error: (e as Error).message }, 502);
-  }
-  const plan = planAhaImport(ahaFeature, scope);
-  let fileName: string;
-  try {
-    fileName = await createFeature(
-      dir,
-      folder ? `${folder}/${plan.name}` : plan.name,
-      plan.text,
-      (n) => `Import feature from Aha!: ${n} (${ahaFeature.referenceNum})`,
-    );
-  } catch (e) {
-    const message = (e as Error).message;
-    const exists = message.match(/^Feature file already exists: (.+)$/);
-    if (exists) return json({ error: `Already imported as ${exists[1]} — open it instead.`, fileName: exists[1] }, 409);
-    return json({ error: message }, 400);
-  }
-  const warnings: string[] = [];
-  try {
-    await saveResourceLinks(dir, fileName, null, "aha", [plan.featureLink]);
-    for (const s of plan.scenarioLinks) {
-      await saveResourceLinks(dir, fileName, { name: s.name, version: s.version }, "aha", [s.link]);
-    }
-  } catch (e) {
-    // The file is there; only the links back could not be written.
-    warnings.push(`The Aha! links were not saved: ${(e as Error).message}`);
-  }
-  const state = await readState(getAppRoot());
-  if (state.ahaLinks !== true) {
-    state.ahaLinks = true;
-    await writeState(state, getAppRoot());
-  }
-  return json(
-    {
-      fileName,
-      title: plan.name,
-      url: ahaFeature.url,
-      reference: ahaFeature.referenceNum,
-      scenarios: plan.scenarioLinks.length,
-      ahaLinks: true,
-      ...(warnings.length > 0 ? { warning: warnings.join(" ") } : {}),
-    },
-    201,
-  );
-});
-
-
 // Import from OpenSpec (specs/external-links/openspec-import.feature.md): the
 // capabilities a code repository's openspec/specs folder holds — only that
 // folder; openspec/changes is never read — each becoming a feature in the
@@ -2585,148 +2444,6 @@ const postOpenSpecImport = withDataDir(async (dir, req) => {
     }
   }
   return json({ created, skipped, failed }, created.length > 0 ? 201 : 200);
-});
-
-
-// Import from Jira/Wiki (specs/jira-wiki-import.feature.md "A proposed title
-// and scenarios, reviewed before the feature is written"): the urls the
-// dialog collected — up to five Jira issues and five Confluence pages, read
-// by those plugins' import readers with this device's tokens — are handed to
-// an agent plugin's one-shot turn, which proposes a title and up to fifteen
-// scenarios; `exclude` names the ones already shown when the dialog asks
-// for the rest. Nothing is written here: the review step creates the file.
-// Not in the demo (no tokens, no agent) nor the hosted app.
-const postImportPropose = withDataDir(async (dir, req) => {
-  if (isDemoMode()) return json({ error: "Importing from Jira or Confluence is off in demo mode" }, 403);
-  const body = (await req.json().catch(() => ({}))) as {
-    sources?: unknown;
-    agent?: unknown;
-    model?: unknown;
-    exclude?: unknown;
-    only?: unknown;
-  };
-  // Which import this is (specs/jira-wiki-import.feature.md "Jira and
-  // Confluence imports are switched on in Settings"): the Jira-only
-  // dialog sends only:"jira" and takes only Jira issues, the Confluence-only
-  // one only:"wiki" and only pages; the combined dialog sends neither.
-  const only = body.only === "jira" || body.only === "wiki" ? body.only : undefined;
-  const urls = Array.isArray(body.sources) ? body.sources.filter((u): u is string => typeof u === "string") : [];
-  if (urls.length === 0) return json({ error: "Add at least one Jira issue or Confluence page url" }, 400);
-  if (urls.length > MAX_JIRA_SOURCES + MAX_WIKI_SOURCES) {
-    return json({ error: `At most ${MAX_JIRA_SOURCES} Jira issues and ${MAX_WIKI_SOURCES} Confluence pages` }, 400);
-  }
-  const refs: SourceRef[] = [];
-  for (const url of urls) {
-    const ref = classifySource(url);
-    if (!ref) return json({ error: `Not a Jira issue or Confluence page url: ${url}` }, 400);
-    if (only && ref.kind !== only) {
-      return json(
-        { error: only === "jira" ? `This import takes only Jira issues: ${url}` : `This import takes only Confluence pages: ${url}` },
-        400,
-      );
-    }
-    refs.push(ref);
-  }
-  // Each integration must be switched on for its sources to be read
-  // (defense-in-depth beside the hidden menu item, like the Aha! 403 above).
-  const needsJira = only === "jira" || refs.some((r) => r.kind === "jira");
-  const needsWiki = only === "wiki" || refs.some((r) => r.kind === "wiki");
-  // Jira and Confluence are on while their plugins are, which is when there
-  // is a reader of their sources for this folder (specs/jira-integration/
-  // jira-plugin.feature.md "Jira is on while the plugin is on").
-  const jira = importReaders.get("jira", pluginGate());
-  if (needsJira && !jira) return json({ error: JIRA_OFF }, 403);
-  const wiki = importReaders.get("wiki", pluginGate());
-  if (needsWiki && !wiki) return json({ error: CONFLUENCE_OFF }, 403);
-  const exclude = Array.isArray(body.exclude) ? body.exclude.filter((n): n is string => typeof n === "string") : [];
-  const agent = typeof body.agent === "string" && body.agent ? body.agent : undefined;
-  const model = typeof body.model === "string" ? body.model.trim() : "";
-  if (model && !/^(?!-)[\w.:/@[\]-]{1,100}$/.test(model)) {
-    return json({ error: `Not a model name: ${model.slice(0, 100)}` }, 400);
-  }
-  try {
-    const sources = await readSources(refs, { jira, wiki });
-    const proposal = await proposeFeature(sources, dir, { agent, exclude, ...(model ? { model } : {}) });
-    const links: SourceLink[] = sources.map((s) => ({ kind: s.kind, url: s.url, title: s.title }));
-    return json({ ...proposal, sources: links });
-  } catch (e) {
-    if (e instanceof ImportError) return json({ error: e.message }, e.status);
-    return json({ error: (e as Error).message }, 502);
-  }
-});
-
-// The sites an import can read from, by kind (specs/jira-wiki-import.feature
-// .md "The sources: up to five issues and five pages"): what each plugin
-// reader holds a token for — `{ jira: [{ base }], wiki: [{ base }] }` while
-// the Jira and the Confluence plugins are on — so the dialog says "no token
-// for that site" before anything is sent.
-const getImportSites: Handler = async () => {
-  const gate = pluginGate();
-  const sites: Record<string, { base: string }[]> = {};
-  if (isDemoMode()) return json(sites);
-  for (const kind of importReaders.kinds(gate)) {
-    sites[kind] = (await importReaders.get(kind, gate)!.sites()).map(({ base }) => ({ base }));
-  }
-  return json(sites);
-};
-
-// The review step's "Create feature": the title and the scenarios the user
-// kept become a new feature file in the chosen folder, each scenario
-// proposed, the sources named under the title; committed and opened.
-const postImportCreate = withDataDir(async (dir, req) => {
-  if (isDemoMode()) return json({ error: "Importing from Jira or Confluence is off in demo mode" }, 403);
-  const body = (await req.json().catch(() => ({}))) as {
-    folder?: unknown;
-    title?: unknown;
-    scenarios?: unknown;
-    sources?: unknown;
-  };
-  const title = typeof body.title === "string" ? body.title.trim() : "";
-  if (!title) return json({ error: "Give the feature a title" }, 400);
-  const scenarios = Array.isArray(body.scenarios)
-    ? (body.scenarios as { name?: unknown; body?: unknown; sources?: unknown }[]).flatMap((s) =>
-        s && typeof s.name === "string" && s.name.trim()
-          ? [
-              {
-                name: s.name,
-                body: typeof s.body === "string" ? s.body : "",
-                sources: Array.isArray(s.sources) ? s.sources.filter((x): x is string => typeof x === "string") : [],
-              },
-            ]
-          : [],
-      )
-    : [];
-  if (scenarios.length === 0) return json({ error: "Keep at least one scenario" }, 400);
-  const sources: SourceLink[] = Array.isArray(body.sources)
-    ? (body.sources as Partial<SourceLink>[]).flatMap((s) =>
-        s && (s.kind === "jira" || s.kind === "wiki") && typeof s.url === "string" && typeof s.title === "string"
-          ? [{ kind: s.kind, url: s.url, title: s.title }]
-          : [],
-      )
-    : [];
-  // The same switches guard the create step (a side turned off mid-review).
-  if (sources.some((s) => s.kind === "jira") && !importReaders.get("jira", pluginGate())) {
-    return json({ error: JIRA_OFF }, 403);
-  }
-  if (sources.some((s) => s.kind === "wiki") && !importReaders.get("wiki", pluginGate())) {
-    return json({ error: CONFLUENCE_OFF }, 403);
-  }
-  const folder = typeof body.folder === "string" ? body.folder.trim().replace(/^\/+|\/+$/g, "") : "";
-  const plan = planImportedFeature(title, scenarios, sources);
-  try {
-    const fileName = await createFeature(
-      dir,
-      folder ? `${folder}/${plan.name}` : plan.name,
-      plan.text,
-      (n) => `Import feature from Jira/Wiki: ${n}`,
-    );
-    return json({ fileName, title: plan.name, scenarios: scenarios.length }, 201);
-  } catch (e) {
-    const message = (e as Error).message;
-    const exists = message.match(/^Feature file already exists: (.+)$/);
-    if (exists) return json({ error: `Already there as ${exists[1]} — open it instead.`, fileName: exists[1] }, 409);
-    return json({ error: message }, 400);
-  }
 });
 
 
@@ -4920,18 +4637,11 @@ const coreRoutes: [method: string, pattern: string, handler: Handler][] = [
   ["POST", "/api/folder-kind", unlessHosted(postFolderKind)],
   ["GET", "/api/folder/init-specs", unlessHosted(getInitSpecs)],
   ["POST", "/api/folder/init-specs", unlessHosted(postInitSpecs)],
-  ["GET", "/api/aha/tokens", unlessHosted(getAhaTokens)],
-  ["POST", "/api/aha/tokens", unlessHosted(postAhaToken)],
-  ["DELETE", "/api/aha/tokens", unlessHosted(deleteAhaToken)],
-  ["POST", "/api/aha/import", unlessHosted(postAhaImport)],
   ["GET", "/api/openspec/specs", unlessHosted(getOpenSpecSpecs)],
   ["POST", "/api/openspec/import", unlessHosted(postOpenSpecImport)],
   // Jira's tokens (/api/jira/tokens) are the Jira plugin's routes (`jira`
   // in the SpecDriven marketplace), there while it is installed and on; so
   // are Confluence's (/api/confluence/*, the `confluence` plugin).
-  ["GET", "/api/import/sites", unlessHosted(getImportSites)],
-  ["POST", "/api/import/propose", unlessHosted(postImportPropose)],
-  ["POST", "/api/import/create", unlessHosted(postImportCreate)],
   // Claude sign-in: the Claude agent plugin's routes (/api/claude/*),
   // there while the plugin is installed and on.
   ["POST", "/api/reload", postReload],

@@ -1,8 +1,8 @@
 // The Promise forms of the SiteTokens service
 // (src/server/persistence/Credentials.ts) for one kind of site.
-// ahaTokens.ts makes one and exports its functions under the names the app
-// and the tests use; a plugin makes its own (Confluence's, Jira's and
-// qTest's, in the `confluence`, `jira` and `qtest` marketplace plugins).
+// Each plugin makes its own: Confluence's, Jira's and qTest's in the
+// `confluence`, `jira` and `qtest` marketplace plugins, Aha!'s in the
+// import-specs plugin.
 //
 // The default backend is a 0600 JSON file under the app's home; the desktop
 // app swaps in an OS-encrypted one (Electron safeStorage) through

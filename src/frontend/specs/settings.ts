@@ -36,13 +36,6 @@ export interface SpecsSettings {
   /** Whether features and scenarios link qTest test cases
       (specs/external-links/qtest-test-cases.feature.md); default OFF. */
   qtestLinks: boolean;
-  /** Whether "Import from Aha!" is switched on in Settings → Aha!, default OFF. */
-  ahaImportOn: boolean;
-  /** Whether Jira and Confluence are on at all, each default OFF
-      (specs/jira-wiki-import.feature.md): each while its plugin reads
-      sources here (Settings → Plugins). Off hides that side's import. */
-  jiraEnabledOn: boolean;
-  confluenceEnabledOn: boolean;
   // Deleting published scenarios (specs/editor/spec-editor.feature.md "Delete
   // Published Spec"): opt-in — published scenarios stay immutable until the
   // Settings switch turns deletion on.
@@ -66,9 +59,6 @@ const store = createStore<SpecsSettings>(() => ({
   projectManagementTool: DEFAULT_PROJECT_MANAGEMENT_TOOL,
   resourceLinksOn: NO_RESOURCE_LINKS,
   qtestLinks: false,
-  ahaImportOn: false,
-  jiraEnabledOn: false,
-  confluenceEnabledOn: false,
   deletePublished: false,
   assignments: false,
   featureFlags: false,
@@ -82,9 +72,6 @@ export const setProjectManagement = store.field("projectManagement");
 export const setProjectManagementTool = store.field("projectManagementTool");
 export const setResourceLinksOn = store.field("resourceLinksOn");
 export const setQtestLinks = store.field("qtestLinks");
-export const setAhaImportOn = store.field("ahaImportOn");
-export const setJiraEnabledOn = store.field("jiraEnabledOn");
-export const setConfluenceEnabledOn = store.field("confluenceEnabledOn");
 export const setDeletePublished = store.field("deletePublished");
 export const setAssignments = store.field("assignments");
 export const setFeatureFlags = store.field("featureFlags");

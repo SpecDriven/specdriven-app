@@ -15,7 +15,7 @@ import {
   sourceRow,
   type ImportSource,
   type Proposal,
-} from "../src/frontend/ImportFromJiraWikiDialog";
+} from "../src/plugins/builtin/import-specs/ui/ImportDialog";
 import { agentChat, type AgentChoices } from "../src/frontend/agentChat";
 
 const html = (el: React.ReactElement) => renderToStaticMarkup(el);

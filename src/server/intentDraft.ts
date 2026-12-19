@@ -14,7 +14,7 @@
 
 import type { OneShotResult } from "../plugins/host/agents";
 import { DEFAULT_SCENARIO_LIMIT, draftSystemPrompt } from "./intentDraftPrompt";
-import { cleanName } from "./jiraWikiImport";
+import { cleanName } from "./specName";
 import { safeMarkdown } from "./openspecImport";
 import { unclosedFence } from "./parser";
 

@@ -1,19 +1,27 @@
 import { useState, type Ref } from "react";
-import { backdropDismiss } from "./backdropDismiss";
-import { sameBase } from "../server/confluenceUrl";
-import { sameJiraBase } from "../server/jiraUrl";
 import {
-  classifySource,
+  ModelSelect,
+  backdropDismiss,
+  parseConfluencePageUrl,
+  parseJiraIssueUrl,
+  sameConfluenceBase,
+  sameJiraBase,
+  useAgentPick,
+  type AgentDescriptor,
+  type AgentModels,
+} from "../../../sdk/client";
+import {
   MAX_JIRA_SOURCES,
   MAX_SCENARIOS,
   MAX_WIKI_SOURCES,
+  classifyWith,
   type ImportSite,
-} from "../server/importSources";
-import type { AgentDescriptor } from "../server/agentTypes";
-import { ModelSelect, type AgentModels } from "./AgentModels";
-import { useAgentPick } from "./ai";
+} from "../server/sources";
 
-// "Import from Jira/Wiki here…" in a folder's ⋯ menu
+/** What a url names in the browser: a Jira issue, a Confluence page, or nothing. */
+const classifySource = classifyWith({ parseJiraIssueUrl, parseConfluencePageUrl });
+
+// "Import here…" in a folder's ⋯ menu
 // (specs/jira-wiki-import.feature.md): the user collects up
 // to five Jira issue urls and five Confluence page urls, picks the agent
 // when more than one can answer, and the model it answers with — from the
@@ -83,10 +91,10 @@ export interface Proposal {
   sources: ProposeResult["sources"];
 }
 
-// The agent and model fields are the AI service's (src/frontend/ai.ts):
-// they start on what Settings → AI keeps for the import, and a change is
-// kept there.
-export { modelProblem, oneShotAgents } from "./ai";
+// The agent and model fields are the AI service's (the app's
+// src/frontend/ai.ts): they start on what Settings → AI keeps for the
+// import, and a change is kept there.
+export { modelProblem, oneShotAgents } from "../../../sdk/client";
 
 /** What the import asks a model for, as Settings → AI lists it. */
 const IMPORT_USE = "import.propose";
@@ -150,7 +158,7 @@ export function sourceProblem(
   if (rows.filter((r) => r.kind === "wiki").length >= MAX_WIKI_SOURCES) {
     return `At most ${MAX_WIKI_SOURCES} Confluence pages can be read at once.`;
   }
-  if (!wikis.some((w) => sameBase(w.base, ref.base))) {
+  if (!wikis.some((w) => sameConfluenceBase(w.base, ref.base))) {
     return `No Confluence token for ${ref.base} — add one in Settings → Confluence.`;
   }
   return null;

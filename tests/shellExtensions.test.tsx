@@ -82,6 +82,7 @@ const fixture: Plugin<Context> = {
 const app: ShellApp = {
   openSettings: (id) => void ran.push(`settings ${id ?? ""}`),
   expandSidebar: () => void ran.push("expand"),
+  selectedFolder: () => null,
 };
 
 let dispose: (() => Promise<void>) | null = null;

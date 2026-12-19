@@ -4,9 +4,8 @@
 // feature and its scenarios carry afterwards. Pure — the route reads Aha!
 // and writes the file; this only decides what is written.
 
+import { htmlToMarkdown, type ResourceLink } from "../../../sdk/host";
 import type { AhaFeature } from "./aha";
-import { htmlToMarkdown } from "./html";
-import type { ResourceLink } from "./parser";
 
 /** What of the Aha! feature is imported: its requirements as scenarios, or the description alone. */
 export type AhaImportScope = "requirements" | "description";
@@ -26,7 +25,7 @@ export interface AhaImportPlan {
   scenarioLinks: { name: string; version: 1; link: ResourceLink }[];
 }
 
-/** The line that would otherwise be read as the feature's ticket link (parser.ts EXTERNAL_LINK_RE). */
+/** The line that would otherwise be read as the feature's ticket link (the core's parser.ts EXTERNAL_LINK_RE). */
 const TICKET_LINE_RE = /^\s{0,3}\[[^\[\]:\n]+:[^\[\]\n]+\]\(https?:\/\/[^\s()]+\)\s*$/;
 
 /**
@@ -61,7 +60,7 @@ function descriptionMarkdown(html: string): string {
     .split("\n")
     .map((line) => {
       if (TICKET_LINE_RE.test(line)) return `\\${line.trimStart()}`;
-      // A `### Tests` heading is the legacy test-link section (parser.ts).
+      // A `### Tests` heading is the legacy test-link section (the core's parser.ts).
       if (/^###\s+Tests\s*$/i.test(line)) return `#${line}`;
       return line;
     })

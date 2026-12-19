@@ -40,6 +40,7 @@ import { readState, writeState } from "../../server/state";
 import type { SpecDrivenState } from "../../server/state";
 import { secretStore, type SecretStore } from "../../server/secrets";
 import { agents } from "./agents";
+import { setPluginGateSource } from "./gate";
 import { ai } from "./ai";
 import { createPluginSettings, type PluginSettings } from "./pluginSettings";
 import { safeId as secretSafeId } from "./sources";
@@ -270,6 +271,7 @@ export function pluginGate(): PluginGate | undefined {
   const enabled = workspace ? profiles.get(keyOf(workspace.folder as Record<string, unknown>)) : undefined;
   return enabled ? gateOf(enabled) : undefined;
 }
+setPluginGateSource(pluginGate);
 
 /**
  * A folder's gate: the plugins on its list, less one whose required service

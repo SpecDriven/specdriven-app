@@ -1,13 +1,13 @@
 // The per-site token stores as the app calls them: the Promise functions of
 // one kind (src/server/siteTokens.ts) — Jira's, named here the way the Jira
-// plugin names it; ahaTokens.ts is the same functions for another kind — run on the app's own runtime. The service
+// plugin names it; the import-specs plugin's ahaTokens.ts is the same functions for another kind — run on the app's own runtime. The service
 // underneath is tested in tests/persistence/siteTokens.test.ts.
 
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ahaToken, createAhaFileBackend, saveAhaToken, setAhaTokenBackend } from "../src/server/ahaTokens";
+import { ahaToken, createAhaFileBackend, saveAhaToken, setAhaTokenBackend } from "../src/plugins/builtin/import-specs/server/ahaTokens";
 import { sameJiraBase } from "../src/server/jiraUrl";
 import { setSiteTokenBackendFactory, siteTokens } from "../src/server/siteTokens";
 import type { SiteTokenBackend, SiteTokenRecord } from "../src/server/siteTokenModel";

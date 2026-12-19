@@ -3,6 +3,8 @@
 
 import type { Context, Plugin } from "../kernel";
 import type { PluginManifest } from "../manifest";
+import importSpecs from "./import-specs/client";
+import { manifest as importSpecsManifest } from "./import-specs/manifest";
 import issues from "./issues/client";
 import { manifest as issuesManifest } from "./issues/manifest";
 import notebook from "./notebook/client";
@@ -37,4 +39,6 @@ export const builtinClientPlugins: ClientPlugin[] = [
   // The folder's code repository, shown the way a code repository opened
   // directly is (src/frontend/files/).
   { manifest: projectManifest, plugin: project },
+  // Importing specifications: folder menu items, commands and dialogs, no tab.
+  { manifest: importSpecsManifest, plugin: importSpecs as Plugin<Context> },
 ];

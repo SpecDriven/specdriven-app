@@ -15,6 +15,8 @@ export interface ShellApp {
   openSettings(sectionId?: string): void;
   /** Bring the sidebar back: the rail's chip was clicked. */
   expandSidebar(): void;
+  /** The folder selected in the Specs tree (`specs/billing`), or null for none — where a command that creates features puts them. */
+  selectedFolder(): string | null;
 }
 
 export interface ShellWidgetProps {

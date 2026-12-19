@@ -101,11 +101,20 @@ export interface SessionParts {
 /**
  * What reads one kind of source for an import (specs/app/plugins.feature.md
  * "A plugin reads a kind of source for the import"): the Jira plugin's
- * reader of issues and Confluence's of wiki pages, asked by Import from
- * Jira/Wiki (src/server/jiraWikiImport.ts). The app decides which urls are of the kind; the
- * reader only says which sites it can reach and reads what it is asked.
+ * reader of issues and Confluence's of wiki pages, asked by the import-specs
+ * plugin. The import decides which urls are Jira issues and wiki pages; a
+ * reader of any other kind says itself which urls it reads (`claims`). The
+ * reader says which sites it can reach and reads what it is asked.
  */
 export interface ImportReader {
+  /** What the import calls a source of this kind ("Linear issue"); the kind itself when absent. */
+  label?: string;
+  /**
+   * Whether a url is a source of this kind, and its site and key there; null
+   * when it is not. Absent for the kinds the import knows itself (`jira`,
+   * `wiki`).
+   */
+  claims?(url: string): { base: string; key: string } | null;
   /** The sites this device holds a token for — what the dialog checks a url against. */
   sites(): Promise<{ base: string }[]>;
   /**

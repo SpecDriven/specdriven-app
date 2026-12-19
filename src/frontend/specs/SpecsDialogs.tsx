@@ -1,60 +1,48 @@
 // The Specs tab's own dialogs — a publish the server refused over a merge
 // conflict, a plugin's dialogs for a feature or a folder (Confluence's and
-// qTest's publishing, say), and the imports into a spec folder — rendered whatever the pane shows: an
+// qTest's publishing, the import-specs plugin's imports, say), and the
+// OpenSpec import into a spec folder — rendered whatever the pane shows: an
 // import opens from the tree or the palette while the pane is the folder's
 // README (src/plugins/client/tabs.ts Overlay). Which one is open is in
 // ./dialogs.ts and ./editorState.ts.
 
 import { featureDialogs } from "../../plugins/client/featureActions";
 import { useRegistry, type TabApp } from "../../plugins/client/tabs";
-import { AhaImportDialog } from "../AhaImportDialog";
-import { ImportFromJiraWikiDialog } from "../ImportFromJiraWikiDialog";
 import { OpenSpecImportDialog, importSummary } from "../OpenSpecImportDialog";
 import { toast } from "../Toasts";
 import { backdropDismiss } from "../backdropDismiss";
 import { useSpellCheck } from "../spellCheckPref";
 import { useFocusTrap } from "../useFocusTrap";
-import {
-  setAhaImportOpen,
-  setImportOpen,
-  setOpenSpecImportOpen,
-  useSpecsDialogs,
-} from "./dialogs";
+import { setOpenSpecImportOpen, useSpecsDialogs } from "./dialogs";
 import { setConflictDraft, useEditorState } from "./editorState";
 import type { SpecsActions } from "./host";
 import { setDirty, setFeature, useOpenFeature } from "./openFeature";
 import { featureFromResponse } from "./scenarioEdit";
-import { setResourceLinksOn } from "./settings";
 import { setCollapsed } from "./treeState";
 
 export function SpecsDialogs({ app, actions }: { app: TabApp; actions: SpecsActions }) {
   const { conflict, resolving, conflictDraft } = useEditorState();
-  const {
-    ahaImportOpen,
-    openSpecImportOpen,
-    importOpen,
-  } = useSpecsDialogs();
+  const { openSpecImportOpen } = useSpecsDialogs();
   const { selected, feature } = useOpenFeature();
   const spellCheckOn = useSpellCheck();
   const pluginDialogs = useRegistry(featureDialogs);
   const conflictTrapRef = useFocusTrap(conflict !== null);
-  const ahaTrapRef = useFocusTrap(ahaImportOpen !== null);
   const openSpecTrapRef = useFocusTrap(openSpecImportOpen !== null);
-  const importTrapRef = useFocusTrap(importOpen !== null);
   // What App.tsx still owns (./host.ts SpecsActions).
-  const {
-    agentModels,
-    agents,
-    ahaSites,
-    confluencePublished,
-    demo,
-    dismissConflict,
-    hosted,
-    importSites,
-    markSaved,
-    openObservability,
-    resolveWith,
-  } = actions;
+  const { confluencePublished, demo, dismissConflict, hosted, markSaved, openObservability, refreshSettings, resolveWith } =
+    actions;
+  // A feature a plugin's dialog created: its folder opened in the tree — a
+  // selected folder may be collapsed — and the feature opened.
+  const featureCreated = (fileName: string, folder: string | null) => {
+    if (folder) {
+      setCollapsed((prev) => {
+        const next = new Set(prev);
+        next.delete(folder);
+        return next;
+      });
+    }
+    void app.featureCreated(fileName);
+  };
   return (
     <>
     {/* crud-feature.md "Publish feature with merge conflict": a
@@ -169,37 +157,12 @@ export function SpecsDialogs({ app, actions }: { app: TabApp; actions: SpecsActi
           markSaved();
         }}
         confluencePublished={confluencePublished}
+        featureCreated={featureCreated}
+        refreshSettings={refreshSettings}
         openObservability={openObservability}
         confirm={app.confirm}
       />
     ))}
-    {ahaImportOpen !== null && (
-      <AhaImportDialog
-        folder={ahaImportOpen.folder}
-        sites={ahaSites}
-        trapRef={ahaTrapRef}
-        onClose={() => setAhaImportOpen(null)}
-        onImported={(data) => {
-          const { folder } = ahaImportOpen;
-          setAhaImportOpen(null);
-          // The import switched Aha! links on server-side, so the chips show.
-          if (data.ahaLinks) setResourceLinksOn((prev) => ({ ...prev, aha: true }));
-          // Reveal the new feature: a selected folder may be collapsed.
-          if (folder) {
-            setCollapsed((prev) => {
-              const next = new Set(prev);
-              next.delete(folder);
-              return next;
-            });
-          }
-          void app.featureCreated(data.fileName);
-          const open = { label: "Open in Aha!", run: () => window.open(data.url, "_blank", "noreferrer") };
-          const what = data.scenarios > 0 ? ` with ${data.scenarios} scenario${data.scenarios === 1 ? "" : "s"}` : "";
-          toast.success(`Imported “${data.title}” from Aha!${what}`, { action: open });
-          if (data.warning) toast.error(data.warning);
-        }}
-      />
-    )}
     {openSpecImportOpen !== null && (
       <OpenSpecImportDialog
         folder={openSpecImportOpen.folder}
@@ -219,32 +182,6 @@ export function SpecsDialogs({ app, actions }: { app: TabApp; actions: SpecsActi
           void app.featureCreated(data.created[0]!.fileName);
           if (data.failed.length > 0) toast.error(importSummary(data));
           else toast.success(importSummary(data));
-        }}
-      />
-    )}
-    {importOpen !== null && (
-      <ImportFromJiraWikiDialog
-        folder={importOpen.folder}
-        mode={importOpen.mode}
-        jiraSites={importSites.jira ?? []}
-        wikis={importSites.wiki ?? []}
-        agents={agents}
-        agentModels={agentModels}
-        trapRef={importTrapRef}
-        onClose={() => setImportOpen(null)}
-        onCreated={(data) => {
-          const { folder } = importOpen;
-          setImportOpen(null);
-          // Reveal the new feature: a selected folder may be collapsed.
-          if (folder) {
-            setCollapsed((prev) => {
-              const next = new Set(prev);
-              next.delete(folder);
-              return next;
-            });
-          }
-          void app.featureCreated(data.fileName);
-          toast.success(`Imported “${data.title}” with ${data.scenarios} scenario${data.scenarios === 1 ? "" : "s"}`);
         }}
       />
     )}

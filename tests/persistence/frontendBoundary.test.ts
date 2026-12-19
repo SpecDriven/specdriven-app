@@ -38,7 +38,6 @@ test("the browser bundle reaches neither Effect nor the storage core", () => {
     "tokenStore.ts",
     "secrets.ts",
     "siteTokens.ts",
-    "ahaTokens.ts",
     "run.ts",
     "git/index.ts",
     "reload.ts",

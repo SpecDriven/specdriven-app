@@ -1,4 +1,4 @@
-// Which of the Specs tab's dialogs is open — the imports into a spec folder,
+// Which of the Specs tab's dialogs is open — the OpenSpec import into a spec folder,
 // publishing a folder's proposed specs, extracting specs from code and
 // linking tests — kept apart from App.tsx like the open feature
 // (./openFeature.ts). The tree, the feature page and the palette's commands
@@ -7,10 +7,6 @@
 import { createStore } from "./store";
 
 export interface SpecsDialogs {
-  /** Aha! (specs/external-links/aha-import.feature.md): the folder an open
-      import lands in (null for the top level) — or null while the dialog is
-      closed. */
-  ahaImportOpen: { folder: string | null } | null;
   /** Import from OpenSpec (specs/external-links/openspec-import.feature.md):
       the folder an open import lands in (null for the top level), or null
       while the dialog is closed. */
@@ -19,10 +15,6 @@ export interface SpecsDialogs {
       .feature.md): the project the dialog starts on — the open code
       repository — or null to ask for one; null while the dialog is closed. */
   extractOpen: { codeDir: string | null } | null;
-  /** Import from Jira/Wiki (specs/external-links/jira-wiki-import
-      .feature.md): the folder an open import lands in (null for the top
-      level) — or null while the dialog is closed. */
-  importOpen: { folder: string | null; mode: "both" | "jira" | "wiki" } | null;
   /** Publish the folder's proposed specs. */
   publishOpen: boolean;
   /** "Link tests to specs" (specs/app/extract-specs-from-code.feature.md
@@ -31,18 +23,14 @@ export interface SpecsDialogs {
 }
 
 const store = createStore<SpecsDialogs>(() => ({
-  ahaImportOpen: null,
   openSpecImportOpen: null,
   extractOpen: null,
-  importOpen: null,
   publishOpen: false,
   linkTestsOpen: false,
 }));
 
-export const setAhaImportOpen = store.field("ahaImportOpen");
 export const setOpenSpecImportOpen = store.field("openSpecImportOpen");
 export const setExtractOpen = store.field("extractOpen");
-export const setImportOpen = store.field("importOpen");
 export const setPublishOpen = store.field("publishOpen");
 export const setLinkTestsOpen = store.field("linkTestsOpen");
 

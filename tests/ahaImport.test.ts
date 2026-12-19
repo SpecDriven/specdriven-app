@@ -10,12 +10,13 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtemp, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { syncPlugins } from "../src/plugins/host/loader";
 import { handleApi, reloader } from "../src/server/api";
 import { readFeature, readFeatureView } from "../src/server/features";
 import { readState, writeState } from "../src/server/state";
-import { ahaToken, createAhaFileBackend, setAhaTokenBackend } from "../src/server/ahaTokens";
-import { planAhaImport } from "../src/server/ahaImport";
-import type { AhaFeature } from "../src/server/aha";
+import { ahaToken, createAhaFileBackend, setAhaTokenBackend } from "../src/plugins/builtin/import-specs/server/ahaTokens";
+import { planAhaImport } from "../src/plugins/builtin/import-specs/server/ahaImport";
+import type { AhaFeature } from "../src/plugins/builtin/import-specs/server/aha";
 
 const GOOD = "key-good";
 const NOBODY = "key-nobody";
@@ -123,7 +124,9 @@ beforeEach(async () => {
   process.env.SPECDRIVEN_HOME = home;
   setAhaTokenBackend(createAhaFileBackend(join(home, "aha-tokens.json")));
   data = join(root, "data");
-  await writeState({ dataRepo: data, ahaImport: true }, root);
+  await writeState({ dataRepo: data, pluginSettings: { "import-specs": { ahaImport: true } } }, root);
+  // The routes are the import plugin's: mounted, as a folder lists it.
+  await syncPlugins({ plugins: { format: 2, enabled: ["specs", "import-specs"] } });
   seen = [];
   revoked = false;
   site = stubAha();
@@ -198,31 +201,54 @@ describe("Aha! API keys", () => {
 });
 
 describe("Import from Aha! is switched on in Settings", () => {
-  const settings = (patch: Record<string, unknown>) => call("PUT", "/api/state", patch);
+  // The import plugin's own section of the settings file
+  // (src/plugins/host/pluginSettings.ts), as Settings → Import specs patches it.
+  const settings = (ahaImport: unknown) => call("PUT", "/api/state", { pluginSettings: { "import-specs": { ahaImport } } });
+  const section = async () => ((await readState(root)).pluginSettings as Record<string, Record<string, unknown>> | undefined)?.["import-specs"];
 
-  test("is off until switched on, and off is an absent key", async () => {
+  test("is off until switched on, and off is kept as off", async () => {
     await writeState({ dataRepo: data }, root);
-    expect((await call("GET", "/api/state")).body.ahaImport).toBe(false);
-    const on = await settings({ ahaImport: true });
+    expect((await call("GET", "/api/state")).body.pluginSettings).toEqual({});
+    expect((await importFrom(`${site}/features/APP-123`)).status).toBe(403);
+    const on = await settings(true);
     expect(on.status).toBe(200);
-    expect(on.body.ahaImport).toBe(true);
+    expect(on.body.pluginSettings).toEqual({ "import-specs": { ahaImport: true } });
+    const off = await settings(false);
+    expect(off.body.pluginSettings).toEqual({ "import-specs": { ahaImport: false } });
+    expect(await section()).toEqual({ ahaImport: false });
+    // Anything but true is off.
+    await settings("yes");
+    expect((await importFrom(`${site}/features/APP-123`)).status).toBe(403);
+  });
+
+  test("the switch from before the plugin is taken over once, and a later switch-off holds", async () => {
+    // A settings file from when the switch was the app's own.
+    await writeState({ dataRepo: data, ahaImport: true }, root);
+    await syncPlugins({ plugins: { format: 2, enabled: ["specs"] } });
+    await syncPlugins({ plugins: { format: 2, enabled: ["specs", "import-specs"] } });
+    expect(await section()).toEqual({ ahaImport: true });
+    await saveKey();
+    expect((await importFrom(`${site}/features/APP-123`)).status).toBe(201);
+    // Off in Settings → Import specs; the old key is still in the file, and
+    // the next start leaves the switch off.
+    await settings(false);
     expect((await readState(root)).ahaImport).toBe(true);
-    const off = await settings({ ahaImport: false });
-    expect(off.body.ahaImport).toBe(false);
-    expect((await readState(root)).ahaImport).toBeUndefined();
-    expect((await settings({ ahaImport: "yes" })).status).toBe(400);
+    await syncPlugins({ plugins: { format: 2, enabled: ["specs"] } });
+    await syncPlugins({ plugins: { format: 2, enabled: ["specs", "import-specs"] } });
+    expect(await section()).toEqual({ ahaImport: false });
+    expect((await importFrom(`${site}/features/APP-124`)).status).toBe(403);
   });
 
   test("while off the import is refused before Aha! is asked, and the keys stay", async () => {
     await saveKey();
     seen = [];
-    await settings({ ahaImport: false });
+    await settings(false);
     const res = await importFrom(`${site}/features/APP-123`);
     expect(res.status).toBe(403);
-    expect(res.body.error).toBe("Import from Aha! is off; switch it on in Settings → Aha!.");
+    expect(res.body.error).toBe("Import from Aha! is off; switch it on in Settings → Import specs.");
     expect(seen).toHaveLength(0);
     expect((await call("GET", "/api/aha/tokens")).body.tokens).toHaveLength(1);
-    await settings({ ahaImport: true });
+    await settings(true);
     expect((await importFrom(`${site}/features/APP-123`)).status).toBe(201);
   });
 });
@@ -312,7 +338,7 @@ describe("importing a feature from Aha!", () => {
     expect(epic.body.error).toContain("Only Aha! features can be imported");
     const noKey = await importFrom(`${site}/features/APP-123`);
     expect(noKey.status).toBe(401);
-    expect(noKey.body.error).toBe(`No Aha! API key for ${site} — add one in Settings → Aha!`);
+    expect(noKey.body.error).toBe(`No Aha! API key for ${site} — add one in Settings → Import specs`);
     expect(seen).toHaveLength(0);
     await saveKey();
     const missing = await importFrom(`${site}/features/APP-404`);
@@ -332,7 +358,7 @@ describe("importing a feature from Aha!", () => {
     revoked = true;
     const res = await importFrom(`${site}/features/APP-123`);
     expect(res.status).toBe(401);
-    expect(res.body.error).toBe("Aha! rejected the API key; save a new one in Settings → Aha!.");
+    expect(res.body.error).toBe("Aha! rejected the API key; save a new one in Settings → Import specs.");
   });
 
   test("the hosted app refuses Aha! altogether", async () => {

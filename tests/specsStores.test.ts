@@ -10,7 +10,7 @@ import {
   setDescEdit,
   setRenameDraft,
 } from "../src/frontend/specs/featurePageState";
-import { resetSpecsDialogs, setAhaImportOpen, setImportOpen, specsDialogs } from "../src/frontend/specs/dialogs";
+import { resetSpecsDialogs, setLinkTestsOpen, setOpenSpecImportOpen, specsDialogs } from "../src/frontend/specs/dialogs";
 import { resetListing, scenarioStatus, setFeatures } from "../src/frontend/specs/listing";
 import {
   openFeatureState,
@@ -228,14 +228,13 @@ test("a scenario's key is its heading: the name and the version", () => {
 });
 
 test("an import dialog is open on the folder it lands in, and a reset closes every dialog", () => {
-  expect(specsDialogs().ahaImportOpen).toBeNull();
-  setAhaImportOpen({ folder: "billing" });
-  setImportOpen({ folder: null, mode: "jira" });
-  expect(specsDialogs().ahaImportOpen).toEqual({ folder: "billing" });
-  expect(specsDialogs().importOpen).toEqual({ folder: null, mode: "jira" });
+  expect(specsDialogs().openSpecImportOpen).toBeFalsy();
+  setOpenSpecImportOpen({ folder: "billing" });
+  setLinkTestsOpen(true);
+  expect(specsDialogs().openSpecImportOpen).toEqual({ folder: "billing" });
+  expect(specsDialogs().linkTestsOpen).toBe(true);
   resetSpecsDialogs();
-  expect(specsDialogs().ahaImportOpen).toBeNull();
-  expect(specsDialogs().importOpen).toBeNull();
+  expect(specsDialogs().openSpecImportOpen).toBeFalsy();
   expect(specsDialogs().linkTestsOpen).toBe(false);
 });
 
@@ -248,9 +247,6 @@ test("the switches start at their defaults, and a reset puts them back", () => {
     projectManagementTool: "Jira",
     resourceLinksOn: { aha: false, figma: false },
     qtestLinks: false,
-    ahaImportOn: false,
-    jiraEnabledOn: false,
-    confluenceEnabledOn: false,
     deletePublished: false,
     assignments: false,
     featureFlags: false,

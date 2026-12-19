@@ -1,10 +1,8 @@
 import { useState, type Ref } from "react";
-import { backdropDismiss } from "./backdropDismiss";
-import { parseAhaRecordUrl, parseAhaRef, sameAhaBase } from "../server/ahaUrl";
+import { PromptChoices, backdropDismiss, parseAhaRecordUrl, parseAhaRef, sameAhaBase } from "../../../sdk/client";
 import type { AhaSite } from "./AhaToken";
-import { PromptChoices } from "./ModalPrompts";
 
-// "Import from Aha!…" beside "New feature"
+// "Import from Aha! here…" in a folder's ⋯ menu, and in the palette
 // (specs/external-links/aha-import.feature.md "Import a feature by its url",
 // "Requirements become scenarios"): the Aha! feature's url — or its
 // reference number against a site with a key — what of it comes along, and
@@ -51,12 +49,12 @@ export function importUrlProblem(url: string, base: string, sites: AhaSite[]): s
   const byUrl = parseAhaRecordUrl(url);
   const ref = byUrl ?? (base ? parseAhaRef(url, base) : null);
   if (!ref) {
-    if (sites.length === 0) return "No Aha! API key on this device — add one in Settings → Aha!.";
+    if (sites.length === 0) return "No Aha! API key on this device — add one in Settings → Import specs.";
     return "Not an Aha! feature url — open the feature in Aha! and copy the address, or type its reference number.";
   }
   if (ref.kind !== "feature") return `Only an Aha! feature can be imported for now; ${ref.ref} is an ${ref.kind}.`;
   if (!sites.some((s) => sameAhaBase(s.base, ref.base))) {
-    return `No API key for ${ref.base} — add one in Settings → Aha!.`;
+    return `No API key for ${ref.base} — add one in Settings → Import specs.`;
   }
   return null;
 }
