@@ -62,6 +62,8 @@ import {
   AiSettings,
   addressNote,
   answeredBy,
+  offeredFor,
+  useProblem,
   firstThatAnswers,
   followsDefault,
   serverLine,
@@ -99,7 +101,7 @@ const connection = (id: string, label: string, available = true) => ({
   kind: "agent" as const,
   agent: id,
   available,
-  capabilities: { schema: true, tools: false },
+  capabilities: { schema: true, tools: false, anthropic: false },
 });
 
 /** What `GET /api/ai` answers on a machine with two agents. */
@@ -192,6 +194,21 @@ describe("Settings → AI", () => {
     expect(followsDefault(described())).toBe("Default (Claude)");
     expect(followsDefault(described({ default: { connection: "agent:codex" } }))).toBe("Default (Codex)");
     expect(connectionLabel(connection("codex", "Codex", false))).toBe("Codex — not available");
+  });
+
+  test("a use answered only by its own pick says what is done without one, and offers only what can answer it", () => {
+    const unset = { resolved: null, unpicked: "Claude Code's own sign-in" };
+    expect(answeredBy(unset)).toBe("Not set — Claude Code's own sign-in");
+    expect(useProblem(unset)).toBe(false);
+    expect(useProblem({ resolved: null, problem: "Codex is no Anthropic API server" })).toBe(true);
+    const proxy = { id: "endpoint:proxy", label: "Proxy", kind: "endpoint" as const, available: true, capabilities: { schema: true, tools: true, anthropic: true } };
+    const all = [connection("claude", "Claude", true), connection("codex", "Codex", true), proxy];
+    const code = { needs: ["anthropic" as const], unpicked: "Claude Code's own sign-in", override: null };
+    expect(offeredFor(code, all).map((c) => c.id)).toEqual(["endpoint:proxy"]);
+    // The pick kept stays on offer, whatever it is, so the menu shows it.
+    expect(offeredFor({ ...code, override: { connection: "agent:codex" } }, all).map((c) => c.id)).toEqual(["agent:codex", "endpoint:proxy"]);
+    // A use that follows the default offers every connection, as before.
+    expect(offeredFor({ needs: ["tools"], override: null }, all)).toHaveLength(3);
   });
 
   test("a pick whose connection is gone stays on show, and a model is offered for an agent only once it is picked", () => {

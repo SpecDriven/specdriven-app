@@ -249,8 +249,8 @@ test("the description lists the connections, the default and every use with what
 
   expect(await ai.describe()).toEqual({
     connections: [
-      { id: "agent:claude", label: "Claude", kind: "agent", agent: "claude", available: true, capabilities: { schema: true, tools: false } },
-      { id: "agent:codex", label: "Codex", kind: "agent", agent: "codex", available: false, capabilities: { schema: true, tools: false } },
+      { id: "agent:claude", label: "Claude", kind: "agent", agent: "claude", available: true, capabilities: { schema: true, tools: false, anthropic: false } },
+      { id: "agent:codex", label: "Codex", kind: "agent", agent: "codex", available: false, capabilities: { schema: true, tools: false, anthropic: false } },
     ],
     endpoints: [],
     default: null,
@@ -329,7 +329,7 @@ test("an agent's connection is named after it, and a pick reads only when well f
   expect(["claude", "Agent:claude", "agent:", "agent:two words"].some(isConnectionId)).toBe(false);
   expect(["tasks.estimate", "jira.chat", "estimate"].every(isUseId)).toBe(true);
   expect(["", ".hidden", "two words", "a".repeat(65)].some(isUseId)).toBe(false);
-  expect(AI_NEEDS).toEqual(["schema", "tools"]);
+  expect(AI_NEEDS).toEqual(["schema", "tools", "anthropic"]);
 });
 
 // --- The routes, through the app's table ---------------------------------------

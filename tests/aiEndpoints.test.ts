@@ -531,6 +531,62 @@ test("a key is kept in the secret store and never said back", async () => {
   expect((await ai.describe()).endpoints).toHaveLength(1);
 });
 
+test("an Anthropic server picked for a use of its own is handed to the caller with its key, and nothing else is", async () => {
+  claude();
+  const { ai } = service();
+  const code = ai.use({ id: "agent-claude.api", label: "Claude Code", needs: ["anthropic"], unpicked: "Claude Code's own sign-in" });
+  const lm = await ai.endpoints.save(LM);
+  const proxy = await ai.endpoints.save({ kind: "anthropic", baseUrl: "http://localhost:6655/anthropic/", model: "claude-sonnet-5-5", key: "tok" });
+  await ai.configure({ default: { connection: proxy } });
+
+  // Neither the default nor the first that answers answers it: it says what is done without a pick.
+  expect(await code.status()).toEqual({ ready: false, reason: "Claude Code's own sign-in", unset: true });
+  expect(await code.access()).toBeNull();
+  const row = (await ai.describe()).uses.find((u) => u.id === "agent-claude.api")!;
+  expect(row).toEqual({
+    id: "agent-claude.api",
+    label: "Claude Code",
+    needs: ["anthropic"],
+    override: null,
+    resolved: null,
+    unpicked: "Claude Code's own sign-in",
+  });
+  // Only the Anthropic server speaks Anthropic's API.
+  expect((await ai.describe()).connections.map((c) => [c.id, c.capabilities.anthropic])).toEqual([
+    ["agent:claude", false],
+    [lm, false],
+    [proxy, true],
+  ]);
+
+  // Picked for it, the server is handed over with its key, on the model the pick names or the server's own.
+  await ai.configure({ uses: { "agent-claude.api": { connection: proxy } } });
+  expect(await code.access()).toEqual({
+    connection: proxy,
+    label: "claude-sonnet-5-5 (localhost:6655)",
+    kind: "anthropic",
+    baseUrl: "http://localhost:6655/anthropic",
+    model: "claude-sonnet-5-5",
+    key: "tok",
+  });
+  await ai.configure({ uses: { "agent-claude.api": { connection: proxy, model: "claude-opus-5-5" } } });
+  expect((await code.access())!.model).toBe("claude-opus-5-5");
+
+  // A server that speaks no Anthropic API, or an agent, is said, and handed over to no one.
+  for (const connection of [lm, "agent:claude"]) {
+    await ai.configure({ uses: { "agent-claude.api": { connection } } });
+    const status = await code.status();
+    expect(status.ready).toBe(false);
+    expect(status.unset).toBeUndefined();
+    expect(status.reason).toMatch(/is no Anthropic API server — pick another model for Claude Code in Settings → AI$/);
+    expect(await code.access()).toBeNull();
+  }
+
+  // A use that follows the default is never handed a key, even by the server the default names.
+  const estimate = ai.use({ id: "tasks.estimate", label: "Estimate a task" });
+  expect((await estimate.status()).connection).toBe(proxy);
+  expect(await estimate.access()).toBeNull();
+});
+
 test("a chat turn goes to the connection the use is answered by, and an agent is refused it", async () => {
   claude();
   const { ai, asked } = service();

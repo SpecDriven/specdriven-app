@@ -82,6 +82,7 @@ export type {
   AiNeed,
   AiPatch,
   AiPick,
+  AiServerAccess,
   AiUseInfo,
 } from "../../server/aiTypes";
 export type {

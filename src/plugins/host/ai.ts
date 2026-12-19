@@ -34,6 +34,7 @@ import {
   type AiNeed,
   type AiPatch,
   type AiPick,
+  type AiServerAccess,
   type AiUseInfo,
 } from "../../server/aiTypes";
 import { isDemoMode } from "../../server/demoMode";
@@ -66,6 +67,13 @@ export interface AiUseSpec {
   label: string;
   /** What the model must be able to do; a connection that cannot is refused with the reason. */
   needs?: readonly AiNeed[];
+  /**
+   * Set, the use is answered only by a pick of its own — never the default
+   * or the first connection that can — and this says what the caller does
+   * while it has none ("Claude Code's own sign-in"): the first entry of its
+   * menu in Settings → AI.
+   */
+  unpicked?: string;
 }
 
 export interface AiCompleteRequest {
@@ -90,7 +98,8 @@ export interface AiBackend {
   id: string;
   label: string;
   kind: "agent" | "endpoint";
-  capabilities: Record<AiNeed, boolean>;
+  /** What it can do; a need it does not name, it lacks. */
+  capabilities: Partial<Record<AiNeed, boolean>>;
   /** The agent behind it, for an agent's connection. */
   agent?: string;
   /** Whether it answers from outside this device, when it knows. */
@@ -115,6 +124,8 @@ export interface AiStatus {
   ready: boolean;
   /** Why not, when not. */
   reason?: string;
+  /** Not answered because a use answered only by its own pick has none: the caller does without. */
+  unset?: boolean;
   connection?: string;
   label?: string;
   model?: string;
@@ -136,6 +147,15 @@ export interface AiHandle {
    * call to the model's server is an AiModelError.
    */
   turn(req: AiTurnRequest & { pick?: Partial<AiPick> }): AsyncGenerator<AiTurnEvent>;
+  /**
+   * The model's own server that answers this use now — its address, its key
+   * and the model — for a caller that asks it through a client of its own
+   * (Claude Code, handed an Anthropic server). Only for a use answered by a
+   * pick of its own (`unpicked`), and only by the pick kept in Settings →
+   * AI: a key goes only where the user picked its server. Null otherwise,
+   * and where what answers is no server of Settings → AI's.
+   */
+  access(): Promise<AiServerAccess | null>;
   /** Take the use out of Settings → AI. */
   dispose(): void;
 }
@@ -197,11 +217,13 @@ export const NO_MODEL =
 const LACKS: Record<AiNeed, string> = {
   schema: "cannot hold an answer to a schema",
   tools: "takes no tools",
+  anthropic: "is no Anthropic API server",
 };
 
 const HAS: Record<AiNeed, string> = {
   schema: "can hold an answer to a schema",
   tools: "takes tools",
+  anthropic: "speaks Anthropic's API",
 };
 
 interface Stored {
@@ -221,7 +243,7 @@ function storedIn(section: Record<string, unknown>): Stored {
   return { default: readPick(section.default), uses };
 }
 
-type Plan = { backend: AiBackend; model?: string } | { reason: string };
+type Plan = { backend: AiBackend; model?: string } | { reason: string; unset?: true };
 
 export function createAiService(deps: AiDeps): AiService {
   const uses = new Map<string, AiUseSpec>();
@@ -236,13 +258,13 @@ export function createAiService(deps: AiDeps): AiService {
     return clientFor({ ...access, ...(model ? { model } : {}) });
   };
 
-  /** A model's own server as a connection: it holds an answer to a schema and takes tools. */
+  /** A model's own server as a connection: it holds an answer to a schema and takes tools; Anthropic's speaks its API. */
   const endpointBackends = async (): Promise<AiBackend[]> =>
     (await servers.saved()).map((e) => ({
       id: endpointConnection(e.id),
       label: labelOf(e),
       kind: "endpoint" as const,
-      capabilities: { schema: true, tools: true },
+      capabilities: { schema: true, tools: true, anthropic: e.kind === "anthropic" },
       remote: isRemoteAddress(e.baseUrl),
       available: () => true,
       complete: async (req) => {
@@ -277,7 +299,7 @@ export function createAiService(deps: AiDeps): AiService {
         agent: p.id,
         // A schema is passed on and held to where the agent can; a one-shot
         // turn runs no tools of the caller's.
-        capabilities: { schema: true, tools: false },
+        capabilities: { schema: true, tools: false, anthropic: false },
         available: () => p.available(),
         complete: (req) =>
           p.oneShot!({
@@ -311,7 +333,8 @@ export function createAiService(deps: AiDeps): AiService {
    * gone or cannot answer is passed over, as an agent that is not installed
    * always was. A connection picked that lacks what the use needs is said,
    * not passed over: the user picked it. With no pick left, the first
-   * connection that can.
+   * connection that can — except for a use answered only by its own pick,
+   * which then goes unanswered and says what the caller does instead.
    */
   const plan = async (spec: AiUseSpec, pick?: Partial<AiPick>): Promise<Plan> => {
     const off = deps.off?.() ?? null;
@@ -319,7 +342,8 @@ export function createAiService(deps: AiDeps): AiService {
     const kept = await stored();
     const all = await backends();
     const needs = spec.needs ?? [];
-    for (const named of [pick, kept.uses[spec.id], kept.default]) {
+    const own = spec.unpicked !== undefined;
+    for (const named of own ? [pick, kept.uses[spec.id]] : [pick, kept.uses[spec.id], kept.default]) {
       if (!named?.connection) continue;
       const backend = all.find((b) => b.id === named.connection);
       if (!backend || !backend.available()) continue;
@@ -330,6 +354,7 @@ export function createAiService(deps: AiDeps): AiService {
       const model = pick?.model ?? named.model;
       return { backend, ...(model ? { model } : {}) };
     }
+    if (own) return { reason: spec.unpicked!, unset: true };
     const able = all.filter((b) => b.available());
     const backend = able.find((b) => needs.every((n) => b.capabilities[n]));
     if (!backend) {
@@ -366,7 +391,11 @@ export function createAiService(deps: AiDeps): AiService {
     label: b.label,
     kind: b.kind,
     available: b.available(),
-    capabilities: { schema: b.capabilities.schema, tools: b.capabilities.tools },
+    capabilities: {
+      schema: b.capabilities.schema === true,
+      tools: b.capabilities.tools === true,
+      anthropic: b.capabilities.anthropic === true,
+    },
     ...(b.agent ? { agent: b.agent } : {}),
     ...(b.remote === undefined ? {} : { remote: b.remote }),
   });
@@ -379,7 +408,7 @@ export function createAiService(deps: AiDeps): AiService {
         spec,
         async status(pick) {
           const settled = await plan(spec, pick);
-          if ("reason" in settled) return { ready: false, reason: settled.reason };
+          if ("reason" in settled) return { ready: false, reason: settled.reason, ...(settled.unset ? { unset: true } : {}) };
           const { connection, label, model, remote } = modelOf(settled);
           return {
             ready: true,
@@ -406,6 +435,22 @@ export function createAiService(deps: AiDeps): AiService {
             throw new AiError(503, `${model.label} takes no conversation — pick another model for ${spec.label} in Settings → AI`);
           }
           yield* model.turn(req);
+        },
+        async access() {
+          if (spec.unpicked === undefined) return null;
+          const settled = await plan(spec);
+          if ("reason" in settled) return null;
+          const id = endpointIdOf(settled.backend.id);
+          const found = id ? await servers.access(id) : null;
+          if (!found) return null;
+          return {
+            connection: settled.backend.id,
+            label: settled.backend.label,
+            kind: found.kind,
+            baseUrl: found.baseUrl,
+            model: settled.model ?? found.model,
+            ...(found.key ? { key: found.key } : {}),
+          };
         },
         dispose() {
           if (uses.get(spec.id) === spec) uses.delete(spec.id);
@@ -493,7 +538,8 @@ export function createAiService(deps: AiDeps): AiService {
                 ...(resolved.model ? { model: resolved.model } : {}),
               }
             : null,
-          ...("reason" in settled ? { problem: settled.reason } : {}),
+          ...("reason" in settled && !settled.unset ? { problem: settled.reason } : {}),
+          ...(spec.unpicked !== undefined ? { unpicked: spec.unpicked } : {}),
         });
       }
       return {
