@@ -6,11 +6,16 @@
 // unmounted, all of it goes. The Pomodoro, the first plugin to use them, is
 // tested with its package (SpecDriven/plugins plugins/pomodoro).
 
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeAll, describe, expect, test } from "bun:test";
 import { Window } from "happy-dom";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { client } from "../src/plugins/client/loader";
+import { client, syncClientPlugins } from "../src/plugins/client/loader";
+// Built-in plugins another test file mounted stay mounted in this process
+// (Import specs adds folder items, a feature dialog and commands); start
+// from none, so the registries hold only this file's fixtures.
+beforeAll(() => syncClientPlugins([]));
+
 import { commandShortcuts, commands, type ShellCommand } from "../src/plugins/client/commands";
 import { shellWidgets, widgetsWith, type ShellApp } from "../src/plugins/client/shellWidgets";
 import { titlePrefixText, titlePrefixes, useTitlePrefix } from "../src/plugins/client/titlePrefix";
