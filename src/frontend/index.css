@@ -11728,6 +11728,66 @@ a.tests-title {
   padding-inline: 0.75rem;
 }
 
+/* Tags (specs/app/plugins.feature.md "Plugins are classified by tags, and
+   the experimental ones are listed when asked for"): a row's tags after its
+   name, and every tag the marketplaces use above the lists as the filter.
+   Each tag has a colour of its own — a hue by its place among the tags
+   listed (src/plugins/marketplace.ts tagHue), set on the chip as
+   --tag-hue, so it is the same on every row — and experimental the warning
+   colour with a dashed edge, so it is told apart without the colour too.
+   A picked tag is filled. */
+.plugin-tag-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0 0 0.75rem;
+}
+
+.plugin-tag-filter > .settings-row-hint:first-child {
+  margin-right: 0.15rem;
+}
+
+.plugin-tag-filter-note {
+  flex-basis: 100%;
+}
+
+.plugin-row-tags {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-self: center;
+  gap: 0.25rem;
+}
+
+.chip.plugin-tag {
+  --tag: light-dark(oklch(0.47 0.13 var(--tag-hue, 265)), oklch(0.8 0.11 var(--tag-hue, 265)));
+  height: 1.2rem;
+  padding: 0 0.4rem;
+  border-color: color-mix(in srgb, var(--tag) 40%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--tag) 10%, transparent);
+  color: var(--tag);
+  font-size: 0.6875rem;
+}
+
+.chip.plugin-tag.tag-experimental {
+  --tag: color-mix(in srgb, var(--status-proposed) 72%, var(--text-1));
+  border-style: dashed;
+}
+
+button.chip.plugin-tag:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--tag) 20%, transparent);
+  border-color: var(--tag);
+}
+
+.chip.plugin-tag.on,
+button.chip.plugin-tag.on:hover:not(:disabled) {
+  background: var(--tag);
+  border-color: var(--tag);
+  border-style: solid;
+  color: var(--surface-0);
+}
+
 /* Install, Update and Remove, Browse and Add: side by side. */
 .plugin-market-row-actions {
   display: flex;

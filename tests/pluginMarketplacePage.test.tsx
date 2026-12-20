@@ -496,3 +496,206 @@ describe("removing a plugin others need", () => {
     expect(requests[0]).toEqual({ method: "DELETE", url: "/api/plugins/card" });
   });
 });
+
+// Tags (specs/app/plugins.feature.md "Plugins are classified by tags, and
+// the experimental ones are listed when asked for"): a row shows the tags
+// its index gives it, each tag in its own colour; the tags the marketplaces
+// use sit above the lists and narrow them to the plugins carrying every tag
+// picked; and a plugin tagged experimental is not listed until that tag is
+// picked — unless it is installed, or is the one the user came looking for.
+describe("tags on the marketplaces' rows", () => {
+  const realFetch = globalThis.fetch;
+  afterEach(() => {
+    globalThis.fetch = realFetch;
+    document.body.innerHTML = "";
+  });
+  const flush = () => act(async () => void (await new Promise((r) => setTimeout(r, 0))));
+  const local = {
+    name: "Local",
+    plugins: [
+      { name: "jira", source: "./plugins/jira", description: "Jira", category: "integrations", tags: ["atlassian", "mcp"] },
+      { name: "wiki", source: "./plugins/wiki", description: "Wiki", tags: ["atlassian", "publish"] },
+      { name: "lab", source: "./plugins/lab", description: "Not finished", tags: ["mcp", "experimental"] },
+      { name: "plain", source: "./plugins/plain", description: "No tags" },
+    ],
+  };
+  const other = {
+    name: "Other",
+    plugins: [{ name: "proto", source: "./plugins/proto", description: "A try", tags: ["experimental"] }],
+  };
+  const refs = [
+    { name: "local", source: "https://example.test/plugins" },
+    { name: "other", source: "https://example.test/other" },
+  ];
+
+  async function mount(
+    opts: { plugins?: PluginStatus[]; wanted?: string; indexes?: Record<string, unknown>[]; readOnly?: boolean } = {},
+  ) {
+    const indexes = opts.indexes ?? [local, other];
+    globalThis.fetch = (async () =>
+      new Response(JSON.stringify({ marketplaces: refs.map((ref, i) => ({ ...ref, index: indexes[i] })) }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      })) as unknown as typeof fetch;
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    await act(async () =>
+      root.render(
+        <PluginMarketplace
+          marketplaces={refs}
+          plugins={opts.plugins ?? []}
+          wanted={opts.wanted ?? null}
+          readOnly={opts.readOnly ?? false}
+          patchSettings={async () => true}
+          prompt={async () => null}
+          confirm={async () => true}
+          onChanged={async () => {}}
+        />,
+      ),
+    );
+    if (!opts.readOnly && !opts.wanted) await act(async () => click(buttonNamed(container, "Browse plugins")));
+    await flush();
+    return container;
+  }
+  const listed = (container: Element) =>
+    [...container.querySelectorAll(".plugin-market-row")].map((row) => row.getAttribute("data-plugin"));
+  const filterBar = (container: Element) => container.querySelector("[data-testid=plugin-tag-filter]")!;
+  const filterChip = (container: Element, tag: string) =>
+    [...filterBar(container).querySelectorAll("button.plugin-tag")].find((b) => b.textContent === tag) as HTMLButtonElement;
+  const rowChips = (container: Element, name: string) =>
+    [...container.querySelectorAll(`.plugin-market-row[data-plugin="${name}"] button.plugin-tag`)] as HTMLButtonElement[];
+  const hue = (chip: HTMLElement) => chip.style.getPropertyValue("--tag-hue");
+  const marketOf = (container: Element, name: string) => container.querySelector(`.plugin-market[data-marketplace="${name}"]`)!;
+
+  test("a row shows its tags, each tag in a colour of its own, and the tags in use are offered above the lists", async () => {
+    const container = await mount();
+    expect(rowChips(container, "jira").map((c) => c.textContent)).toEqual(["atlassian", "mcp"]);
+    expect(rowChips(container, "wiki").map((c) => c.textContent)).toEqual(["atlassian", "publish"]);
+    expect(rowChips(container, "plain")).toEqual([]);
+    // The category stays in the row's meta; tags are beside it, not in it.
+    expect(container.querySelector('.plugin-market-row[data-plugin="jira"] .plugin-row-meta')!.textContent).toBe("integrations");
+    // Alphabetical, experimental last.
+    const offered = [...filterBar(container).querySelectorAll("button.plugin-tag")] as HTMLButtonElement[];
+    expect(offered.map((c) => c.textContent)).toEqual(["atlassian", "mcp", "publish", "experimental"]);
+    // Three tags, three colours — and a tag is the same colour on every row and above them.
+    const hues = offered.slice(0, 3).map(hue);
+    expect(new Set(hues).size).toBe(3);
+    expect(hues.every((h) => /^\d+$/.test(h))).toBe(true);
+    expect(hue(rowChips(container, "jira")[0]!)).toBe(hues[0]!);
+    expect(hue(rowChips(container, "wiki")[0]!)).toBe(hues[0]!);
+    expect(hue(rowChips(container, "jira")[1]!)).toBe(hues[1]!);
+    expect(hue(rowChips(container, "wiki")[1]!)).toBe(hues[2]!);
+    // Experimental is the warning colour, by its class: no hue of its own.
+    expect(offered[3]!.className).toContain("tag-experimental");
+    expect(hue(offered[3]!)).toBe("");
+    expect(offered.slice(0, 3).some((c) => c.className.includes("tag-experimental"))).toBe(false);
+    expect(offered.map((c) => c.getAttribute("aria-pressed"))).toEqual(["false", "false", "false", "false"]);
+  });
+
+  test("experimental plugins are not listed until the experimental tag is picked", async () => {
+    const container = await mount();
+    expect(listed(container)).toEqual(["jira", "wiki", "plain"]);
+    expect(filterBar(container).textContent).toContain("2 experimental plugins are not listed — pick the experimental tag to see them.");
+    // A marketplace with nothing else says why it shows no rows.
+    expect(marketOf(container, "other").textContent).toContain("Its plugins are experimental, and not listed until that tag is picked.");
+    expect(marketOf(container, "other").textContent).not.toContain("lists no plugins yet");
+
+    await act(async () => click(filterChip(container, "experimental")));
+    expect(listed(container)).toEqual(["lab", "proto"]);
+    expect(filterChip(container, "experimental").getAttribute("aria-pressed")).toBe("true");
+    expect(filterBar(container).textContent).not.toContain("not listed");
+    expect(rowChips(container, "lab").map((c) => c.textContent)).toEqual(["mcp", "experimental"]);
+    expect(rowChips(container, "lab")[1]!.className).toContain("tag-experimental");
+    expect(marketOf(container, "local").textContent).not.toContain("None of its plugins");
+    // Picked again, they go.
+    await act(async () => click(filterChip(container, "experimental")));
+    expect(listed(container)).toEqual(["jira", "wiki", "plain"]);
+  });
+
+  test("picking tags narrows the lists to the plugins that carry all of them, from the bar or from a row", async () => {
+    const container = await mount();
+    await act(async () => click(filterChip(container, "atlassian")));
+    expect(listed(container)).toEqual(["jira", "wiki"]);
+    expect(filterChip(container, "atlassian").className).toContain(" on");
+    // The row's own chip is pressed too, and picks as the bar's does.
+    expect(rowChips(container, "jira").map((c) => c.getAttribute("aria-pressed"))).toEqual(["true", "false"]);
+    await act(async () => click(rowChips(container, "jira")[1]!));
+    expect(listed(container)).toEqual(["jira"]);
+    expect(filterChip(container, "mcp").getAttribute("aria-pressed")).toBe("true");
+    // Nothing of the other marketplace carries them.
+    expect(marketOf(container, "other").textContent).toContain("None of its plugins is tagged atlassian and mcp.");
+    // mcp alone: the experimental lab carries it, and is counted, not listed.
+    await act(async () => click(filterChip(container, "atlassian")));
+    expect(listed(container)).toEqual(["jira"]);
+    expect(filterBar(container).textContent).toContain("1 experimental plugin is not listed — pick the experimental tag to see it.");
+    await act(async () => click(filterChip(container, "experimental")));
+    expect(listed(container)).toEqual(["lab"]);
+    // Clear lists everything but the experimental again.
+    await act(async () => click(buttonNamed(filterBar(container), "Clear")));
+    expect(listed(container)).toEqual(["jira", "wiki", "plain"]);
+    expect(buttonLabels(filterBar(container))).not.toContain("Clear");
+  });
+
+  test("an experimental plugin that is installed, or was asked for by name, is listed without its tag picked", async () => {
+    const installed: PluginStatus = {
+      id: "lab",
+      enabled: true,
+      displayName: "Lab",
+      version: "0.1.0",
+      install: { marketplace: "local", name: "lab", version: "0.1.0" },
+    };
+    const container = await mount({ plugins: [installed] });
+    expect(listed(container)).toEqual(["jira", "wiki", "lab", "plain"]);
+    expect(buttonLabels(container.querySelector('.plugin-market-row[data-plugin="lab"]')!)).toContain("Remove");
+    // Only the one that is not installed is counted as hidden.
+    expect(filterBar(container).textContent).toContain("1 experimental plugin is not listed");
+    // Still narrowed by the other tags.
+    await act(async () => click(filterChip(container, "atlassian")));
+    expect(listed(container)).toEqual(["jira", "wiki"]);
+
+    // The row asked for is scrolled to by a selector the borrowed DOM has no CSS.escape for.
+    const g = globalThis as { CSS?: unknown };
+    const realCss = g.CSS;
+    g.CSS = { escape: (value: string) => value };
+    try {
+      const asked = await mount({ wanted: "proto" });
+      expect(listed(asked)).toEqual(["jira", "wiki", "plain", "proto"]);
+      expect(asked.querySelector('.plugin-market-row[data-plugin="proto"]')!.className).toContain("wanted");
+    } finally {
+      g.CSS = realCss;
+    }
+  });
+
+  test("marketplaces whose rows carry no tags have no filter, and the browse-only list filters as any other", async () => {
+    const untagged = { name: "Local", plugins: [{ name: "plain", source: "./plugins/plain", description: "No tags" }] };
+    const container = await mount({ indexes: [untagged, { name: "Other", plugins: [] }] });
+    expect(container.querySelector("[data-testid=plugin-tag-filter]")).toBeNull();
+    expect(listed(container)).toEqual(["plain"]);
+
+    const demo = await mount({ readOnly: true });
+    expect(listed(demo)).toEqual(["jira", "wiki", "plain"]);
+    await act(async () => click(filterChip(demo, "experimental")));
+    expect(listed(demo)).toEqual(["lab", "proto"]);
+    expect(buttonLabels(demo)).not.toContain("Install");
+  });
+
+  test("before the list is browsed there are no tags to pick", async () => {
+    globalThis.fetch = (async () => new Response("{}", { status: 200 })) as unknown as typeof fetch;
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    await act(async () =>
+      createRoot(container).render(
+        <PluginMarketplace
+          marketplaces={refs}
+          plugins={[]}
+          patchSettings={async () => true}
+          prompt={async () => null}
+          confirm={async () => true}
+          onChanged={async () => {}}
+        />,
+      ),
+    );
+    expect(container.querySelector("[data-testid=plugin-tag-filter]")).toBeNull();
+  });
+});

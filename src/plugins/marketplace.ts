@@ -12,8 +12,12 @@
 // versioned zip in its release folder"): a `release` folder beside its
 // source holds one zip per version and `releases.json`, which lists them
 // with their checksums and what each needs of the app — so any of them can
-// be installed, and an older one put back. All of it pure, shared by the
-// server, the CLI and the browser.
+// be installed, and an older one put back. A row may also carry tags
+// (specs/app/plugins.feature.md "Plugins are classified by tags, and the
+// experimental ones are listed when asked for"): words the list shows in
+// colour and filters by, of which `experimental` keeps a plugin out of the
+// list until it is picked. All of it pure, shared by the server, the CLI
+// and the browser.
 
 import { API_MAJOR, PLUGIN_ID_PATTERN, compareVersions as compareAppVersions } from "./manifest";
 import { majorOf, readServiceMap, type ServiceMap } from "./requirements";
@@ -37,6 +41,12 @@ export interface MarketplacePlugin {
   description: string;
   version?: string;
   category?: string;
+  /**
+   * Words that classify the plugin across categories, in the index's
+   * order. `experimental` among them keeps the row out of the list until
+   * the tag is picked, and out of what the app installs or offers unasked.
+   */
+  tags?: string[];
   /** The plugin api the index claims; the manifest's is checked again after the clone. */
   api?: string;
   /**
@@ -229,6 +239,7 @@ export function parseMarketplaceIndex(raw: unknown): MarketplaceIndex {
     };
     const provides = services("provides");
     const requires = services("requires");
+    const tags = parseTags(p.tags);
     plugins.push({
       name: pname,
       source,
@@ -236,6 +247,7 @@ export function parseMarketplaceIndex(raw: unknown): MarketplaceIndex {
       description: str("description") ?? "",
       ...(str("version") ? { version: str("version") } : {}),
       ...(str("category") ? { category: str("category") } : {}),
+      ...(tags.length ? { tags } : {}),
       ...(api ? { api } : {}),
       ...(agent ? { agent } : {}),
       ...(provides ? { provides } : {}),
@@ -287,6 +299,78 @@ export function providersToInstall(
   };
   visit(requires);
   return { providers, unprovided };
+}
+
+// ---- tags --------------------------------------------------------------------
+
+/** A tag: lowercase letters and digits, words joined by dashes. */
+export const TAG_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+/** The longest tag read: it is drawn as a chip on the row. */
+export const TAG_MAX_LENGTH = 32;
+/** The tag that keeps a plugin out of the list until it is picked. */
+export const EXPERIMENTAL_TAG = "experimental";
+/** The hues tags are drawn in start here and span this much of the wheel (OKLCH degrees). */
+const TAG_HUE_START = 110;
+const TAG_HUE_SPAN = 300;
+/** The golden ratio's fraction: steps of it never settle into a repeating few. */
+const GOLDEN = 0.6180339887;
+
+/**
+ * A row's `tags` as the app uses them: each trimmed and lowercased, kept
+ * once, in the index's order. A tag that is not one — not a string, not
+ * words joined by dashes, too long — is dropped rather than refuse the
+ * whole index for it; the marketplace's own CI is what refuses it.
+ */
+export function parseTags(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const tags: string[] = [];
+  for (const entry of raw) {
+    if (typeof entry !== "string") continue;
+    const tag = entry.trim().toLowerCase();
+    if (TAG_PATTERN.test(tag) && tag.length <= TAG_MAX_LENGTH && !tags.includes(tag)) tags.push(tag);
+  }
+  return tags;
+}
+
+/** Whether the index marks the plugin experimental. */
+export function isExperimental(plugin: Pick<MarketplacePlugin, "tags">): boolean {
+  return plugin.tags?.includes(EXPERIMENTAL_TAG) ?? false;
+}
+
+/**
+ * The hue a tag is drawn in, by its place among the tags the list offers
+ * (`listedTags`): each next tag a golden section of the span further on, so
+ * however many there are, they stay spread and neighbours differ most. The amber
+ * band is left out — that is `experimental`'s own colour, which is not
+ * asked here.
+ */
+export function tagHue(rank: number): number {
+  const turn = (Math.max(0, rank) * GOLDEN * TAG_HUE_SPAN) % TAG_HUE_SPAN;
+  return Math.round(TAG_HUE_START + turn) % 360;
+}
+
+/**
+ * Every tag the indexes' rows carry, once each, in alphabetical order with
+ * `experimental` last: what the list offers to filter by.
+ */
+export function listedTags(indexes: readonly (MarketplaceIndex | undefined)[]): string[] {
+  const tags = new Set<string>();
+  for (const index of indexes) for (const row of index?.plugins ?? []) for (const tag of row.tags ?? []) tags.add(tag);
+  const experimental = tags.delete(EXPERIMENTAL_TAG);
+  return [...[...tags].sort(), ...(experimental ? [EXPERIMENTAL_TAG] : [])];
+}
+
+/**
+ * Whether the list shows a row while `picked` tags are chosen: the row
+ * carries every one of them — and, when it is experimental, that tag is
+ * among them. `kept` lifts the second half alone: an experimental plugin
+ * that is installed, or that the user came looking for by name, is listed
+ * without the tag being picked.
+ */
+export function shownByTags(plugin: Pick<MarketplacePlugin, "tags">, picked: readonly string[], kept = false): boolean {
+  const tags = plugin.tags ?? [];
+  if (!picked.every((tag) => tags.includes(tag))) return false;
+  return kept || !tags.includes(EXPERIMENTAL_TAG) || picked.includes(EXPERIMENTAL_TAG);
 }
 
 /** Why an index row cannot be installed before anything is fetched, or null. */

@@ -20,12 +20,31 @@
 // Install fetches; on an installed plugin, picking one switches to it at
 // once. A plugin put on an older version says it is held, and Update names
 // the version it would move to.
+//
+// Tags ("Plugins are classified by tags, and the experimental ones are
+// listed when asked for"): a row shows the tags its index gives it, each tag
+// in a colour of its own, and every tag the marketplaces use sits above the
+// lists as a filter. Picking tags — above, or on a row — narrows the lists
+// to the plugins that carry all of them. A plugin tagged experimental is
+// not listed until that tag is picked, unless it is installed or is the
+// plugin the user came looking for.
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { ChevronDown } from "lucide-react";
 import type { PluginStatus } from "../plugins/client/loader";
 import type { MarketplaceIndex, MarketplaceRef, PluginRelease } from "../plugins/marketplace";
-import { compareVersions, isDefaultMarketplace, isPrerelease, marketplaceNameFor, releaseOf } from "../plugins/marketplace";
+import {
+  EXPERIMENTAL_TAG,
+  compareVersions,
+  isDefaultMarketplace,
+  isExperimental,
+  isPrerelease,
+  listedTags,
+  marketplaceNameFor,
+  releaseOf,
+  shownByTags,
+  tagHue,
+} from "../plugins/marketplace";
 import { appServices } from "../plugins/builtin/manifests";
 import { dependentsOf, dependentsSentence } from "../plugins/requirements";
 import { Menu, type MenuItem } from "./Menu";
@@ -120,6 +139,43 @@ export function versionItems(
     }));
 }
 
+/**
+ * A tag as a chip that filters by it, pressed while picked. `hue` is its
+ * colour (src/plugins/marketplace.ts tagHue); `experimental` has none and
+ * is drawn in the warning colour.
+ */
+export function TagChip({
+  tag,
+  hue,
+  picked,
+  onToggle,
+}: {
+  tag: string;
+  hue?: number;
+  picked: boolean;
+  onToggle(tag: string): void;
+}) {
+  const experimental = tag === EXPERIMENTAL_TAG;
+  return (
+    <button
+      type="button"
+      className={`chip plugin-tag${experimental ? " tag-experimental" : ""}${picked ? " on" : ""}`}
+      style={experimental || hue === undefined ? undefined : ({ "--tag-hue": String(hue) } as CSSProperties)}
+      aria-pressed={picked}
+      title={
+        picked
+          ? `Stop filtering by ${tag}`
+          : experimental
+            ? "List the experimental plugins: not finished, and may change or go"
+            : `List only the plugins tagged ${tag}`
+      }
+      onClick={() => onToggle(tag)}
+    >
+      {tag}
+    </button>
+  );
+}
+
 /** The consent text: what the plugin is and what installing it means. */
 export function consentBody(preview: InstallPreview, marketplace: string): string {
   const lines = [preview.description || `${preview.id} from ${marketplace}.`];
@@ -178,6 +234,8 @@ export function PluginMarketplace({
   // The row whose version menu is open, and the version picked for a plugin not installed yet.
   const [versionMenu, setVersionMenu] = useState<string | null>(null);
   const [picked, setPicked] = useState<Record<string, string>>({});
+  // The tags the lists are narrowed to; none lists everything but the experimental.
+  const [pickedTags, setPickedTags] = useState<string[]>([]);
   // The last row's menu opens past the end of the page: bring it into view.
   useEffect(() => {
     if (versionMenu === null) return;
@@ -347,6 +405,34 @@ export function PluginMarketplace({
 
   const statusFor = (name: string) => statuses?.find((s) => s.name === name);
 
+  // The tags to filter by are the ones the listed marketplaces use; a tag
+  // picked before a Refresh took it away no longer narrows anything.
+  const listed = open ? marketplaces.map((m) => statusFor(m.name)) : [];
+  const tags = listedTags(listed.map((status) => status?.index));
+  const filter = pickedTags.filter((tag) => tags.includes(tag));
+  const toggleTag = (tag: string) =>
+    setPickedTags((all) => (all.includes(tag) ? all.filter((t) => t !== tag) : [...all, tag]));
+  // A tag's colour is its place in that list, so it is the same on every row.
+  const tagChip = (tag: string) => (
+    <TagChip key={tag} tag={tag} hue={tagHue(tags.indexOf(tag))} picked={filter.includes(tag)} onToggle={toggleTag} />
+  );
+  /** Listed whatever `experimental` says: installed, or asked for by name. */
+  const kept = (marketplace: string, row: MarketplaceIndex["plugins"][number]) =>
+    installedFor(marketplace, row.name) !== undefined || row.name === wanted;
+  const shown = (marketplace: string, row: MarketplaceIndex["plugins"][number]) =>
+    shownByTags(row, filter, kept(marketplace, row));
+  // What picking `experimental` would add to the lists as they are narrowed now.
+  const experimentalHidden = filter.includes(EXPERIMENTAL_TAG)
+    ? 0
+    : listed.reduce(
+        (count, status) =>
+          count +
+          (status?.index?.plugins ?? []).filter(
+            (row) => isExperimental(row) && !shown(status!.name, row) && shownByTags(row, filter, true),
+          ).length,
+        0,
+      );
+
   const renderRow = (marketplace: string, row: MarketplaceIndex["plugins"][number]) => {
     const installed = installedFor(marketplace, row.name);
     const id = `${marketplace}/${row.name}`;
@@ -423,6 +509,11 @@ export function PluginMarketplace({
           <span className="plugin-row-name">
             {row.name}
             {meta.length > 0 && <span className="plugin-row-meta">{meta.join(" · ")}</span>}
+            {row.tags && row.tags.length > 0 && (
+              <span className="plugin-row-tags" role="group" aria-label={`Tags of ${row.name}`}>
+                {row.tags.map(tagChip)}
+              </span>
+            )}
           </span>
           {row.description && <span className="settings-row-hint">{row.description}</span>}
           {row.releasesError && (
@@ -559,9 +650,29 @@ export function PluginMarketplace({
           </span>
         )}
       </div>
+      {tags.length > 0 && (
+        <div className="plugin-tag-filter" role="group" aria-label="Filter by tag" data-testid="plugin-tag-filter">
+          <span className="settings-row-hint">Tags</span>
+          {tags.map(tagChip)}
+          {filter.length > 0 && (
+            <button type="button" className="link" onClick={() => setPickedTags([])}>
+              Clear
+            </button>
+          )}
+          {experimentalHidden > 0 && (
+            <span className="settings-row-hint plugin-tag-filter-note">
+              {experimentalHidden === 1
+                ? "1 experimental plugin is not listed"
+                : `${experimentalHidden} experimental plugins are not listed`}{" "}
+              — pick the experimental tag to see {experimentalHidden === 1 ? "it" : "them"}.
+            </span>
+          )}
+        </div>
+      )}
       {marketplaces.map((m) => {
         const status = open ? statusFor(m.name) : undefined;
         const index = status?.index;
+        const rows = index ? index.plugins.filter((row) => shown(m.name, row)) : [];
         return (
           <div className="plugin-market" key={m.name} data-marketplace={m.name}>
             <div className="plugin-market-head">
@@ -614,9 +725,14 @@ export function PluginMarketplace({
             {index && index.plugins.length === 0 && (
               <span className="settings-row-hint">This marketplace lists no plugins yet.</span>
             )}
-            {index && index.plugins.length > 0 && (
-              <div className="plugin-market-list">{index.plugins.map((row) => renderRow(m.name, row))}</div>
+            {index && index.plugins.length > 0 && rows.length === 0 && (
+              <span className="settings-row-hint">
+                {filter.length > 0
+                  ? `None of its plugins is tagged ${filter.join(" and ")}.`
+                  : "Its plugins are experimental, and not listed until that tag is picked."}
+              </span>
             )}
+            {rows.length > 0 && <div className="plugin-market-list">{rows.map((row) => renderRow(m.name, row))}</div>}
           </div>
         );
       })}

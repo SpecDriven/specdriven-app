@@ -241,3 +241,34 @@ test("the start's refresh pulls the default marketplace always and the others on
   );
   expect(pulled).toEqual([["other"]]);
 });
+
+// specs/app/plugins.feature.md "Plugins are classified by tags, and the
+// experimental ones are listed when asked for": what the index tags
+// experimental is installed when the user picks it, never for a command
+// found on PATH, and the pane does not offer it.
+test("an agent plugin tagged experimental is neither installed for its command nor offered", async () => {
+  const tagged: MarketplacePlugin[] = [
+    rows[0]!,
+    { name: "agent-lab", source: "./plugins/agent-lab", description: "Lab", agent: { id: "lab", command: "lab" }, tags: ["experimental"] },
+  ];
+  const installed: string[] = [];
+  const state: Record<string, unknown> = {};
+  const result = await ensureCommandPlugins(state, async () => {}, {
+    marketplaces: [market],
+    commandFound: () => true,
+    installed: async () => [],
+    install: async (_e: MarketplaceRef, name: string) => void installed.push(name),
+    indexes: async () => [{ entry: market, plugins: tagged }],
+    log: () => {},
+  });
+  expect(installed).toEqual(["agent-claude"]);
+  expect(result.skipped).toEqual([{ name: "agent-lab", why: "experimental" }]);
+  // Not remembered as installed: once the tag goes, the next start installs it.
+  expect(autoInstalled(state)).toEqual(["agent-claude"]);
+
+  const dir = join(marketplacesHome(), "specdriven");
+  await mkdir(dir, { recursive: true });
+  await writeFile(join(dir, "marketplace.json"), JSON.stringify({ name: "specdriven", plugins: tagged }));
+  const offers = await agentOffers({}, [], { marketplaces: [market], commandFound: () => true });
+  expect(offers.map((o) => o.plugin)).toEqual(["agent-claude"]);
+});
