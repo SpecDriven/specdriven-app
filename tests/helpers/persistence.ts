@@ -14,6 +14,8 @@ export interface TestHome {
   userHome?: string;
   /** The desktop app's rule: the home settings file is the only one. */
   homeSettingsOnly?: boolean;
+  /** A test run as the app sees one (NODE_ENV=test): it never writes the user's own settings file. */
+  testRun?: boolean;
 }
 
 /** Run a storage program on fresh services and return how it ended. */
