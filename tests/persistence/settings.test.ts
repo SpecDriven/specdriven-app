@@ -99,7 +99,7 @@ describe("Settings service", () => {
     const exit = await run(Settings.use((s) => s.write({ dataRepo: "/x" }, blocked)));
     const error = errorOf(exit);
     expect(error?._tag).toBe("FileIoError");
-    expect(error?.code).toBe("ENOTDIR");
+    expect(error?._tag === "FileIoError" && error.code).toBe("ENOTDIR");
   });
 
   test("a root whose package.json names this app is an app checkout, so the home file is the only one", async () => {
@@ -118,5 +118,101 @@ describe("Settings service", () => {
     expect(view.home).toBe("/users/me");
     expect(view.exists).toBe(true);
     expect(view.error).toBe("The file does not hold a settings object.");
+  });
+});
+
+// A test run and the user's own settings file: a test without a home of its
+// own ($SPECDRIVEN_HOME) used to fall through to ~/.specdriven/settings.yaml
+// and replace it. Here "the user's home" is a folder of the test's.
+describe("a test run never writes the user's own settings file", () => {
+  let userHome: string; // stands in for ~
+  let ownFile: string; // ~/.specdriven/settings.yaml
+  const OWN = "dataRepo: /specs/mine\nrecentFolders:\n  - path: /specs/mine\n    kind: spec\n  - path: /specs/other\n    kind: spec\n";
+
+  beforeEach(async () => {
+    userHome = join(root, "..", "user");
+    ownFile = join(userHome, ".specdriven/settings.yaml");
+    await mkdir(join(userHome, ".specdriven"), { recursive: true });
+    await writeFile(ownFile, OWN);
+  });
+
+  /** As a process with no $SPECDRIVEN_HOME: the app's home is ~/.specdriven. */
+  const unisolated = <A, E>(effect: Effect.Effect<A, E, Settings>, opts: { testRun: boolean; homeSettingsOnly?: boolean }) =>
+    exitOf(effect, { appHome: join(userHome, ".specdriven"), userHome, ...opts });
+
+  test("a write that falls back to the home file is refused, and the file stays as it was", async () => {
+    const exit = await unisolated(Settings.use((s) => s.write({ dataRepo: "/tmp/a-test", reloadFrequencySeconds: 0 }, root)), {
+      testRun: true,
+    });
+    const error = errorOf(exit);
+    expect(error?._tag).toBe("TestRunSettingsWrite");
+    expect(error?.path).toBe(ownFile);
+    expect(error?.message).toContain("SPECDRIVEN_HOME");
+    expect(await readFile(ownFile, "utf8")).toBe(OWN);
+  });
+
+  test("so is a write where the home file is the only one", async () => {
+    const exit = await unisolated(Settings.use((s) => s.write({ dataRepo: "/tmp/a-test" }, root)), {
+      testRun: true,
+      homeSettingsOnly: true,
+    });
+    expect(errorOf(exit)?._tag).toBe("TestRunSettingsWrite");
+    expect(await readFile(ownFile, "utf8")).toBe(OWN);
+  });
+
+  test("the test's own project file is still written, and the home file is still read", async () => {
+    expect(valueOf(await unisolated(Settings.use((s) => s.read(root)), { testRun: true })).dataRepo).toBe("/specs/mine");
+    await mkdir(join(root, ".specdriven"), { recursive: true });
+    await writeFile(join(root, ".specdriven/settings.yaml"), "dataRepo: /project\n");
+    valueOf(await unisolated(Settings.use((s) => s.write({ dataRepo: "/project/changed" }, root)), { testRun: true }));
+    expect(await readFile(join(root, ".specdriven/settings.yaml"), "utf8")).toContain("/project/changed");
+    expect(await readFile(ownFile, "utf8")).toBe(OWN);
+  });
+
+  test("a test run with a home of its own writes that home's file", async () => {
+    await mkdir(home, { recursive: true });
+    await writeFile(join(home, "settings.yaml"), "dataRepo: /sandbox\n");
+    valueOf(
+      await exitOf(Settings.use((s) => s.write({ dataRepo: "/sandbox/changed" }, root)), { appHome: home, userHome, testRun: true }),
+    );
+    expect(await readFile(join(home, "settings.yaml"), "utf8")).toContain("/sandbox/changed");
+    expect(await readFile(ownFile, "utf8")).toBe(OWN);
+  });
+
+  test("outside a test run the home file is written as ever", async () => {
+    valueOf(await unisolated(Settings.use((s) => s.write({ dataRepo: "/specs/next" }, root)), { testRun: false }));
+    expect(await readFile(ownFile, "utf8")).toContain("/specs/next");
+  });
+
+  // The process's own home paths and the Promise form (state.ts writeState),
+  // as a plugin's tests run outside the plugin's folder met them: NODE_ENV is
+  // "test" and nothing set SPECDRIVEN_HOME. In a process of its own, whose
+  // home directory is the test's.
+  test("writeState in a process under NODE_ENV=test with no SPECDRIVEN_HOME rejects, and says what to set", async () => {
+    const script = join(root, "..", "write.ts");
+    await writeFile(
+      script,
+      `import { writeState } from ${JSON.stringify(join(import.meta.dir, "../../src/server/state"))};\n` +
+        `try { await writeState({ dataRepo: "/tmp/a-test", reloadFrequencySeconds: 0 }, process.argv[2]); console.log("WROTE"); }\n` +
+        `catch (e) { console.log("REFUSED " + (e instanceof Error ? e.message : String(e))); }\n`,
+    );
+    const runIt = async (extra: Record<string, string>) => {
+      const env: Record<string, string | undefined> = { ...process.env, HOME: userHome, USERPROFILE: userHome, NODE_ENV: "test", ...extra };
+      for (const key of ["SPECDRIVEN_HOME", "SPECDRIVEN_ROOT", "SPECDRIVEN_HOME_SETTINGS"]) if (!(key in extra)) delete env[key];
+      const child = Bun.spawn([process.execPath, script, root], { env, stdout: "pipe", stderr: "pipe" });
+      const out = await new Response(child.stdout).text();
+      await child.exited;
+      return out.trim();
+    };
+    const refused = await runIt({});
+    expect(refused).toStartWith("REFUSED refusing to write ");
+    expect(refused).toContain("SPECDRIVEN_HOME");
+    expect(await readFile(ownFile, "utf8")).toBe(OWN);
+    // With a home of its own the same run saves, there.
+    await mkdir(home, { recursive: true });
+    await writeFile(join(home, "settings.yaml"), "dataRepo: /sandbox\n");
+    expect(await runIt({ SPECDRIVEN_HOME: home })).toBe("WROTE");
+    expect(await readFile(join(home, "settings.yaml"), "utf8")).toContain("/tmp/a-test");
+    expect(await readFile(ownFile, "utf8")).toBe(OWN);
   });
 });

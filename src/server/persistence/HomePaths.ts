@@ -16,6 +16,12 @@ export interface HomePathsShape {
   readonly userHome: Effect.Effect<string>;
   /** True when this process keeps its settings in the home file only — the desktop app. */
   readonly homeSettingsOnly: Effect.Effect<boolean>;
+  /**
+   * True in a test run: `bun test` sets NODE_ENV to "test", and what a test
+   * starts inherits it. Such a run never writes the user's own settings file
+   * (Settings.ts). A released build has NODE_ENV compiled in as "production".
+   */
+  readonly testRun: Effect.Effect<boolean>;
 }
 
 export class HomePaths extends Context.Service<HomePaths, HomePathsShape>()(
@@ -29,6 +35,7 @@ export class HomePaths extends Context.Service<HomePaths, HomePathsShape>()(
     appHome: Effect.sync(() => process.env.SPECDRIVEN_HOME || join(homedir(), STATE_DIR)),
     userHome: Effect.sync(() => homedir()),
     homeSettingsOnly: Effect.sync(() => process.env[HOME_SETTINGS_ENV] === "1"),
+    testRun: Effect.sync(() => process.env.NODE_ENV === "test"),
   });
 
   /** Fixed places, for a test or a tool that brings its own. */
@@ -36,11 +43,13 @@ export class HomePaths extends Context.Service<HomePaths, HomePathsShape>()(
     readonly appHome: string;
     readonly userHome?: string;
     readonly homeSettingsOnly?: boolean;
+    readonly testRun?: boolean;
   }): Layer.Layer<HomePaths> {
     return Layer.succeed(this, {
       appHome: Effect.succeed(paths.appHome),
       userHome: Effect.succeed(paths.userHome ?? paths.appHome),
       homeSettingsOnly: Effect.succeed(paths.homeSettingsOnly ?? false),
+      testRun: Effect.succeed(paths.testRun ?? false),
     });
   }
 }

@@ -129,8 +129,32 @@ export class InvalidSecretName
   }
 }
 
+/**
+ * A test run was about to write the user's own settings file,
+ * ~/.specdriven/settings.yaml: it runs without a home of its own
+ * ($SPECDRIVEN_HOME), which a test preload sets. Saving would replace the
+ * settings of the installed app with a test's.
+ */
+export class TestRunSettingsWrite
+  extends Data.TaggedError("TestRunSettingsWrite")<{ readonly path: string }>
+  implements Throwable
+{
+  override get message(): string {
+    return (
+      `refusing to write ${this.path} from a test run (NODE_ENV=test): it is the user's own settings file. ` +
+      "Set SPECDRIVEN_HOME to a folder of the test's own — the test preload does (tests/helpers/preload.ts, " +
+      "a plugin's test/preload.ts), and it is loaded only when `bun test` runs in the folder that holds its bunfig.toml."
+    );
+  }
+
+  toThrowable(): unknown {
+    return new Error(this.message);
+  }
+}
+
 export type PersistenceError =
   | FileIoError
+  | TestRunSettingsWrite
   | InvalidDocPath
   | DocumentRejected
   | BackendError

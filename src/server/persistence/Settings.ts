@@ -6,13 +6,14 @@
 // Reads never fail: no settings file anywhere is empty state, and a file
 // that is there but does not parse is empty state too, not a reason to look
 // elsewhere — the user's own settings must not be silently overridden. A
-// write can fail, with a FileIoError.
+// write can fail, with a FileIoError — and is refused in a test run that
+// would write the user's own home file (TestRunSettingsWrite).
 //
 // src/server/state.ts is the Promise form of this service.
 
 import { Context, Effect, Layer } from "effect";
 import { FileSystem } from "effect/FileSystem";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { isYamlPath, parseSettingsText, serializeSettings } from "../settingsFormat";
 import {
   APP_PACKAGE_NAME,
@@ -22,13 +23,14 @@ import {
   normalizeDataRepo,
   normalizeRecentFolders,
   SETTINGS_VERSION,
+  STATE_DIR,
   STATE_FILE,
   statePath,
   upgradeSettings,
   type SettingsFileView,
   type SpecDrivenState,
 } from "../settingsModel";
-import type { FileIoError } from "./errors";
+import { TestRunSettingsWrite, type FileIoError } from "./errors";
 import * as Files from "./Files";
 import { HomePaths } from "./HomePaths";
 
@@ -49,7 +51,7 @@ export interface SettingsShape {
   /** The settings: the project file wins, the home one is the fallback. */
   readonly read: (rootDir: string) => Effect.Effect<SpecDrivenState>;
   /** Write back to whichever settings file `read` would pick up; with none anywhere, the project one. */
-  readonly write: (state: SpecDrivenState, rootDir: string) => Effect.Effect<void, FileIoError>;
+  readonly write: (state: SpecDrivenState, rootDir: string) => Effect.Effect<void, FileIoError | TestRunSettingsWrite>;
   /** The directory holding the settings file `write` would write to. */
   readonly directory: (rootDir: string) => Effect.Effect<string>;
   /** The user's home settings file as written — no upgrade, no normalizing. */
@@ -130,13 +132,32 @@ const make = Effect.gen(function* () {
     });
 
   /**
+   * A test run never saves into the user's own ~/.specdriven. A test that
+   * runs without a home of its own ($SPECDRIVEN_HOME, set by the test
+   * preload) falls through to the home file, and replaced the settings of
+   * the installed app — folder list and all — with its own few keys
+   * (2026-11-09; 2026-12-18 from a plugin's tests run outside the plugin's
+   * folder, where no bunfig.toml loads the preload). It fails here instead.
+   */
+  const refuseFromTestRun = (yamlPath: string): Effect.Effect<void, TestRunSettingsWrite> =>
+    Effect.gen(function* () {
+      if (!(yield* home.testRun)) return;
+      const own = resolve(yield* home.userHome, STATE_DIR);
+      if (resolve(dirname(yamlPath)) === own) return yield* new TestRunSettingsWrite({ path: yamlPath });
+    });
+
+  /**
    * Saves settings as the settings.yaml at yamlPath. A settings.json the
    * folder still kept its settings in is then set aside as settings.json.bak,
    * so one file holds the settings; one lying beside a settings.yaml that was
    * already there was not being read, and stays as it is.
    */
-  const saveSettings = (yamlPath: string, state: SpecDrivenState): Effect.Effect<void, FileIoError> =>
+  const saveSettings = (
+    yamlPath: string,
+    state: SpecDrivenState,
+  ): Effect.Effect<void, FileIoError | TestRunSettingsWrite> =>
     Effect.gen(function* () {
+      yield* refuseFromTestRun(yamlPath);
       const hadYaml = yield* isFile(yamlPath);
       // Settings the app made from nothing — a first run has no file to read
       // a version from — are in this app's format, and the file says so: a
@@ -174,7 +195,7 @@ const make = Effect.gen(function* () {
       return (path && (yield* readFrom(path))) || {};
     });
 
-  const write = (state: SpecDrivenState, rootDir: string): Effect.Effect<void, FileIoError> =>
+  const write = (state: SpecDrivenState, rootDir: string): Effect.Effect<void, FileIoError | TestRunSettingsWrite> =>
     Effect.gen(function* () {
       const homePath = yield* homeStatePath;
       if (yield* homeSettingsOnly(rootDir)) {
