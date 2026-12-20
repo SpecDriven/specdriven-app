@@ -5,7 +5,11 @@
 // installed, is installed the way Settings → Plugins would — once. What was
 // installed this way is remembered in the profile section, so a plugin the
 // user removed is not installed again; a start that cannot reach the
-// marketplace installs nothing and says so in the log. Not in the hosted
+// marketplace installs nothing and says so in the log. A row the index
+// tags `experimental` is never installed this way, nor offered: the user
+// picks it in the marketplace list (specs/app/plugins.feature.md "Plugins
+// are classified by tags, and the experimental ones are listed when asked
+// for"). Not in the hosted
 // app, and not in the demo, whose agent is its own simulation. Called from
 // applyStartupState (src/server/api.ts) without being awaited, after the
 // marketplaces are pulled when any external plugin is installed
@@ -27,6 +31,7 @@ import { profileManifests, retiredManifests } from "../builtin/manifests";
 import {
   DEFAULT_MARKETPLACES,
   isDefaultMarketplace,
+  isExperimental,
   marketplaceEntries,
   pluginUpdates,
   type InstalledForUpdate,
@@ -213,6 +218,11 @@ export async function ensureCommandPlugins(
     }
     for (const row of plugins) {
       if (!row.agent) continue;
+      // Experimental: installed when the user picks it in the marketplace, never unasked.
+      if (isExperimental(row)) {
+        result.skipped.push({ name: row.name, why: "experimental" });
+        continue;
+      }
       if (present.includes(row.name)) {
         result.skipped.push({ name: row.name, why: "installed" });
         continue;
@@ -334,6 +344,7 @@ export async function agentOffers(
   for (const { entry, index } of await cachedMarketplaceIndexes(marketplaces)) {
     for (const row of index.plugins) {
       if (!row.agent || registered.includes(row.agent.id)) continue;
+      if (isExperimental(row)) continue; // listed in the marketplace once its tag is picked
       if (offers.some((o) => o.plugin === row.name)) continue;
       offers.push({
         plugin: row.name,

@@ -810,7 +810,10 @@ git access (Settings → Git).
 
 - \`marketplace.json\` — the index: the marketplace's name and owner, and one
   row per plugin with its \`name\` (the plugin's manifest id), \`source\`,
-  \`description\`, \`version\`, \`category\` and plugin \`api\`.
+  \`description\`, \`version\`, \`category\`, \`tags\` and plugin \`api\`. A tag
+  is a lowercase word the app shows on the row and filters the list by; a
+  plugin tagged \`experimental\` is listed only once that tag is picked, and
+  CI builds it only when a change touches it, nightly, or when run by hand.
 - \`plugins/<name>/\` — a plugin's sources, listed in the index with the
   source \`./plugins/<name>\`. A row can name a plugin in a repository of its
   own instead: a git url and the \`ref\` to pin it to.
