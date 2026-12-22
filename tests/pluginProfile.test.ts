@@ -221,6 +221,35 @@ test("a self-enabling plugin an older file's list carried over stays off once sw
   expect(await enabledIds()).toEqual(kept);
 });
 
+// Installed, it is on by its manifest's default before anything switches it
+// on for itself, so nothing is recorded until it goes off: that has to be
+// recorded for it as for a built-in, or the next start turns it back on.
+test("an installed self-enabling plugin stays off once switched off", async () => {
+  const a = join(root, "repo-a");
+  await mkdir(a);
+  const pal = join(home, "plugins", "pal");
+  await mkdir(join(pal, "dist"), { recursive: true });
+  await writeFile(
+    join(pal, "package.json"),
+    JSON.stringify({
+      name: "pal",
+      version: "0.1.0",
+      type: "module",
+      specdriven: { id: "pal", api: "1", client: "./dist/client.js", defaultEnabled: true, autoEnable: true },
+    }),
+  );
+  await writeFile(join(pal, "dist", "client.js"), `export default { name: "pal", apply() {} };`);
+  await writeState({ reloadFrequencySeconds: 0, dataRepo: a }, root);
+  await applyStartupState();
+  const on = await enabledIds();
+  expect(on).toContain("pal");
+
+  const kept = on.filter((id) => id !== "pal");
+  expect((await put({ plugins: { enabled: kept } })).status).toBe(200);
+  await applyStartupState();
+  expect(await enabledIds()).toEqual(kept);
+});
+
 // The file this app writes when it records a folder says it keeps
 // per-folder lists, so a restart never reads it as an older file.
 test("a folder picked in this app still shows Specs alone after a restart", async () => {

@@ -308,6 +308,7 @@ import { homedir } from "node:os";
 import { basename, isAbsolute, join, resolve } from "node:path";
 import { bodyOf, json, type Handler, type Params } from "./http";
 import {
+  externalManifests,
   importReaders,
   notifyDocumentsChange,
   notifyPluginChange,
@@ -2082,7 +2083,9 @@ const putState: Handler = async (req) => {
     enabled = withPlugin(enabled, manifest.id, body[key] as boolean);
   }
   if (migrateProfile(raw, profileManifests) || !sameProfile(enabled, before)) {
-    writeProfile(raw, enabled, profileManifests);
+    // The installed plugins with the built-in ones: one that switches itself
+    // on is recorded as switched off here, or the next start undoes it.
+    writeProfile(raw, enabled, [...profileManifests, ...externalManifests()]);
   }
   // The special folders (specs/app/roadmap.feature.md "Create roadmap folder
   // if necessary", specs/app/tasks.feature.md) are made below when their
