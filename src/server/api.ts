@@ -336,6 +336,7 @@ import {
 } from "../plugins/host/autoInstall";
 import { marketplaceEntries, marketplaceRef, withDefaultMarketplaces } from "../plugins/marketplace";
 import { marketplaceRoutes } from "../plugins/host/marketplace";
+import { imagePluginsHome } from "../plugins/host/sources";
 import {
   PROFILE_KEY,
   legacyFields,
@@ -902,7 +903,8 @@ async function persistAutoInstalled(s: Record<string, unknown>): Promise<void> {
  * (specs/external-links/confluence-wiki.feature.md "An app that had
  * Confluence on installs it from the marketplace") — then mount what
  * arrived: at start, or, with `ids`, for a switch just turned on, whatever
- * was installed before. Same gates as the agent plugins.
+ * was installed before. One for everyone (manifest.ts autoInstall) comes at
+ * start whatever the profiles say. Same gates as the agent plugins.
  */
 async function installRetiredPlugins(state: SpecDrivenState, ids?: readonly string[]): Promise<void> {
   if (!startupReachesMarketplaces()) return;
@@ -1127,6 +1129,8 @@ async function syncHostPlugins(state: SpecDrivenState, opts: { seed?: boolean } 
   const open = workspaces();
   // A hosted worker shares its container with other users' workers, so it
   // runs the built-in plugins alone: a plugin folder is code (hostedMode.ts).
+  // Beside them, the browser halves the image carries (sources.ts
+  // imagePluginsHome), which the worker serves and does not run.
   // The read-only site reads its own home's plugins folder, like the demo —
   // what it installed from the marketplace at start (readOnly.ts
   // installReadOnlyPlugins) — and never its data folder, which is whatever
@@ -1135,6 +1139,7 @@ async function syncHostPlugins(state: SpecDrivenState, opts: { seed?: boolean } 
     // The folder's first look at its data, for the calls that open it.
     seed: opts.seed === true,
     sources: !isHostedMode(),
+    image: isHostedMode() ? imagePluginsHome() : null,
     paths: !isDemoMode() && !isReadOnlyMode(),
     dataDir: isDemoMode() || isReadOnlyMode() ? null : await currentDataDir(),
     ...(open.length > 0

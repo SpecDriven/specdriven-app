@@ -175,6 +175,25 @@ the platform and are in force only where it is there.
 | **Each worker confines itself before it starts.** A launcher applies Landlock (the worker may read the system and the app's code, write its own five folders and nothing else, `/tmp` included, and connect to one TCP port) and seccomp (no call that reaches another process, a mount, a namespace or the kernel, and no socket but a unix one or plain TCP). Then it becomes the worker, which keeps every rule. | 8 | `src/gateway/launcher.ts`, `sandbox.ts` |
 | **One way out.** The gateway runs a proxy on a local port that lets a connection through to `github.com` and `api.github.com` and refuses the rest. Git and the app's own requests go through it. That port is the one a worker may connect to. | 8 | `src/gateway/egress.ts` |
 
+### Plugins the image carries
+
+A worker runs no plugin's code. It can serve some, to the browser: the image
+may name a folder of its own in `SPECDRIVEN_IMAGE_PLUGINS`
+(`imagePluginsHome` in `src/plugins/host/sources.ts`), and a worker reads the
+plugins in that folder and in no other.
+
+- **The operator picks them.** The folder is part of the image, owned by root
+  and outside every person's home. A worker can read it, as it reads the
+  app's own code, and cannot change it. The plugin folders a person or a
+  repository could write to are still never read.
+- **Browser halves only.** A plugin whose manifest names a server half is
+  refused, whatever else it holds, so nothing in the folder runs in a worker.
+- **The page treats them as before.** Their script comes from this host and
+  runs under the policy above, as a built-in's does. Row 10 is no wider: a
+  worker under attack could already answer a plugin's url with its own script.
+
+The tests are in `tests/imagePlugins.test.ts`.
+
 ### How the policy on the app's pages was tried
 
 Screen by screen, in a browser, with the policy enforced: the real build of

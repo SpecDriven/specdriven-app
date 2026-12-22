@@ -22,6 +22,9 @@
 // marketplace") are installed the same way where a profile has them on:
 // at start — once, remembered on success, so a start that could not reach
 // the marketplace tries again next time — and when their switch goes on.
+// One flagged `"everyone"` is installed at start whatever the profiles say
+// (specs/app/plugins.feature.md "A plugin everyone had is installed on the
+// first start"), just as once.
 
 import { which } from "../../server/run";
 import type { AgentOffer } from "../../server/agentTypes";
@@ -85,6 +88,8 @@ export interface AutoInstallDeps {
   /** Pull the marketplaces; default: loadMarketplaces with a refresh. */
   refresh?: (entries: readonly MarketplaceRef[]) => Promise<{ name: string; error?: string }[]>;
   log?: (line: string) => void;
+  /** The retired built-ins; default: src/plugins/builtin/manifests.ts retiredManifests. */
+  retired?: readonly PluginManifest[];
 }
 
 // Injection seam (the folderChooser pattern): what the start's install
@@ -253,18 +258,21 @@ export async function ensureCommandPlugins(
 
 /**
  * Install the retired built-ins flagged `autoInstall` that a profile has on
- * and no plugin folder holds, from the first marketplace whose index lists
- * them by id. At start (the default) an id already installed this way once
- * is left alone — the user may have removed it since; `again` installs the
- * named ids regardless, for a switch the user just turned on. An id is
- * remembered only once it is installed, so a marketplace that cannot be
- * reached, or does not list it yet, means another try next start. The
- * caller rescans the plugins afterwards.
+ * — or, flagged `"everyone"`, whatever the profiles say — and no plugin
+ * folder holds, from the first marketplace whose index lists them by id. At
+ * start (the default) an id already installed this way once is left alone —
+ * the user may have removed it since; `again` installs the named ids
+ * regardless, for a switch the user just turned on. An id is remembered only
+ * once it is installed, so a marketplace that cannot be reached, or does not
+ * list it yet, means another try next start. One for everyone that is there
+ * already is remembered too: it is wanted whatever the lists say, so its
+ * removal later would otherwise bring it back. The caller rescans the
+ * plugins afterwards.
  */
 export async function ensureRetiredPlugins(
   state: State,
   persist: (state: State) => Promise<void>,
-  deps: AutoInstallDeps & { retired?: readonly PluginManifest[] } = {},
+  deps: AutoInstallDeps = {},
   opts: { ids?: readonly string[]; again?: boolean } = {},
 ): Promise<AutoInstallResult> {
   const log = deps.log ?? ((line) => console.log(`[plugins] ${line}`));
@@ -274,7 +282,8 @@ export async function ensureRetiredPlugins(
     (m) =>
       m.autoInstall &&
       (!opts.ids || opts.ids.includes(m.id)) &&
-      onInAnyProfile(state, m.id, deps.retired ? [...profileManifests, ...deps.retired] : profileManifests),
+      (m.autoInstall === "everyone" ||
+        onInAnyProfile(state, m.id, deps.retired ? [...profileManifests, ...deps.retired] : profileManifests)),
   );
   if (wanted.length === 0) return result;
   const present = await (
@@ -282,12 +291,21 @@ export async function ensureRetiredPlugins(
     (async () => (await discoverPlugins({ dataDir: null, paths: [], appVersion })).filter((p) => !p.error).map((p) => p.id))
   )();
   const due: PluginManifest[] = [];
+  let changed = false;
   for (const m of wanted) {
-    if (present.includes(m.id)) result.skipped.push({ name: m.id, why: "installed" });
-    else if (!opts.again && before.includes(m.id)) result.skipped.push({ name: m.id, why: "removed by the user" });
+    if (present.includes(m.id)) {
+      result.skipped.push({ name: m.id, why: "installed" });
+      if (m.autoInstall === "everyone" && !before.includes(m.id)) {
+        rememberAutoInstalled(state, m.id);
+        changed = true;
+      }
+    } else if (!opts.again && before.includes(m.id)) result.skipped.push({ name: m.id, why: "removed by the user" });
     else due.push(m);
   }
-  if (due.length === 0) return result;
+  if (due.length === 0) {
+    if (changed) await persist(state);
+    return result;
+  }
   const marketplaces = deps.marketplaces ?? marketplaceEntries(profileSection(state));
   const install = deps.install ?? confirmInstall;
   const indexes =
@@ -299,7 +317,6 @@ export async function ensureRetiredPlugins(
         ...(m.error ? { error: m.error } : {}),
       })));
   const read = await indexes(marketplaces);
-  let changed = false;
   for (const m of due) {
     const from = read.find((r) => !r.error && r.plugins.some((row) => row.name === m.id));
     if (!from) {
@@ -307,7 +324,7 @@ export async function ensureRetiredPlugins(
       result.errors.push(...unreachable.filter((e) => !result.errors.includes(e)));
       result.skipped.push({ name: m.id, why: "in no marketplace" });
       log(
-        `${m.displayName} was on but is no longer built in, and no marketplace lists \`${m.id}\`` +
+        `${reasonFor(m)}, and no marketplace lists \`${m.id}\`` +
           (unreachable.length > 0 ? ` (not reachable: ${unreachable.join("; ")})` : "") +
           "; trying again next start",
       );
@@ -318,7 +335,7 @@ export async function ensureRetiredPlugins(
       rememberAutoInstalled(state, m.id);
       changed = true;
       result.installed.push(m.id);
-      log(`installed ${m.id} from ${from.entry.name}: ${m.displayName} was on, and is no longer built in`);
+      log(`installed ${m.id} from ${from.entry.name}: ${reasonFor(m)}`);
     } catch (e) {
       result.errors.push(`${m.id}: ${(e as Error).message}`);
       log(`could not install ${m.id} from ${from.entry.name}: ${(e as Error).message}; trying again next start`);
@@ -326,6 +343,13 @@ export async function ensureRetiredPlugins(
   }
   if (changed) await persist(state);
   return result;
+}
+
+/** Why a retired built-in is installed unasked, for the log. */
+function reasonFor(m: PluginManifest): string {
+  return m.autoInstall === "everyone"
+    ? `${m.displayName} comes with the app and is no longer built in`
+    : `${m.displayName} was on and is no longer built in`;
 }
 
 /**

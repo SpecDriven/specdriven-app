@@ -59,12 +59,13 @@ import {
 import {
   PROFILE_KEY,
   dropPlugin,
+  forgetPlugin,
   readProfile,
   sameProfile,
   withPluginAndProviders,
   writeProfile,
 } from "../profile";
-import { externalPlugin, notifyPluginChange, pluginStates, rebuildPlugin, rescanPlugins, type PluginState } from "./loader";
+import { externalManifests, externalPlugin, notifyPluginChange, pluginStates, rebuildPlugin, rescanPlugins, type PluginState } from "./loader";
 import { marketplacesHome, pluginsHome, readPluginFolder, safeId } from "./sources";
 import { unzipInto } from "./zip";
 
@@ -611,7 +612,9 @@ async function installedPlugin(id: string): Promise<InstalledPlugin | null> {
     throw new Error(
       known.source === "path"
         ? `${id} is a linked folder; unlink it before installing it from the marketplace`
-        : `${id} came with the data folder; delete it from the repository before installing it from the marketplace`,
+        : known.source === "image"
+          ? `${id} comes with this server; its operator updates it`
+          : `${id} came with the data folder; delete it from the repository before installing it from the marketplace`,
     );
   }
   // A folder named by hand may carry the id too: the loader knows its dir.
@@ -735,7 +738,9 @@ export async function removePluginFolder(id: string): Promise<string> {
       throw new Error(
         known.source === "path"
           ? `${id} is a linked folder; unlink it instead of removing it`
-          : `${id} came with the data folder; delete it from the repository instead`,
+          : known.source === "image"
+            ? `${id} comes with this server; its operator removes it`
+            : `${id} came with the data folder; delete it from the repository instead`,
       );
     }
     await assertUnderHome(known.dir);
@@ -1000,11 +1005,7 @@ export function marketplaceRoutes(deps: MarketplaceRouteDeps): {
           // `seen`, the rescan adopts the new folder and switches it on
           // when its manifest says so, unless it is on already.
           const state = await deps.readState();
-          const section = state[PROFILE_KEY] as Record<string, unknown> | undefined;
-          if (section && Array.isArray(section.seen) && section.seen.includes(id)) {
-            section.seen = section.seen.filter((x) => x !== id);
-            await deps.persist(state);
-          }
+          if (forgetPlugin(state, id, "open")) await deps.persist(state);
         }
         await rescanPlugins();
         // On, it brings its providers on with it, as its switch would: one
@@ -1057,16 +1058,12 @@ export function marketplaceRoutes(deps: MarketplaceRouteDeps): {
       // adopting it afresh), so a later reinstall goes on again.
       // Every data folder's list drops it, not just the open one's.
       const state = await deps.readState();
-      dropPlugin(state, id, profileManifests);
+      dropPlugin(state, id, [...profileManifests, ...externalManifests()]);
       await deps.persist(state);
       await rescanPlugins();
       const dir = await removePluginFolder(id);
       const after = await deps.readState();
-      const section = after[PROFILE_KEY] as Record<string, unknown> | undefined;
-      if (section && Array.isArray(section.seen)) {
-        section.seen = section.seen.filter((x) => x !== id);
-        await deps.persist(after);
-      }
+      if (forgetPlugin(after, id, "every")) await deps.persist(after);
       await rescanPlugins();
       notifyPluginChange();
       return json({ ok: true, id, dir });

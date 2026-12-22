@@ -25,6 +25,7 @@ import {
   profileRepo,
   readProfile,
   seedFromData,
+  switchedOffHere,
   writeProfile,
 } from "../profile";
 import aiRoutes from "../builtin/ai/host";
@@ -311,6 +312,13 @@ export interface SyncOptions {
    * in the hosted demo, whose plugins are its home folder's alone.
    */
   paths?: boolean;
+  /**
+   * A hosted worker's one plugin folder, the image's (sources.ts
+   * imagePluginsHome), read in place of every other. Its plugins are
+   * browser halves alone, served from where they lie: a worker runs no
+   * plugin's code (docs/hosted-tenant-isolation.md).
+   */
+  image?: string | null;
   /** The data repo, for its own plugins folder; null when none is configured. */
   dataDir?: string | null;
   /**
@@ -377,8 +385,9 @@ export function syncPlugins(
       }
     }
 
-    if (options.sources) {
+    if (options.sources || options.image) {
       const found = await discoverPlugins({
+        image: options.image ?? null,
         dataDir: here,
         dataDirs,
         paths: options.paths === false ? [] : sourcePaths(section),
@@ -393,7 +402,9 @@ export function syncPlugins(
       // device, remembers the adoption, so other folders list it off. One the
       // list names already — a retired built-in the app installed because it
       // was on (src/plugins/host/autoInstall.ts) — is seen too, or removing
-      // it would adopt it afresh while its folder is still there.
+      // it would adopt it afresh while its folder is still there. One this
+      // folder had on and switched off — a built-in before it was a folder —
+      // stays off.
       let adoptedNew = false;
       for (const entry of adopted) {
         if (!entry.manifest || entry.error || !entry.trusted) continue;
@@ -401,7 +412,8 @@ export function syncPlugins(
         if (!visibleIn(entry, here)) continue;
         if (seen.includes(entry.id)) continue;
         seen.push(entry.id);
-        if (entry.manifest.defaultEnabled && !enabled.includes(entry.id)) enabled = [...enabled, entry.id];
+        const goesOn = entry.manifest.defaultEnabled && !switchedOffHere(state, entry.manifest, enabled);
+        if (goesOn && !enabled.includes(entry.id)) enabled = [...enabled, entry.id];
         adoptedNew = true;
       }
       if (adoptedNew) {
@@ -409,7 +421,7 @@ export function syncPlugins(
         (state[PROFILE_KEY] as Record<string, unknown>).seen = seen;
         changed = true;
       }
-      watchFolders(options);
+      if (options.sources) watchFolders(options);
     } else {
       await absorbDiscovered([], [], dataDirs);
     }
@@ -697,7 +709,8 @@ function externalState(entry: External, enabled: boolean): PluginState {
     version: entry.manifest?.version ?? "",
     builtin: false,
     source: entry.source,
-    dir: entry.dir,
+    // The image's folder is the operator's, and nothing to a person using it.
+    ...(entry.source === "image" ? {} : { dir: entry.dir }),
     installed: true,
     trusted: entry.trusted,
     enabled,
@@ -796,7 +809,7 @@ async function absorbDiscovered(
   for (const plugin of found) {
     const isTrusted = plugin.source !== "repo" || trusted.includes(plugin.dir);
     const shadowed = builtinManifests.some((m) => m.id === plugin.id);
-    const error = shadowed ? `The id "${plugin.id}" belongs to a built-in plugin` : plugin.error;
+    const error = shadowed ? `The id "${plugin.id}" belongs to a built-in plugin` : (plugin.error ?? imageRefusal(plugin));
     if (shadowed && !external.has(plugin.id)) console.error(`[plugins] ${plugin.dir}: ${error}`);
     let entry = external.get(plugin.id);
     if (entry && entry.dir === plugin.dir) {
@@ -833,6 +846,13 @@ async function absorbDiscovered(
     adopted.push(entry);
   }
   return adopted;
+}
+
+/** Why a plugin the hosted image carries is not loaded, or undefined: a worker runs no plugin's code. */
+function imageRefusal({ source, manifest }: DiscoveredPlugin): string | undefined {
+  return source === "image" && (manifest?.host || manifest?.src?.host)
+    ? "It has a server half, and the hosted app loads browser halves only"
+    : undefined;
 }
 
 /** Drop an external plugin: unmount it and take its prefixes and watcher away. */
@@ -903,8 +923,9 @@ async function ensureBuilt(entry: External): Promise<Built> {
   // A marketplace install ships `dist/` and comes without its dependencies,
   // so it loads what it ships; building from `src` is for a plugin under
   // development (roadmap/plugin-architecture.md "Building").
+  const inPlace = entry.source === "image";
   const buildable =
-    canBuild() && !entry.install && !!manifest.src && !!(manifest.src.host || manifest.src.client);
+    canBuild() && !entry.install && !inPlace && !!manifest.src && !!(manifest.src.host || manifest.src.client);
   const inputs: string[] = ["package.json"];
   const lazy = Object.entries((buildable ? manifest.src!.lazy : manifest.lazy) ?? {});
   if (buildable) {
@@ -919,6 +940,17 @@ async function ensureBuilt(entry: External): Promise<Built> {
   }
   const rev = await revisionOf(entry.dir, inputs);
   if (entry.build?.rev === rev) return entry.build;
+
+  if (inPlace) {
+    // The image's files never change under a running worker, so they are
+    // served from there: a copy would cost every person's folder its size.
+    const clientFile = join(entry.dir, manifest.client!);
+    const lazyFiles = Object.fromEntries(lazy.map(([name, file]) => [name, join(entry.dir, file)]));
+    await checkLazyParts(lazyFiles);
+    entry.build = { rev, hostFile: null, clientFile, clientCode: await readClientHalf(clientFile), lazyFiles };
+    entry.error = entry.discoveryError;
+    return entry.build;
+  }
 
   const outDir = join(pluginBuildHome(), safeId(entry.id), rev);
   const hostFile = join(outDir, "host.js");
@@ -942,23 +974,34 @@ async function ensureBuilt(entry: External): Promise<Built> {
     }
     // Checked once per build — a part can be many megabytes — so a refused
     // build is not kept, or the next start would find it here and take it.
-    for (const [name, file] of Object.entries(lazyFiles)) {
-      const reason = browserBundleReason(await readFile(file, "utf8"));
-      if (!reason) continue;
+    try {
+      await checkLazyParts(lazyFiles);
+    } catch (e) {
       await rm(outDir, { recursive: true, force: true });
-      throw new Error(`${name}: ${reason}`);
+      throw e;
     }
   }
-  let clientCode: string | null = null;
-  if (wantClient) {
-    clientCode = await readFile(clientFile, "utf8");
-    const reason = browserBundleReason(clientCode);
-    if (reason) throw new Error(reason);
-  }
+  const clientCode = wantClient ? await readClientHalf(clientFile) : null;
   entry.build = { rev, hostFile: wantHost ? hostFile : null, clientFile: wantClient ? clientFile : null, clientCode, lazyFiles };
   entry.error = entry.discoveryError;
   void pruneBuilds(safeId(entry.id), rev);
   return entry.build;
+}
+
+/** Throws for an on-demand part the page could not run. */
+async function checkLazyParts(files: Record<string, string>): Promise<void> {
+  for (const [name, file] of Object.entries(files)) {
+    const reason = browserBundleReason(await readFile(file, "utf8"));
+    if (reason) throw new Error(`${name}: ${reason}`);
+  }
+}
+
+/** A browser half's code, once it is known to run in the page. */
+async function readClientHalf(file: string): Promise<string> {
+  const code = await readFile(file, "utf8");
+  const reason = browserBundleReason(code);
+  if (reason) throw new Error(reason);
+  return code;
 }
 
 /** Why the page could not run a browser bundle, or null. */

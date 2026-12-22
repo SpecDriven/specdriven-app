@@ -45,8 +45,13 @@ export interface PluginManifest {
    * switch stayed in Settings, Jira, whose import dialog stayed in the core,
    * and Confluence, whose link did too; the Event Models wait for "Find in
    * marketplace" instead.
+   *
+   * `"everyone"` installs it whether or not a profile has it on, new
+   * installs included: for a module everyone had, whose absence would be a
+   * loss (specs/app/plugins.feature.md "A plugin everyone had is installed
+   * on the first start"). Once — removed since, it stays removed.
    */
-  autoInstall?: boolean;
+  autoInstall?: boolean | "everyone";
   /**
    * Url prefixes the plugin's views live under (`/tests`). The server serves
    * the app shell for them whether or not the plugin is on, so a deep link

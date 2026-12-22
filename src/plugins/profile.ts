@@ -405,6 +405,44 @@ export function autoEnablePlugins(
 }
 
 /**
+ * Whether the open folder had a self-enabling plugin on before and has it
+ * off now: switched off there, which finding the plugin anew — a built-in
+ * that came back as a folder — does not undo (src/plugins/host/loader.ts).
+ */
+export function switchedOffHere(state: State, manifest: PluginManifest, enabled: readonly string[]): boolean {
+  const repo = profileRepo(state);
+  return !!manifest.autoEnable && !!repo && !enabled.includes(manifest.id) && autoEnabledIn(state, repo).includes(manifest.id);
+}
+
+/**
+ * Forget that a plugin was here — found on this device, and switched on by
+ * itself in the open folder or, removed for all of them (dropPlugin), in
+ * every folder — so that installing it again puts it on as a first install
+ * does. Returns whether the settings changed.
+ */
+export function forgetPlugin(state: State, id: string, folders: "open" | "every"): boolean {
+  const current = section(state);
+  const seen = idList(current.seen);
+  const open = profileRepo(state);
+  const repos = (folders === "every" ? Object.keys(repoLists(state)) : open ? [open] : []).filter((repo) =>
+    autoEnabledIn(state, repo).includes(id),
+  );
+  if (!seen?.includes(id) && repos.length === 0) return false;
+  const lists = { ...repoLists(state) };
+  for (const repo of repos) {
+    const { autoEnabled: _marks, ...entry } = lists[repo] as Record<string, unknown>;
+    const rest = autoEnabledIn(state, repo).filter((x) => x !== id);
+    lists[repo] = rest.length > 0 ? { ...entry, autoEnabled: rest } : entry;
+  }
+  state[PROFILE_KEY] = {
+    ...current,
+    ...(seen ? { seen: seen.filter((x) => x !== id) } : {}),
+    ...(repos.length > 0 ? { repos: lists } : {}),
+  };
+  return true;
+}
+
+/**
  * Whether a settings file has a plugin on anywhere: the open folder's list
  * as it reads (an older file's switches included), the device-wide list, any
  * folder's list, or a legacy switch still in the file — what makes a
@@ -421,7 +459,10 @@ export function onInAnyProfile(state: State, id: string, manifests: readonly Plu
 
 /**
  * Take a plugin off every folder's list (and the device-wide one) — an
- * uninstalled plugin is gone wherever it was on.
+ * uninstalled plugin is gone wherever it was on. For one that switches
+ * itself on, each folder is marked as having had it: its files are still
+ * there as the lists are read next, and it would otherwise go back on as it
+ * is removed. forgetPlugin takes the marks away once the files are gone.
  */
 export function dropPlugin(state: State, id: string, manifests: readonly PluginManifest[]): void {
   migrateProfile(state, manifests);
@@ -429,10 +470,17 @@ export function dropPlugin(state: State, id: string, manifests: readonly PluginM
   const next: Record<string, unknown> = { ...current };
   const device = idList(current.enabled);
   if (device) next.enabled = device.filter((x) => x !== id);
+  const marks = manifests.some((m) => m.id === id && m.autoEnable);
   const lists: Record<string, unknown> = {};
   for (const [repo, entry] of Object.entries(repoLists(state))) {
     const list = repoProfile(state, repo);
-    lists[repo] = list ? { ...(entry as object), enabled: list.filter((x) => x !== id) } : entry;
+    lists[repo] = list
+      ? {
+          ...(entry as object),
+          enabled: list.filter((x) => x !== id),
+          ...(marks ? { autoEnabled: dedupe([...autoEnabledIn(state, repo), id]) } : {}),
+        }
+      : entry;
   }
   if (current.repos !== undefined) next.repos = lists;
   state[PROFILE_KEY] = next;
