@@ -732,6 +732,11 @@ export function externalPluginIds(): string[] {
   return [...external.keys()];
 }
 
+/** The manifests of the plugins installed from folders, for what is written in the profile (writeProfile). */
+export function externalManifests(): PluginManifest[] {
+  return [...external.values()].flatMap((e) => (e.manifest ? [e.manifest] : []));
+}
+
 /** The bundle route's url for a plugin's browser half at a revision. */
 export function clientUrl(id: string, rev: string): string {
   return `/plugins/${encodeURIComponent(id)}/client.js?rev=${rev}`;
