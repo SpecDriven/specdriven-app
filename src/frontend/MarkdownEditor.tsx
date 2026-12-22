@@ -1,5 +1,5 @@
 import { createPortal } from "react-dom";
-import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, KeyboardEvent, ReactElement, ReactNode } from "react";
 import {
   AArrowDown,
@@ -15,11 +15,9 @@ import {
   Link,
   List,
   ListOrdered,
-  PencilRuler,
   Quote,
   Redo2,
   Search,
-  SquarePen,
   Table,
   Undo2,
 } from "lucide-react";
@@ -42,10 +40,6 @@ import {
   toggleLinePrefix,
 } from "./markdown";
 import type { Edit } from "./markdown";
-import { diagramName, isDiagram, isExcalidrawFile } from "./excalidraw/diagram";
-import type { ExcalidrawEdit } from "./excalidraw/ExcalidrawPane";
-import { canMarkUp } from "./excalidraw/markup";
-import type { MarkupResult } from "./excalidraw/MarkupPane";
 import { markNodes } from "./highlight";
 import { TableEditContext } from "./MarkdownTable";
 import { TableDialog } from "./TableDialog";
@@ -55,25 +49,20 @@ import { ImageSizingContext } from "./MarkdownImage";
 import type { ImageSizing } from "./MarkdownImage";
 import { FONT_SCALES, applyFontScale, stepFontScale, useFontScale } from "./fontSizePref";
 import { entityFields, useEntityFields } from "./entityFields";
-import { useExcalidrawEnabled } from "./excalidrawPref";
 import { SourceEditor } from "./SourceEditor";
 import type { TextSurface } from "./SourceEditor";
 import { isOpenLinkClick, openWebLink, webLinkAt } from "./weblinks";
 import { FindBar } from "./find/FindBar";
 import { findMatches, firstFrom } from "./find/findText";
 import { useFind, useFindInDom } from "./find/useFind";
+import { imageTools, type ImageToolOpen, type ImageToolResult } from "../plugins/client/imageTools";
+import { useRegistry } from "../plugins/client/tabs";
 
-// Excalidraw (specs/editor/excalidraw-support.feature.md) is loaded lazily,
-// so a bundler that splits can keep it out of the main bundle: the pane, and
-// the library with it, load the first time a diagram is drawn (Bun's dev
-// bundle inlines them; a server render shows the fallback).
-const ExcalidrawPane = lazy(() =>
-  import("./excalidraw/ExcalidrawPane").then((m) => ({ default: m.ExcalidrawPane })),
-);
-// And the markup pane (specs/image-editor-markup.feature.md), which shares it.
-const MarkupPane = lazy(() =>
-  import("./excalidraw/MarkupPane").then((m) => ({ default: m.MarkupPane })),
-);
+/** Whether a text may show an image at all, for the cost of a scan. */
+const MAY_HAVE_IMAGE = /!\[|<img/i;
+
+/** The alt an uploaded file gets when nobody named one: its name, without the extension. */
+const altOf = (file: File) => file.name.replace(/\.[^.]*$/, "") || "image";
 
 /** POST the image to the data repo; resolves to the url for `![...](url)`. */
 async function uploadImage(file: File): Promise<string> {
@@ -138,28 +127,21 @@ export function MarkdownEditor({
   const fileRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(0);
   const [uploadError, setUploadError] = useState<string | null>(null);
-  // Excalidraw (specs/editor/excalidraw-support.feature.md): with the Settings
-  // switch on, a toolbar button opens the pane over this editor; its export
-  // comes back as a file and goes through the image upload like a paste.
-  // A diagram already in the text opens the same pane ("Edit Excalidraw
-  // diagram") — from its button in the Preview tab, or from the toolbar with
-  // the caret in its link — and its export replaces that image instead.
-  // A `.excalidraw` file picked with the image button opens it too ("Import
-  // Excalidraw file"), loaded with that file, to insert like a new drawing.
-  const excalidrawOn = useExcalidrawEnabled();
-  const [diagram, setDiagram] = useState<
-    | { mode: "new"; file?: File }
-    | { mode: "edit"; index: number; edit: ExcalidrawEdit }
-    | null
-  >(null);
-  // Image markup (specs/image-editor-markup.feature.md), behind the same
-  // switch: any other stored image opens in the markup pane — from its
-  // button in the Preview tab, or from the toolbar with the caret in its
-  // link — and the marked-up copy replaces it.
-  const [markup, setMarkup] = useState<{ index: number; src: string; alt: string } | null>(null);
-  // Where the caret is in the source, so the toolbar's diagram button knows
-  // whether it is over a diagram's link. Only followed while the switch is
-  // on: nothing else in the toolbar cares where the caret is.
+  // The plugins' image tools (specs/app/plugins.feature.md "A plugin adds a
+  // tool for the images in a text"): each has a toolbar button, and a button
+  // on the images it takes in the Preview tab. Either opens the tool's pane
+  // over this editor, on a new image or on the nth one in the text; what the
+  // pane hands back goes through the image upload like a paste, and lands at
+  // the caret or over the image it came from.
+  const tools = useRegistry(imageTools);
+  const [toolPane, setToolPane] = useState<{
+    tool: string;
+    /** The image it was opened on, by its place in the text; null for a new one. */
+    index: number | null;
+    open: ImageToolOpen;
+  } | null>(null);
+  // Where the caret is in the source, so the toolbar knows whether it is
+  // over an image, a table or a web link.
   const [caret, setCaret] = useState(0);
   // The font color and highlight menus, each opened from its toolbar
   // button, one at a time. The editor clips what overflows it, so a menu
@@ -261,7 +243,7 @@ export function MarkdownEditor({
 
   // Images (specs/images.feature.md): pasted or picked files upload to the data
   // repo; each finished upload drops `![alt](/api/images/…)` at the caret.
-  const addImages = async (files: File[]) => {
+  const addImages = async (files: File[], named?: string) => {
     const images = files.filter((f) => f.type.startsWith("image/"));
     if (images.length === 0) return;
     setUploadError(null);
@@ -269,8 +251,7 @@ export function MarkdownEditor({
     for (const file of images) {
       try {
         const url = await uploadImage(file);
-        const alt = file.name.replace(/\.[^.]*$/, "") || "image";
-        apply((t, s, e) => insertImage(t, s, e, alt, url));
+        apply((t, s, e) => insertImage(t, s, e, named ?? altOf(file), url));
       } catch (e) {
         setUploadError((e as Error).message);
       } finally {
@@ -287,13 +268,11 @@ export function MarkdownEditor({
   const latest = useRef({ value, onChange });
   latest.current = { value, onChange };
 
-  // The edited diagram, uploaded like any other image but landing over the
-  // one it was opened from rather than at the caret — so the diagram shown
-  // in the text is the edited one (specs/editor/excalidraw-support.feature.md
-  // "Edit Excalidraw diagram"). A marked-up image the same way, keeping its
-  // alt — or, with its markup all gone, pointed back at its original, with
-  // nothing to upload (specs/image-editor-markup.feature.md). The image is
-  // found again by index at save time, against the text as it stands then.
+  // An image a tool changed, uploaded like any other but landing over the
+  // one it was opened from rather than at the caret, so the text shows the
+  // changed one — or, handed the url of an image stored already, pointed at
+  // that with nothing to upload. The image is found again by index at save
+  // time, against the text as it stands then.
   const replaceImage = async (index: number, image: File | string, alt: string) => {
     setUploadError(null);
     setUploading((n) => n + 1);
@@ -303,7 +282,7 @@ export function MarkdownEditor({
       const next = setImageSrc(text, index, url, alt);
       if (next !== text) change(next);
       // The link is a different length now; keep the caret inside it, so the
-      // toolbar still offers to edit the diagram (or image) just saved.
+      // toolbar still offers the tool for the image just saved.
       const saved = imageRefs(next.replaceAll("\r\n", "\n"))[index];
       if (saved) setCaret(saved.start);
     } catch (e) {
@@ -313,50 +292,30 @@ export function MarkdownEditor({
     }
   };
 
-  // Opening a diagram for editing: the image's own url and name, read from
-  // the text as it stands. Through a ref, so the sizing object below stays
-  // one for the editor's life while the text moves on.
-  const openDiagram = useRef<(index: number) => void>(() => {});
-  openDiagram.current = (index) => {
+  // Opening an image in a tool: its alt and url, read from the text as it
+  // stands. Through a ref, so the sizing object below stays one while the
+  // text moves on.
+  const openTool = useRef<(index: number, toolId: string) => void>(() => {});
+  openTool.current = (index, toolId) => {
     const ref = imageRefs(latest.current.value.replaceAll("\r\n", "\n"))[index];
     if (!ref) return;
-    setDiagram({ mode: "edit", index, edit: { url: ref.src, name: diagramName(ref.alt, ref.src) } });
-  };
-  // Opening an image for markup, the same way.
-  const openMarkup = useRef<(index: number) => void>(() => {});
-  openMarkup.current = (index) => {
-    const ref = imageRefs(latest.current.value.replaceAll("\r\n", "\n"))[index];
-    if (!ref) return;
-    setMarkup({ index, src: ref.src, alt: ref.alt });
+    setToolPane({ tool: toolId, index, open: { mode: "edit", image: { alt: ref.alt, src: ref.src } } });
   };
 
-  // The diagram the caret is in, if it is in one — what the toolbar's
-  // diagram button acts on while editing the source (specs/editor/
-  // excalidraw-support.feature.md "Edit Excalidraw diagram"). Off the switch
-  // there is no such button, so the text is never parsed. Parsing is kept
-  // off the caret's own path: the images only move when the text does, and
-  // the caret moves on every keystroke.
-  // A body with no diagram in it never reaches the parser: the word is in
-  // every diagram link, in the alt an insert leaves or the file name, so a
-  // substring test rules out the common case for the cost of a scan. The
-  // same goes for an image to mark up, which is always a stored one.
-  const mayHaveDiagram =
-    excalidrawOn &&
-    editing &&
-    !readOnly &&
-    (value.includes("excalidraw") || value.includes("/api/images/"));
+  // The image the caret is in, if it is in one — what a tool's toolbar button
+  // acts on while editing the source. With no tool there is no such button,
+  // so the text is never parsed. Parsing is kept off the caret's own path:
+  // the images only move when the text does, and the caret moves on every
+  // keystroke. A text with no image never reaches the parser.
+  const mayHaveImage = tools.length > 0 && editing && !readOnly && MAY_HAVE_IMAGE.test(value);
   const refs = useMemo(
-    () => (mayHaveDiagram ? imageRefs(value.replaceAll("\r\n", "\n")) : []),
-    [mayHaveDiagram, value],
+    () => (mayHaveImage ? imageRefs(value.replaceAll("\r\n", "\n")) : []),
+    [mayHaveImage, value],
   );
   const caretImage = useMemo(
     () => (refs.length === 0 ? null : imageAtOffset(refs, caret)),
     [refs, caret],
   );
-  const caretDiagram =
-    caretImage && isDiagram(caretImage.ref.alt, caretImage.ref.src) ? caretImage : null;
-  const caretMarkup =
-    caretImage && canMarkUp(caretImage.ref.alt, caretImage.ref.src) ? caretImage : null;
   const sizing = useMemo<ImageSizing>(
     () => ({
       resize: (index, width) => {
@@ -364,33 +323,31 @@ export function MarkdownEditor({
         const next = setImageWidth(text, index, width);
         if (next !== text) change(next);
       },
-      // Off with the Settings switch, so no diagram (or image) offers the control.
-      ...(excalidrawOn
-        ? {
-            editDiagram: (index: number) => openDiagram.current(index),
-            markUp: (index: number) => openMarkup.current(index),
-          }
-        : {}),
+      tools,
+      openTool: (index, toolId) => openTool.current(index, toolId),
     }),
-    [excalidrawOn],
+    [tools],
   );
 
-  // What the image button's picker brought: with Excalidraw on, a `.excalidraw`
-  // file among them opens the pane on it (one drawing at a time — the pane
-  // holds one); the rest upload as images. Off the switch the picker never
-  // offers such files, and one picked anyway is not an image, so it is
+  // What the image button's picker brought: a file a tool opens — a
+  // `.excalidraw` drawing — opens its pane (one at a time: the pane holds
+  // one); the rest upload as images. With no tool for it the picker never
+  // offers such a file, and one picked anyway is not an image, so it is
   // passed over as any other file would be.
   const addPicked = (files: File[]) => {
-    const scenes = excalidrawOn ? files.filter((f) => isExcalidrawFile(f.name)) : [];
-    const scene = scenes[0];
-    if (scene) {
+    const tool = tools.find((t) => files.some((f) => t.files?.opens(f.name)));
+    const own = tool ? files.filter((f) => tool.files!.opens(f.name)) : [];
+    const file = own[0];
+    if (tool && file) {
       setUploadError(
-        scenes.length > 1 ? `Importing ${scene.name}; one .excalidraw file at a time` : null,
+        own.length > 1 ? `Importing ${file.name}; one ${tool.files!.accept} file at a time` : null,
       );
-      setDiagram({ mode: "new", file: scene });
+      setToolPane({ tool: tool.id, index: null, open: { mode: "new", file } });
     }
-    void addImages(files.filter((f) => f !== scene));
+    void addImages(files.filter((f) => f !== file));
   };
+  /** The files besides images the picker offers, for the tools that open them. */
+  const toolFiles = tools.flatMap((t) => (t.files ? [t.files.accept] : []));
 
   // Web links (specs/editor/common-editor.feature.md "web links are
   // clickable"): a plain click in the source places the caret, as it must
@@ -566,7 +523,7 @@ export function MarkdownEditor({
     keys: "⌘F",
     run: () => (finding ? closeFind() : find.open()),
   };
-  const tools: Tool[] = [
+  const editTools: Tool[] = [
     { icon: <Heading size={size} />, title: "Heading", run: () => apply((t, s, e) => toggleHeading(t, s, e)) },
     { icon: <Bold size={size} />, title: "Bold", keys: "⌘B", run: () => apply((t, s, e) => toggleInline(t, s, e, "**")) },
     {
@@ -598,38 +555,32 @@ export function MarkdownEditor({
     },
     {
       icon: <Image size={size} />,
-      title: excalidrawOn ? "Image or .excalidraw file (or paste an image)" : "Image (or paste one)",
+      title:
+        toolFiles.length > 0
+          ? `Image or ${toolFiles.join(", ")} file (or paste an image)`
+          : "Image (or paste one)",
       run: () => fileRef.current?.click(),
     },
-    // One diagram button, doing whichever the caret asks for: with it inside
-    // a diagram's link, that diagram; anywhere else, a new one. The tooltip
-    // names which, so the button never surprises.
-    ...(excalidrawOn
-      ? [
-          {
-            icon: <PencilRuler size={size} />,
-            title: caretDiagram
-              ? `Edit diagram "${diagramName(caretDiagram.ref.alt, caretDiagram.ref.src)}"`
-              : "Excalidraw diagram",
-            run: () =>
-              caretDiagram
-                ? openDiagram.current(caretDiagram.index)
-                : setDiagram({ mode: "new" }),
-          },
-        ]
-      : []),
-    // Only while the caret is in the link of an image that can be marked up.
-    ...(caretMarkup
-      ? [
-          {
-            icon: <SquarePen size={size} />,
-            title: caretMarkup.ref.alt
-              ? `Mark up image "${caretMarkup.ref.alt}"`
-              : "Mark up image",
-            run: () => openMarkup.current(caretMarkup.index),
-          },
-        ]
-      : []),
+    // One button per image tool, doing whichever the caret asks for: with it
+    // inside the link of an image the tool takes, that image; anywhere else a
+    // new one, for a tool that makes them. The tooltip names which, so the
+    // button never surprises. Keyed by the tool, so it keeps focus through
+    // the change.
+    ...tools.flatMap((tool): Tool[] => {
+      const button = { id: `tool-${tool.id}`, icon: <tool.Icon size={size} /> };
+      const offer = caretImage && tool.offer({ alt: caretImage.ref.alt, src: caretImage.ref.src });
+      if (offer) {
+        return [{ ...button, title: offer.toolbar, run: () => openTool.current(caretImage.index, tool.id) }];
+      }
+      if (tool.create === undefined) return [];
+      return [
+        {
+          ...button,
+          title: tool.create,
+          run: () => setToolPane({ tool: tool.id, index: null, open: { mode: "new" } }),
+        },
+      ];
+    }),
     // Only while the caret is in a web link: there is nothing to open otherwise.
     ...(caretLink
       ? [
@@ -643,15 +594,33 @@ export function MarkdownEditor({
       : []),
   ];
 
+  // The open tool's pane. A tool that goes while its pane is open — its
+  // plugin switched off in another window — takes the pane with it.
+  const openPane = readOnly ? undefined : tools.find((t) => t.id === toolPane?.tool);
+  const paneOpen = openPane !== undefined;
+  useEffect(() => {
+    if (toolPane && !paneOpen) setToolPane(null);
+  }, [toolPane, paneOpen]);
+  const saveTool = (result: ImageToolResult) => {
+    if (!toolPane) return;
+    const { index, open } = toolPane;
+    setToolPane(null);
+    if ("file" in result) {
+      const alt = result.alt ?? altOf(result.file);
+      if (index === null) void addImages([result.file], alt);
+      else void replaceImage(index, result.file, alt);
+      return;
+    }
+    const alt = open.mode === "edit" ? open.image.alt : "image";
+    if (index === null) apply((t, s, e) => insertImage(t, s, e, alt, result.url));
+    else void replaceImage(index, result.url, alt);
+  };
+
   // The pane closing gives focus back to the text — once React has taken the
-  // pane down, so nothing of it (its own focus trap, the discard dialog's)
-  // moves focus after this; on Insert, apply() then lands the caret after
-  // the embedded link once the upload finishes. A diagram opened from the
-  // Preview tab has no text pane to go back to, and leaves focus alone. The
-  // markup pane closes the same way.
-  const closeDiagram = () => setDiagram(null);
-  const closeMarkup = () => setMarkup(null);
-  const paneOpen = diagram !== null || markup !== null;
+  // pane down, so nothing of it (its own focus trap, a discard dialog's)
+  // moves focus after this; on a new image, apply() then lands the caret
+  // after the embedded link once the upload finishes. An image opened from
+  // the Preview tab has no text pane to go back to, and leaves focus alone.
   const paneWasOpen = useRef(false);
   useEffect(() => {
     if (paneWasOpen.current && !paneOpen && editing) surface()?.focus();
@@ -704,7 +673,7 @@ export function MarkdownEditor({
             findTool,
             ...(!readOnly && editing ? historyTools : []),
             ...fontTools,
-            ...(!readOnly && editing ? tools : []),
+            ...(!readOnly && editing ? editTools : []),
           ].map((t) => {
             const button = (
               <Tooltip key={t.id ?? t.title} label={t.title} keys={t.keys}>
@@ -740,7 +709,7 @@ export function MarkdownEditor({
         <input
           ref={fileRef}
           type="file"
-          accept={excalidrawOn ? "image/*,.excalidraw" : "image/*"}
+          accept={["image/*", ...toolFiles].join(",")}
           multiple
           hidden
           onChange={(e) => {
@@ -758,47 +727,15 @@ export function MarkdownEditor({
           onCancel={closeTable}
         />
       )}
-      {diagram && !readOnly && (
+      {openPane && toolPane && (
         <Suspense
           fallback={
             <div className="dialog-backdrop">
-              <div className="dialog">Loading Excalidraw…</div>
+              <div className="dialog">Loading…</div>
             </div>
           }
         >
-          <ExcalidrawPane
-            edit={diagram.mode === "edit" ? diagram.edit : undefined}
-            importFile={diagram.mode === "new" ? diagram.file : undefined}
-            onCancel={closeDiagram}
-            onInsert={(file) => {
-              const target = diagram.mode === "edit" ? diagram.index : null;
-              closeDiagram();
-              // A new diagram lands at the caret; an edited one over the
-              // image it came from.
-              if (target === null) void addImages([file]);
-              else void replaceImage(target, file, file.name.replace(/\.[^.]*$/, "") || "image");
-            }}
-          />
-        </Suspense>
-      )}
-      {markup && !readOnly && (
-        <Suspense
-          fallback={
-            <div className="dialog-backdrop">
-              <div className="dialog">Loading Excalidraw…</div>
-            </div>
-          }
-        >
-          <MarkupPane
-            src={markup.src}
-            alt={markup.alt}
-            onCancel={closeMarkup}
-            onSave={(result: MarkupResult) => {
-              const { index, alt } = markup;
-              closeMarkup();
-              void replaceImage(index, "file" in result ? result.file : result.url, alt);
-            }}
-          />
+          <openPane.Pane open={toolPane.open} onSave={saveTool} onCancel={() => setToolPane(null)} />
         </Suspense>
       )}
       {tab !== "preview" ? (

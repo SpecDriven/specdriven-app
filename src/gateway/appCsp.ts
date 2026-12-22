@@ -19,7 +19,7 @@
 //   - images from anywhere over https, since a spec's markdown may show one;
 //   - the diagram editor's fonts, which Excalidraw loads from its own CDN
 //     path and fetches again to put into an exported drawing
-//     (src/frontend/excalidraw/ExcalidrawPane.tsx). That path and no more:
+//     (src/plugins/builtin/excalidraw/ui/ExcalidrawPane.tsx). That path and no more:
 //     it is the one place outside this host the page may fetch from, and
 //     what it serves there is not the app's to change.
 //

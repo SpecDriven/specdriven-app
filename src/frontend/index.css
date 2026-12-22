@@ -2793,9 +2793,10 @@ button.link:disabled {
   outline-offset: 1px;
 }
 
-/* An Excalidraw diagram (specs/editor/excalidraw-support.feature.md "Edit
-   Excalidraw diagram") reopens in the pane from a button in its top-right
-   corner, on the same hover as the width badge and the resize handle. */
+/* An image a plugin's tool takes (specs/app/plugins.feature.md "A plugin adds
+   a tool for the images in a text") opens in the tool's pane from a button in
+   its top-right corner, on the same hover as the width badge and the resize
+   handle. */
 .md-img-edit {
   position: absolute;
   top: 0.35rem;

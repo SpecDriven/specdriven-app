@@ -57,6 +57,17 @@ export type {
   FolderActionContext,
   FolderActionFeature,
 } from "../client/folderActions";
+// The Markdown editor's images: a tool that draws one or changes one in the
+// text. Its pane is a dialog that asks before it throws work away.
+export type {
+  ImageTool,
+  ImageToolOffer,
+  ImageToolOpen,
+  ImageToolPaneProps,
+  ImageToolResult,
+  ToolImage,
+} from "../client/imageTools";
+export { useModalPrompts } from "../../frontend/ModalPrompts";
 // The shell's own places, for a plugin with no tab (the Pomodoro): parts of
 // the sidebar and the rail, commands with a key or a palette entry, and text
 // in front of the window title.

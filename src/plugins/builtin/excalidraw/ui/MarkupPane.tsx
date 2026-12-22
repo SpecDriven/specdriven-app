@@ -21,8 +21,7 @@ import type {
   ExcalidrawImageElement,
   FileId,
 } from "@excalidraw/excalidraw/element/types";
-import { useFocusTrap } from "../useFocusTrap";
-import { useModalPrompts } from "../ModalPrompts";
+import { useFocusTrap, useModalPrompts } from "../../../sdk/client";
 // Through the diagram pane, so the library's stylesheet and font path are
 // set up once, by the one module that does it.
 import { useDarkTheme } from "./ExcalidrawPane";
@@ -43,7 +42,7 @@ import {
 // MarkdownEditor.tsx), so every view of the text shows the markup.
 //
 // The PNG also carries the shapes and the clean original's url
-// (src/frontend/excalidraw/markup.ts), so marking it up again starts from
+// (src/plugins/builtin/excalidraw/ui/markup.ts), so marking it up again starts from
 // the original with the shapes still shapes — movable, deletable — rather
 // than drawing over a copy with the old ones burnt in.
 
@@ -209,7 +208,7 @@ export function MarkupPane({ src, alt, onSave, onCancel }: MarkupPaneProps) {
   };
 
   // Escape from the pane's own controls closes it; one from inside the
-  // canvas is Excalidraw's (src/frontend/excalidraw/ExcalidrawPane.tsx).
+  // canvas is Excalidraw's (src/plugins/builtin/excalidraw/ui/ExcalidrawPane.tsx).
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.key !== "Escape") return;
     if ((e.target as HTMLElement).closest(".excalidraw")) return;

@@ -202,13 +202,13 @@ describe("Specs is a built-in plugin", () => {
     await open("/");
     await until(() => sidebarText().includes("Chose the queue"), "the notebook's list in the sidebar");
 
-    // One tab is no tab bar, and Specs has no panel; Import specs, which
-    // switches itself on in every folder, has no tab.
+    // One tab is no tab bar, and Specs has no panel; Import specs and
+    // Excalidraw, which switch themselves on in every folder, have no tab.
     expect(sideTabs()).toEqual([]);
     expect(specsPanel()).toBe(false);
     expect(readmeOpen()).toBe(true);
     const rows = (await (await api("/api/state")).json()).plugins as { id: string; enabled: boolean }[];
-    expect(rows.filter((p) => p.enabled).map((p) => p.id)).toEqual(["notebook", "import-specs"]);
+    expect(rows.filter((p) => p.enabled).map((p) => p.id)).toEqual(["notebook", "import-specs", "excalidraw"]);
   });
 
   test("switched on after the notebook, Specs is still the first tab, and its tree is the sidebar when picked", async () => {

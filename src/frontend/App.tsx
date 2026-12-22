@@ -82,10 +82,6 @@ import { ReadOnlyRepoDialog } from "./ReadOnlyRepoDialog";
 import { IS_MAC, ShortcutSheet, isTypingTarget, useShortcuts, type Shortcut } from "./shortcuts";
 import { MarkdownEditor } from "./MarkdownEditor";
 import { applySpellCheckPref, useSpellCheck } from "./spellCheckPref";
-import {
-  applyExcalidrawPref,
-  useExcalidrawEnabled,
-} from "./excalidrawPref";
 import { PageSkeleton } from "./Skeleton";
 import { AppOutdated, watchDataTooNew } from "./AppOutdated";
 import { useModalPrompts } from "./ModalPrompts";
@@ -1396,9 +1392,6 @@ export function App() {
   const [webConnecting, setWebConnecting] = useState(false);
   const [authStatus, setAuthStatus] = useState<string | null>(null);
   const [theme, setTheme] = useState<ThemePref>(readThemePref);
-  // Excalidraw support (specs/editor/excalidraw-support.feature.md): device-
-  // local too; every Markdown editor's toolbar follows the switch.
-  const excalidrawOn = useExcalidrawEnabled();
   // Spell check (specs/editor/common-editor.feature.md "Spell check"): on by
   // default, device-local; every prose field follows (src/frontend/spellCheckPref.ts).
   const spellCheckOn = useSpellCheck();
@@ -5062,29 +5055,6 @@ export function App() {
               role="switch"
               checked={spellCheckOn}
               onChange={(e) => applySpellCheckPref(e.target.checked)}
-            />
-            <span className="switch-track" aria-hidden="true" />
-          </span>
-        </label>
-        {/* Excalidraw support (specs/editor/excalidraw-support.feature.md):
-            a diagram button in every Markdown editor's toolbar, remembered
-            on this device. The demo keeps the row and starts it on
-            (src/frontend/excalidrawPref.ts). */}
-        <label className="settings-row">
-          <span className="settings-row-label">
-            Excalidraw diagrams
-            <span className="settings-row-hint">
-              Adds a diagram button to every Markdown editor&apos;s toolbar: draw in
-              Excalidraw and the drawing is embedded as an SVG image in the data repo.
-              Remembered on this device.
-            </span>
-          </span>
-          <span className="switch">
-            <input
-              type="checkbox"
-              role="switch"
-              checked={excalidrawOn}
-              onChange={(e) => applyExcalidrawPref(e.target.checked)}
             />
             <span className="switch-track" aria-hidden="true" />
           </span>
