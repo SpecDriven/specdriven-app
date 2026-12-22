@@ -87,12 +87,33 @@ export function shimSource(name: SharedModule | HostSharedModule, exportNames: r
   return `${lines.join("\n")}\n`;
 }
 
+/**
+ * The same shim as a CommonJS module, for an on-demand part. A library that
+ * `require`s React — many still ship such a file — makes Bun wrap the ES
+ * module shim and lose its exports, so React comes out empty; this one
+ * serves `require` and `import` alike, and needs no list of names. The
+ * browser half keeps the ES module shim: changing it would change the built
+ * file of every plugin already released.
+ */
+export function commonJsShimSource(name: SharedModule): string {
+  return [
+    `const m = globalThis.${SDK_GLOBAL}?.modules?.[${JSON.stringify(name)}];`,
+    `if (!m) throw new Error(${JSON.stringify(`SpecDriven did not publish ${name} for plugins`)});`,
+    `module.exports = m.default ?? m;`,
+    "",
+  ].join("\n");
+}
+
 const SHIM_NAMESPACE = "specdriven-shim";
 
-/** The Bun.build plugin that points the shared modules at their shims. */
-function shimsFor(name: string, exports: Record<string, string[]>): import("bun").BunPlugin {
+/** The Bun.build plugin that points the shared modules at their shims, `source` giving each one's code. */
+function shimsFor(
+  name: string,
+  modules: readonly string[],
+  source: (module: string) => string,
+): import("bun").BunPlugin {
   const filter = new RegExp(
-    `^(${Object.keys(exports).map((m) => m.replace(/[/.]/g, "\\$&")).join("|")})$`,
+    `^(${modules.map((m) => m.replace(/[/.]/g, "\\$&")).join("|")})$`,
   );
   return {
     name,
@@ -103,7 +124,7 @@ function shimsFor(name: string, exports: Record<string, string[]>): import("bun"
       }));
       build.onLoad({ filter: /.*/, namespace: SHIM_NAMESPACE }, (args) => ({
         loader: "js",
-        contents: shimSource(args.path as SharedModule, exports[args.path] ?? []),
+        contents: source(args.path),
       }));
     },
   };
@@ -111,12 +132,21 @@ function shimsFor(name: string, exports: Record<string, string[]>): import("bun"
 
 /** The browser half's shims: React and `@specdriven/client`. */
 export async function shimPlugin(): Promise<import("bun").BunPlugin> {
-  return shimsFor("specdriven-shared-react", await sharedExports());
+  const names = await sharedExports();
+  return shimsFor("specdriven-shared-react", Object.keys(names), (m) => shimSource(m as SharedModule, names[m as SharedModule]));
+}
+
+/** An on-demand part's shims: the browser half's modules, as CommonJS. */
+export function lazyShimPlugin(): import("bun").BunPlugin {
+  return shimsFor("specdriven-shared-react-lazy", SHARED_MODULES, (m) => commonJsShimSource(m as SharedModule));
 }
 
 /** The host half's shim: `@specdriven/host`. */
 export async function hostShimPlugin(): Promise<import("bun").BunPlugin> {
-  return shimsFor("specdriven-shared-host", await hostSharedExports());
+  const names = await hostSharedExports();
+  return shimsFor("specdriven-shared-host", Object.keys(names), (m) =>
+    shimSource(m as HostSharedModule, names[m as HostSharedModule]),
+  );
 }
 
 /**
@@ -149,6 +179,22 @@ export async function buildClient(entry: string, outDir: string): Promise<void> 
     define: { "process.env.NODE_ENV": '"production"' },
     plugins: [await shimPlugin()],
     sourcemap: "linked",
+  });
+}
+
+/**
+ * Bundle an on-demand part of the browser half to `outDir/<name>.js`. No
+ * source map: nothing serves one, and a large library's is larger still.
+ */
+export async function buildLazy(name: string, entry: string, outDir: string): Promise<void> {
+  await bundle({
+    entrypoints: [entry],
+    outdir: outDir,
+    naming: `${name}.js`,
+    target: "browser",
+    format: "esm",
+    define: { "process.env.NODE_ENV": '"production"' },
+    plugins: [lazyShimPlugin()],
   });
 }
 

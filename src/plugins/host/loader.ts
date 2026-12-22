@@ -63,7 +63,7 @@ import {
   type DiscoveredPlugin,
   type SourceKind,
 } from "./sources";
-import { buildClient, buildHost, bundledReactReason, canBuild, revisionOf } from "./build";
+import { buildClient, buildHost, buildLazy, bundledReactReason, canBuild, revisionOf } from "./build";
 
 export const host = new Context();
 
@@ -140,6 +140,8 @@ export interface PluginState {
   client?: string;
   /** The build's revision: a new one after every rebuild. */
   rev?: string;
+  /** The urls of its on-demand parts by name, for a plugin that names some (manifest.lazy). */
+  lazy?: Record<string, string>;
   /** What the manifest declares; shown, not enforced. */
   permissions?: string[];
   /** The shared services the plugin provides, with their contract versions. */
@@ -185,6 +187,8 @@ interface Built {
   hostFile: string | null;
   clientFile: string | null;
   clientCode: string | null;
+  /** The on-demand parts by name; read as they are asked for, not kept. */
+  lazyFiles: Record<string, string>;
 }
 
 /** A filesystem plugin as the loader knows it between syncs. */
@@ -699,6 +703,13 @@ function externalState(entry: External, enabled: boolean): PluginState {
     enabled,
     active,
     ...(build?.clientCode ? { client: clientUrl(entry.id, build.rev), rev: build.rev } : {}),
+    ...(build?.clientCode && Object.keys(build.lazyFiles).length > 0
+      ? {
+          lazy: Object.fromEntries(
+            Object.keys(build.lazyFiles).map((name) => [name, lazyUrl(entry.id, name, build.rev)]),
+          ),
+        }
+      : {}),
     ...(entry.manifest?.permissions ? { permissions: entry.manifest.permissions } : {}),
     ...services,
     ...(entry.install ? { install: entry.install } : {}),
@@ -724,6 +735,11 @@ export function externalPluginIds(): string[] {
 /** The bundle route's url for a plugin's browser half at a revision. */
 export function clientUrl(id: string, rev: string): string {
   return `/plugins/${encodeURIComponent(id)}/client.js?rev=${rev}`;
+}
+
+/** The route's url for an on-demand part of a plugin's browser half at a revision. */
+export function lazyUrl(id: string, name: string, rev: string): string {
+  return `/plugins/${encodeURIComponent(id)}/lazy/${name}.js?rev=${rev}`;
 }
 
 // ---- the profile section ---------------------------------------------------
@@ -885,15 +901,16 @@ async function ensureBuilt(entry: External): Promise<Built> {
   const buildable =
     canBuild() && !entry.install && !!manifest.src && !!(manifest.src.host || manifest.src.client);
   const inputs: string[] = ["package.json"];
+  const lazy = Object.entries((buildable ? manifest.src!.lazy : manifest.lazy) ?? {});
   if (buildable) {
-    for (const file of [manifest.src!.host, manifest.src!.client]) {
+    for (const file of [manifest.src!.host, manifest.src!.client, ...lazy.map(([, file]) => file)]) {
       if (file) inputs.push(dirname(file) === "." ? file : dirname(file));
     }
   } else {
     if (!manifest.host && !manifest.client) {
       throw new Error("no prebuilt dist/ to load; build this plugin with `specdriven plugin build`");
     }
-    for (const file of [manifest.host, manifest.client]) if (file) inputs.push(file);
+    for (const file of [manifest.host, manifest.client, ...lazy.map(([, file]) => file)]) if (file) inputs.push(file);
   }
   const rev = await revisionOf(entry.dir, inputs);
   if (entry.build?.rev === rev) return entry.build;
@@ -903,28 +920,45 @@ async function ensureBuilt(entry: External): Promise<Built> {
   const clientFile = join(outDir, "client.js");
   const wantHost = buildable ? !!manifest.src!.host : !!manifest.host;
   const wantClient = buildable ? !!manifest.src!.client : !!manifest.client;
-  const fresh = (await exists(outDir)) && (!wantHost || (await exists(hostFile))) && (!wantClient || (await exists(clientFile)));
+  const lazyFiles = Object.fromEntries(lazy.map(([name]) => [name, join(outDir, `${name}.js`)]));
+  const wanted = [...(wantHost ? [hostFile] : []), ...(wantClient ? [clientFile] : []), ...Object.values(lazyFiles)];
+  const fresh = (await exists(outDir)) && (await Promise.all(wanted.map(exists))).every(Boolean);
   if (!fresh) {
     await rm(outDir, { recursive: true, force: true });
     await mkdir(outDir, { recursive: true });
     if (buildable) {
       if (manifest.src!.host) await buildHost(join(entry.dir, manifest.src!.host), outDir);
       if (manifest.src!.client) await buildClient(join(entry.dir, manifest.src!.client), outDir);
+      for (const [name, file] of lazy) await buildLazy(name, join(entry.dir, file), outDir);
     } else {
       if (manifest.host) await copyInto(join(entry.dir, manifest.host), hostFile);
       if (manifest.client) await copyInto(join(entry.dir, manifest.client), clientFile);
+      for (const [name, file] of lazy) await copyInto(join(entry.dir, file), lazyFiles[name]!);
+    }
+    // Checked once per build — a part can be many megabytes — so a refused
+    // build is not kept, or the next start would find it here and take it.
+    for (const [name, file] of Object.entries(lazyFiles)) {
+      const reason = browserBundleReason(await readFile(file, "utf8"));
+      if (!reason) continue;
+      await rm(outDir, { recursive: true, force: true });
+      throw new Error(`${name}: ${reason}`);
     }
   }
   let clientCode: string | null = null;
   if (wantClient) {
     clientCode = await readFile(clientFile, "utf8");
-    const reason = bundledReactReason(clientCode) ?? bareImportReason(clientCode);
+    const reason = browserBundleReason(clientCode);
     if (reason) throw new Error(reason);
   }
-  entry.build = { rev, hostFile: wantHost ? hostFile : null, clientFile: wantClient ? clientFile : null, clientCode };
+  entry.build = { rev, hostFile: wantHost ? hostFile : null, clientFile: wantClient ? clientFile : null, clientCode, lazyFiles };
   entry.error = entry.discoveryError;
   void pruneBuilds(safeId(entry.id), rev);
   return entry.build;
+}
+
+/** Why the page could not run a browser bundle, or null. */
+function browserBundleReason(code: string): string | null {
+  return bundledReactReason(code) ?? bareImportReason(code);
 }
 
 /** A dist bundle that still names react would fail in the browser: say so here. */
@@ -1080,24 +1114,41 @@ export function stopWatching(): void {
 
 routes.add("GET", "/plugins/:id/client.js", (req, params) => {
   // The id is looked up, never joined into a path from the request.
-  const entry = external.get(params.id ?? "");
-  const build = entry?.build;
-  if (!entry || !build?.clientCode) return new Response("Not Found", { status: 404 });
-  const etag = `"${build.rev}"`;
+  const build = external.get(params.id ?? "")?.build;
+  if (!build?.clientCode) return new Response("Not Found", { status: 404 });
+  return bundleResponse(req, build.rev, build.clientCode);
+});
+
+// An on-demand part (specs/app/plugins.feature.md "A plugin loads part of its
+// browser half on demand"), off the disk as it is asked for: it can be many
+// megabytes, and a page asks once per revision.
+routes.add("GET", "/plugins/:id/lazy/:file", async (req, params) => {
+  const build = external.get(params.id ?? "")?.build;
+  // Looked up among the parts the manifest names, like the id.
+  const name = /^(.+)\.js$/.exec(params.file ?? "")?.[1] ?? "";
+  if (!build || !Object.hasOwn(build.lazyFiles, name)) return new Response("Not Found", { status: 404 });
+  const code = await readFile(build.lazyFiles[name]!).catch(() => null);
+  if (!code) return new Response("Not Found", { status: 404 });
+  return bundleResponse(req, build.rev, code);
+});
+
+/** A browser bundle of a build, cached by the revision its url names. */
+function bundleResponse(req: Request, build: string, code: BodyInit): Response {
+  const etag = `"${build}"`;
   if (req.headers.get("if-none-match") === etag) {
     return new Response(null, { status: 304, headers: { etag } });
   }
   const rev = new URL(req.url).searchParams.get("rev");
-  return new Response(build.clientCode, {
+  return new Response(code, {
     headers: {
       "content-type": "text/javascript; charset=utf-8",
       etag,
       // A build's url names its revision: that one can be cached for good,
       // anything else is checked every time.
-      "cache-control": rev === build.rev ? "public, max-age=31536000, immutable" : "no-cache",
+      "cache-control": rev === build ? "public, max-age=31536000, immutable" : "no-cache",
     },
   });
-});
+}
 
 /**
  * The open change streams, each with the window it was opened from

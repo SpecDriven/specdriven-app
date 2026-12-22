@@ -77,9 +77,21 @@ export interface PluginManifest {
   host?: string;
   /** The prebuilt browser half, relative to the package. */
   client?: string;
+  /**
+   * Parts of the browser half the page fetches only when the plugin asks
+   * for them (specs/app/plugins.feature.md "A plugin loads part of its
+   * browser half on demand"), by name, prebuilt: `{ "pane": "./dist/pane.js" }`.
+   * The browser half is loaded as the app opens, so a large library belongs
+   * here. The browser half gets one with `config.load("pane")`
+   * (src/plugins/client/loader.ts ClientConfig).
+   */
+  lazy?: Record<string, string>;
   /** The TypeScript sources the app builds itself when it runs on Bun. */
-  src?: { host?: string; client?: string };
+  src?: { host?: string; client?: string; lazy?: Record<string, string> };
 }
+
+/** The name of an on-demand part: its file in `dist/` and in its url. */
+const LAZY_NAME = /^[a-z][a-z0-9-]*$/;
 
 /** The kernel contract this app speaks; a manifest's `api` major must match. */
 export const API_MAJOR = 1;
@@ -139,15 +151,43 @@ export function parsePackageManifest(raw: unknown, appVersion: string): PluginMa
   };
   const host = rel("host", s.host);
   const client = rel("client", s.client);
+  const relMap = (key: string, value: unknown): Record<string, string> | undefined => {
+    if (value === undefined) return undefined;
+    if (!value || typeof value !== "object" || Array.isArray(value)) {
+      throw new Error(`"${key}" must name files by part: { "pane": "./dist/pane.js" }`);
+    }
+    const files: Record<string, string> = {};
+    for (const [name, path] of Object.entries(value)) {
+      // The built part sits beside the halves, under its own name.
+      if (!LAZY_NAME.test(name) || name === "host" || name === "client") {
+        throw new Error(`"${key}" cannot name a part "${name}" (lowercase letters, digits and "-", not host or client)`);
+      }
+      files[name] = rel(`${key}.${name}`, path)!;
+    }
+    return Object.keys(files).length > 0 ? files : undefined;
+  };
+  const lazy = relMap("lazy", s.lazy);
   let src: PluginManifest["src"];
   if (s.src !== undefined) {
     if (!s.src || typeof s.src !== "object") throw new Error('"src" must name host and/or client');
     const o = s.src as Record<string, unknown>;
-    src = { host: rel("src.host", o.host), client: rel("src.client", o.client) };
+    const srcLazy = relMap("src.lazy", o.lazy);
+    src = {
+      host: rel("src.host", o.host),
+      client: rel("src.client", o.client),
+      ...(srcLazy ? { lazy: srcLazy } : {}),
+    };
   }
   if (!host && !client && !src?.host && !src?.client) {
     throw new Error("the manifest names neither a host nor a client half");
   }
+  // The browser half is what asks for a part. Built from source, the parts
+  // come from "src.lazy" alone, so one named in "lazy" only would be missing
+  // from every build of the app's own.
+  if (lazy && !client) throw new Error('"lazy" needs a "client" half to load it');
+  if (src?.lazy && !src.client) throw new Error('"src.lazy" needs a "src.client" half to load it');
+  const unbuilt = src?.client ? Object.keys(lazy ?? {}).find((name) => !src.lazy?.[name]) : undefined;
+  if (unbuilt) throw new Error(`"lazy" names ${unbuilt}, and "src.lazy" has no source for it`);
   const paths = Array.isArray(s.paths)
     ? s.paths.filter((p): p is string => typeof p === "string" && p.startsWith("/"))
     : undefined;
@@ -172,6 +212,7 @@ export function parsePackageManifest(raw: unknown, appVersion: string): PluginMa
     ...(requires ? { requires } : {}),
     ...(host ? { host } : {}),
     ...(client ? { client } : {}),
+    ...(lazy ? { lazy } : {}),
     ...(src ? { src } : {}),
   };
 }

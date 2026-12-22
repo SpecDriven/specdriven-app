@@ -42,6 +42,8 @@ test("bundled assets are served immutable, and nothing outside the build is", as
 test("the API, plugin bundles and writes are the worker's", async () => {
   expect(await get("/api/state")).toBeNull();
   expect(await get("/plugins/notes/client.js")).toBeNull();
+  expect(await get("/plugins/notes/lazy/pane.js")).toBeNull();
   expect(await get("/", "POST")).toBeNull();
   expect(isWorkerPath("/plugins")).toBe(false);
+  expect(isWorkerPath("/plugins/notes/lazy/deeper/pane.js")).toBe(false);
 });
