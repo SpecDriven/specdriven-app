@@ -190,6 +190,31 @@ Nothing is launched and no session record is written. The notice reads
 `Prompt for "…" copied to the clipboard.` Paste the prompt into whichever
 agent you like.
 
+### Hooks for Claude Code
+
+A code repository can carry two Claude Code hooks that keep the specs in step
+with the code. Switch them on for each repository in **Project settings →
+Code repositories**:
+
+- **Look for missing specs when a session ends**: when Claude stops, new
+  exported functions, classes and HTTP routes that no scenario describes are
+  handed back to it with a request to write the specs. It is asked about each
+  one once a session, and may answer that something needs no spec.
+- **Keep tests linked to specs**: when Claude stops, tests added on the branch
+  that no scenario links to are handed back to it. When a test moves, its link
+  in the specs is updated.
+
+The hooks are files in the repository's `.claude` folder: entries in
+`settings.json`, and the script they run. Commit them, and they run in every
+teammate's Claude Code session, with the app or without it. They need Node or
+Bun on the computer, the specs folder at the same place beside the code, and an
+`origin` remote on GitHub, since that is where test links point. The rest of
+`settings.json` keeps its content; the file may be re-indented.
+
+After an app update a hook may say it **differs from the one this version of
+the app adds**; **Update** writes the current one. To silence the hooks for a
+session, start Claude Code with `SPECDRIVEN_HOOKS=off`.
+
 ## 6. The coding agent pane
 
 The pane is where sessions run inside SpecDriven. Open or close it with `]`,

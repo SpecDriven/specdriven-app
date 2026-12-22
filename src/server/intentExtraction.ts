@@ -43,7 +43,8 @@ import {
   type Draft,
 } from "./intentDraft";
 import { DEFAULT_SCENARIO_LIMIT, draftSystemPrompt, isDefaultInstructions } from "./intentDraftPrompt";
-import { isTestPath, moduleFiles, ROOT_ID, type ModuleFiles, type RepoSnapshot } from "./intentModules";
+import { isTestPath } from "./codePaths";
+import { moduleFiles, ROOT_ID, type ModuleFiles, type RepoSnapshot } from "./intentModules";
 import { ExtractError, type ChosenFolder } from "./intentRepo";
 import { scanProject } from "./intentScan";
 import {
@@ -59,7 +60,7 @@ import {
 } from "./intentTestLinks";
 import { testLinkBase, testUrl } from "./intentTestUrl";
 import { serializeFeature } from "./parser";
-import { declaredTests, languageOf } from "./testName";
+import { declaredTests, languageOf } from "./testDeclarations";
 import { SPECS_FOLDER } from "./walk";
 import { getLogger } from "./telemetry";
 import { detached } from "./workspace";

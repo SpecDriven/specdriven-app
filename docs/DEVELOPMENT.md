@@ -76,13 +76,17 @@ src/server/         api (routes shared by web + desktop), features, parser, sear
 src/electron/       desktop shell — main, app:// static serving, deep links, token encryption
 src/frontend/       React app (App.tsx, markdown editor, scenario table, search, routing)
 src/plugins/        plugin kernel, host/client SDKs, built-in module tabs
+src/hooks/          the Claude Code hooks Project settings adds to a code repo, bundled into one
+                    checked-in file
 src/gateway/        hosted multi-user gateway (sign-in, one worker per user)
 specs/              this app's own specifications — a symlink to ../specs-specdriven/specs
 tests/              bun test suite
 scripts/            build.ts (binaries), build-desktop.ts (dmg/AppImage/deb), dev-electron.ts,
                     bump-version.ts (version, commit, tag), crash-test-desktop.ts,
                     test-links.ts + spec-discovery.ts (the Claude Code hooks in
-                    .claude/settings.json that keep specs and code in step)
+                    .claude/settings.json that keep specs and code in step),
+                    build-hooks.ts (run it after a change to what src/hooks/ is built
+                    from, and commit the bundle)
 docs/               this folder; user guides under docs/user-guide
 ```
 

@@ -9,8 +9,6 @@ import { describe, expect, test } from "bun:test";
 import {
   analyseModules,
   flattenFolders,
-  isExcludedPath,
-  isTestPath,
   languageOf,
   MAX_FOLDER_DEPTH,
   MAX_FOLDERS,
@@ -19,6 +17,8 @@ import {
   type ProposedFolder,
   type RepoSnapshot,
 } from "../src/server/intentModules";
+// The path rules, which the code repo hooks share.
+import { isExcludedPath, isTestPath } from "../src/server/codePaths";
 
 const MANIFESTS = new Set([
   "package.json",

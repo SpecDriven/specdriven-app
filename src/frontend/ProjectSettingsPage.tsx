@@ -1,8 +1,8 @@
 // The Project settings page (specs/app/project-settings.feature.md): the data
 // repo's project-settings.yaml, edited in the editor pane like Settings.
 // The code repositories — each with whether its folder is there, whether
-// its `specs` symlink points at this data repo (made and removed here), and
-// which is the default — the members, and the authorship switch. Every
+// its `specs` symlink points at this data repo (made and removed here), which
+// Claude Code hooks it has (switched here), and which is the default — the members, and the authorship switch. Every
 // control saves itself the moment it changes, as Settings does: the file is
 // checked into the data repo, so the next sync commits and pushes it.
 
@@ -12,6 +12,9 @@ import type { ConfirmOptions, PromptOptions } from "./ModalPrompts";
 
 export type SpecsLinkState = "missing" | "linked" | "elsewhere" | "folder";
 
+export type ClaudeHookId = "discover-specs" | "test-links";
+export type ClaudeHookState = "off" | "on" | "outdated" | "elsewhere";
+
 export interface CodeRepoRow {
   /** As the file holds it — `../acme-app`, usually. */
   path: string;
@@ -20,6 +23,8 @@ export interface CodeRepoRow {
   isDefault: boolean;
   exists: boolean;
   specsLink: { state: SpecsLinkState; target?: string };
+  /** The Claude Code hooks in the repo's `.claude`; absent for a folder that is not there. */
+  claudeHooks?: { hooks: Record<ClaudeHookId, ClaudeHookState>; problem?: string };
   /** A folder that is not there: the url the app suggests cloning it from, or null with nothing to go on. */
   cloneUrl?: string | null;
   /** A clone into the folder running, or failed with its error. */
@@ -136,6 +141,27 @@ export function specsLinkLabel(link: CodeRepoRow["specsLink"], exists: boolean):
   }
 }
 
+/** The hooks a code repo can be given, as its row offers them. */
+const CLAUDE_HOOKS: { id: ClaudeHookId; title: string; hint: string }[] = [
+  {
+    id: "discover-specs",
+    title: "Look for missing specs when a session ends",
+    hint: "Claude is asked to write a scenario for new behaviour that none describes.",
+  },
+  {
+    id: "test-links",
+    title: "Keep tests linked to specs",
+    hint: "Claude is asked to link each new test from a scenario; links follow tests that move.",
+  },
+];
+
+/** What a hook's row adds when the one in the repo is not what this app would write. */
+function claudeHookNote(state: ClaudeHookState): string | null {
+  if (state === "outdated") return "Differs from the one this version of the app adds.";
+  if (state === "elsewhere") return "Checks another data folder's specs.";
+  return null;
+}
+
 const SECTIONS = [
   { id: "project-code-repos", title: "Code repositories" },
   { id: "project-members", title: "Members" },
@@ -202,6 +228,20 @@ export function ProjectSettingsPage(props: ProjectSettingsPageProps) {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ codeRepo: repo.path, action }),
+      });
+      return apply(res);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const setHook = async (repo: CodeRepoRow, hook: ClaudeHookId, on: boolean) => {
+    setBusy(true);
+    try {
+      const res = await fetch("/api/project-settings/hooks", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ codeRepo: repo.path, hook, on }),
       });
       return apply(res);
     } finally {
@@ -312,7 +352,9 @@ export function ProjectSettingsPage(props: ProjectSettingsPageProps) {
           <>
             Where the code that implements the specs lives. The default one is where a coding session runs, whose
             GitHub issues the Issues tab shows, and where test links resolve. Each repo can hold a <code>specs</code>{" "}
-            symlink to this data folder's spec tree, so the code sees the specs it implements.
+            symlink to this data folder's spec tree, so the code sees the specs it implements, and Claude Code hooks
+            that keep specs and tests in step. The hooks are files in the repo's <code>.claude</code> folder: commit
+            them there and they run in every teammate's Claude Code sessions, on Node or Bun.
           </>
         }
       >
@@ -416,6 +458,51 @@ export function ProjectSettingsPage(props: ProjectSettingsPageProps) {
                       Remove symlink
                     </button>
                   )}
+                </div>
+              )}
+              {repo.claudeHooks && (
+                <div className="code-repo-hooks" role="group" aria-label={`Claude Code hooks in ${repo.path}`}>
+                  <span className="code-repo-hooks-title">Claude Code hooks</span>
+                  {repo.claudeHooks.problem && (
+                    <span className="settings-row-hint code-repo-clone-error">{repo.claudeHooks.problem}</span>
+                  )}
+                  {CLAUDE_HOOKS.map(({ id, title, hint }) => {
+                    const state = repo.claudeHooks!.hooks[id];
+                    const note = claudeHookNote(state);
+                    return (
+                      <div className="code-repo-hook" key={id}>
+                        <span className="settings-row-label">
+                          <span>{title}</span>
+                          <span className="settings-row-hint">
+                            {hint}
+                            {note && ` ${note}`}
+                          </span>
+                        </span>
+                        {note && canLink && (
+                          <button
+                            type="button"
+                            className="link"
+                            disabled={busy}
+                            aria-label={`Update "${title}" in ${repo.path}`}
+                            onClick={() => void setHook(repo, id, true)}
+                          >
+                            Update
+                          </button>
+                        )}
+                        <span className="switch">
+                          <input
+                            type="checkbox"
+                            role="switch"
+                            aria-label={`${title} in ${repo.path}`}
+                            checked={state !== "off"}
+                            disabled={busy || !canLink || !!repo.claudeHooks!.problem}
+                            onChange={(e) => void setHook(repo, id, e.target.checked)}
+                          />
+                          <span className="switch-track" aria-hidden="true" />
+                        </span>
+                      </div>
+                    );
+                  })}
                 </div>
               )}
             </div>
