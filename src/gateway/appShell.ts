@@ -22,7 +22,7 @@ export interface AppShell {
 
 /** Paths the worker answers: its API and the plugins' client bundles. */
 export function isWorkerPath(pathname: string): boolean {
-  return pathname.startsWith("/api/") || /^\/plugins\/[^/]+\/client\.js$/.test(pathname);
+  return pathname.startsWith("/api/") || /^\/plugins\/[^/]+\/(client|lazy\/[^/]+)\.js$/.test(pathname);
 }
 
 interface Files {

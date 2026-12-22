@@ -17,7 +17,7 @@ import { version as appVersion } from "../../package.json";
 import { getAppRoot } from "../server/paths";
 import { readState, writeState } from "../server/state";
 import { API_MAJOR, PLUGIN_ID_PATTERN, parsePackageManifest } from "./manifest";
-import { buildClient, buildHost, canBuild } from "./host/build";
+import { buildClient, buildHost, buildLazy, canBuild } from "./host/build";
 import { zipEntries, type ZipEntry } from "./host/zip";
 import {
   RELEASE_DIR,
@@ -321,11 +321,16 @@ async function build(args: string[], io: CliIo): Promise<number> {
     await buildClient(join(dir, manifest.src.client), outDir);
     io.log(`  ✓ dist/client.js`);
   }
-  for (const [key, expected] of [
-    ["host", manifest.src.host ? "./dist/host.js" : null],
-    ["client", manifest.src.client ? "./dist/client.js" : null],
+  const lazy = Object.entries(manifest.src.lazy ?? {});
+  for (const [name, file] of lazy) {
+    await buildLazy(name, join(dir, file), outDir);
+    io.log(`  ✓ dist/${name}.js`);
+  }
+  for (const [key, declared, expected] of [
+    ["host", manifest.host, manifest.src.host ? "./dist/host.js" : null],
+    ["client", manifest.client, manifest.src.client ? "./dist/client.js" : null],
+    ...lazy.map(([name]) => [`lazy.${name}`, manifest.lazy?.[name], `./dist/${name}.js`] as const),
   ] as const) {
-    const declared = manifest[key];
     if (expected && declared && resolve(dir, declared) !== resolve(dir, expected)) {
       io.log(`  ! the manifest's "${key}" is ${declared}; the build wrote ${expected}`);
     }
@@ -415,7 +420,7 @@ async function release(args: string[], io: CliIo): Promise<number> {
     const built = await build([dir], io);
     if (built !== 0) return built;
   }
-  for (const half of [manifest.host, manifest.client]) {
+  for (const half of [manifest.host, manifest.client, ...Object.values(manifest.lazy ?? {})]) {
     if (half && !(await exists(join(dir, half)))) {
       io.error(`${half} is missing: a release ships the built halves the manifest names.`);
       return 1;

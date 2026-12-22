@@ -192,6 +192,7 @@ const ALLOWED = new Set([
   // The agent pane's session list, which the client reads at start: empty here.
   "GET /api/agent/chat",
   "GET /plugins/:id/client.js",
+  "GET /plugins/:id/lazy/:file",
 ]);
 
 /** Whether the read-only site answers a matched route. HEAD is read as GET. */

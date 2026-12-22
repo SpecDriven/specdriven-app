@@ -79,6 +79,8 @@ export interface PluginStatus {
   /** The browser half's url, revision included, for a plugin from a folder. */
   client?: string;
   rev?: string;
+  /** The urls of its on-demand parts, by name. */
+  lazy?: Record<string, string>;
   permissions?: string[];
   /** The shared services the plugin provides, with their contract versions. */
   provides?: Record<string, string>;
@@ -118,6 +120,14 @@ export interface ClientConfig {
    * agent's sign-in settings) still is.
    */
   codeRepo?: string | null;
+  /**
+   * A part of the browser half the manifest names under `lazy`, fetched the
+   * first time it is asked for (specs/app/plugins.feature.md "A plugin loads
+   * part of its browser half on demand"); what its module exports. Given to
+   * a plugin from a folder; a built-in is in the app's own bundle, and
+   * imports what it needs.
+   */
+  load?<T = Record<string, unknown>>(name: string): Promise<T>;
 }
 
 /** Whether a plugin is one of the app's built-in modules, all of them about specifications. */
@@ -177,7 +187,7 @@ export function syncClientPlugins(
       if (!row.client) continue;
       const plugin = await importClientHalf(row);
       if (!plugin) continue;
-      const scope = client.plugin(plugin, { ...config, manifest: row });
+      const scope = client.plugin(plugin, { ...config, manifest: row, load: partLoader(row) });
       mounted.set(row.id, { scope, rev: row.rev });
       await scope.ready;
       if (scope.error) setLoadError(row.id, scope.error.message);
@@ -194,13 +204,24 @@ export function syncClientPlugins(
   return run;
 }
 
+/** What a url the server gave is on this page — `app://specdriven/` on the desktop — when there is one. */
+function pageUrl(url: string): string {
+  return new URL(url, typeof location === "undefined" ? undefined : location.href).href;
+}
+
+/** `config.load` for a plugin: its on-demand parts, by name. */
+function partLoader(row: PluginStatus): NonNullable<ClientConfig["load"]> {
+  return async <T>(name: string): Promise<T> => {
+    const url = row.lazy && Object.hasOwn(row.lazy, name) ? row.lazy[name] : undefined;
+    if (!url) throw new Error(`${row.id} names no "${name}" under "lazy" in its manifest`);
+    return (await import(/* @vite-ignore */ pageUrl(url))) as T;
+  };
+}
+
 /** A plugin's browser half from the url the server serves it at. */
 async function importClientHalf(row: PluginStatus): Promise<Plugin<Context> | null> {
   try {
-    // Relative to the page — `app://specdriven/` on the desktop — when there is one.
-    const base = typeof location === "undefined" ? undefined : location.href;
-    const url = new URL(row.client!, base).href;
-    const mod = (await import(/* @vite-ignore */ url)) as { default?: unknown };
+    const mod = (await import(/* @vite-ignore */ pageUrl(row.client!))) as { default?: unknown };
     const plugin = mod.default as Plugin<Context> | undefined;
     if (!plugin || typeof plugin.apply !== "function") {
       throw new Error("the browser half's default export is not a plugin ({ name, apply })");

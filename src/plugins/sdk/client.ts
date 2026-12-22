@@ -20,6 +20,7 @@ export { markText } from "../../frontend/highlight";
 export { featurePath } from "../../frontend/route";
 export { slugify } from "../../server/parser";
 export type { Context, Disposer, Plugin } from "../kernel";
+export type { ClientConfig } from "../client/loader";
 export type { PaletteHit, TabApp, TabPlugin } from "../client/tabs";
 export { CORE_SETTINGS_ORDER } from "../client/settings";
 export type { SettingsContext, SettingsSection, SettingsSectionProps } from "../client/settings";

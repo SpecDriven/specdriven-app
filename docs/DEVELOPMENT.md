@@ -115,6 +115,14 @@ writes. Plugins are also found under `~/.specdriven/plugins/<id>` and, after
 a trust step in Settings → Plugins, under the data repo's
 `.specdriven/plugins/<id>`.
 
+A plugin with a large library keeps it out of the browser half, which every
+page load fetches. Name the part in the manifest, as
+`"lazy": { "pane": "./dist/pane.js" }` with its source under
+`"src": { "lazy": { "pane": "./src/pane.tsx" } }`, and load it when it is
+needed: `config.load("pane")` in the browser half's `apply(ctx, config)`
+resolves to the part's exports. A part is built over the app's React like the
+browser half, and `plugin build` writes it beside the others.
+
 ## Releasing
 
 Version bumps, tags and the release workflow are in
