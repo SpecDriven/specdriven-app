@@ -113,7 +113,7 @@ function shimsFor(
   source: (module: string) => string,
 ): import("bun").BunPlugin {
   const filter = new RegExp(
-    `^(${modules.map((m) => m.replace(/[/.]/g, "\\$&")).join("|")})$`,
+    `^(${modules.map((m) => m.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})$`,
   );
   return {
     name,
