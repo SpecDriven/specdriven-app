@@ -4,6 +4,12 @@ What changed in each release of SpecDriven, newest first. `bun run bump` writes
 each version's section from the pull requests merged since the version before
 it ([docs/releasing.md](docs/releasing.md)).
 
+## v0.1.337 — 2026-12-22
+
+- A plugin installed from a marketplace stays off the first time it is switched off ([#590](https://github.com/SpecDriven/specdriven-app/pull/590))
+- A plugin loads part of its browser half on demand ([#589](https://github.com/SpecDriven/specdriven-app/pull/589))
+- Excalidraw is a built-in plugin on a new image-tools place in the editor ([#588](https://github.com/SpecDriven/specdriven-app/pull/588))
+
 ## v0.1.336 — 2026-12-21
 
 - Project settings switches Claude Code hooks on in a code repo ([#587](https://github.com/SpecDriven/specdriven-app/pull/587))
