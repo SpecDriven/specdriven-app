@@ -15,7 +15,7 @@
 import type { OneShotResult } from "../plugins/host/agents";
 import { testedStem } from "./intentDigest";
 import { sourceFiles } from "./intentDraft";
-import { isTestPath } from "./intentModules";
+import { isTestPath } from "./codePaths";
 import { formatTestRef, parseTestRef, scenarioNumbers, type Feature } from "./parser";
 
 /** How many tests one scenario is linked to at most in one pass. */

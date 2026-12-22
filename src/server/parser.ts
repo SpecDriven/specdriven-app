@@ -87,6 +87,9 @@
 import { formatEstimateLine, parseEstimateLine } from "./calendar";
 import { mayBeGitHubHost } from "./githubRepoUrl";
 import { toAppImageRefs, toFileImageRefs } from "./imageRefs";
+import { isTestName } from "./testDeclarations";
+
+export { isTestName };
 
 /**
  * Scenario lifecycle: draft → proposed → published, advancing one way.
@@ -440,15 +443,6 @@ export interface TestRef {
   url: string;
   /** The test's function name, when the reference carries one. */
   name?: string;
-}
-
-/**
- * A test name the token syntax can carry: something, on one line, with no
- * `:` (the separator) and no `]` (the token's end).
- */
-export function isTestName(name: string): boolean {
-  const trimmed = name.trim();
-  return trimmed.length > 0 && !/[:\]\n]/.test(trimmed);
 }
 
 /**

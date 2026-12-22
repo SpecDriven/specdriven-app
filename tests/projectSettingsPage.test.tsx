@@ -390,4 +390,65 @@ describe("the page", () => {
     await act(async () => root.unmount());
     container.remove();
   });
+
+  test("each code repo's Claude Code hooks are switched on, off and brought up to date from its row", async () => {
+    const calls: { url: string; body: unknown }[] = [];
+    let hooks: NonNullable<ProjectSettingsData["codeRepos"][number]["claudeHooks"]> = {
+      hooks: { "discover-specs": "off", "test-links": "outdated" },
+    };
+    const withHooks = (): ProjectSettingsData => {
+      const data = initial();
+      return { ...data, codeRepos: data.codeRepos.map((r) => (r.path === "../acme-app" ? { ...r, claudeHooks: hooks } : r)) };
+    };
+    globalThis.fetch = (async (url: string, init?: RequestInit) => {
+      const body = JSON.parse(String(init!.body)) as { hook: "discover-specs" | "test-links"; on: boolean };
+      calls.push({ url, body });
+      hooks = { hooks: { ...hooks.hooks, [body.hook]: body.on ? "on" : "off" } };
+      return new Response(JSON.stringify(withHooks()), { status: 200 });
+    }) as unknown as typeof fetch;
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    const render = (data: ProjectSettingsData, key: string) =>
+      act(async () =>
+        root.render(<ProjectSettingsPage key={key} initial={data} prompt={async () => null} confirm={async () => true} onClose={() => {}} />),
+      );
+    const input = (title: string) => container.querySelector(`input[aria-label="${title} in ../acme-app"]`) as HTMLInputElement;
+    const SPECS = "Look for missing specs when a session ends";
+    const LINKS = "Keep tests linked to specs";
+
+    await render(withHooks(), "a");
+    // Only the repo whose folder is there has them.
+    expect(container.querySelectorAll('[role="group"][aria-label^="Claude Code hooks in"]')).toHaveLength(1);
+    expect(input(SPECS).checked).toBe(false);
+    expect(input(LINKS).checked).toBe(true);
+    expect(container.textContent).toContain("Differs from the one this version of the app adds.");
+
+    await act(async () => click(container.querySelector(`button[aria-label='Update "${LINKS}" in ../acme-app']`)!));
+    await flush();
+    expect(calls.at(-1)).toEqual({ url: "/api/project-settings/hooks", body: { codeRepo: "../acme-app", hook: "test-links", on: true } });
+    expect(container.textContent).not.toContain("Differs from the one");
+
+    await act(async () => change(input(SPECS), true));
+    await flush();
+    expect(calls.at(-1)!.body).toEqual({ codeRepo: "../acme-app", hook: "discover-specs", on: true });
+    await act(async () => change(input(LINKS), false));
+    await flush();
+    expect(calls.at(-1)!.body).toEqual({ codeRepo: "../acme-app", hook: "test-links", on: false });
+    expect(input(LINKS).checked).toBe(false);
+
+    // A settings file the app cannot read says so, and read-only settings show the hooks without controls that work.
+    hooks = { hooks: hooks.hooks, problem: "/w/acme-app/.claude/settings.json is not a settings file the app can read" };
+    await render(withHooks(), "b");
+    expect(container.textContent).toContain("not a settings file the app can read");
+    expect(input(SPECS).disabled).toBe(true);
+    hooks = { hooks: { "discover-specs": "elsewhere", "test-links": "off" } };
+    await render({ ...withHooks(), canEdit: false, canLink: false }, "c");
+    expect(container.textContent).toContain("Checks another data folder's specs.");
+    expect(input(SPECS).disabled).toBe(true);
+    expect(container.querySelector('button[aria-label^="Update"]')).toBeNull();
+
+    await act(async () => root.unmount());
+    container.remove();
+  });
 });

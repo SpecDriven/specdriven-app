@@ -14,12 +14,12 @@ import { signOut } from "../src/server/auth";
 import {
   declaredTest,
   declaredTests,
-  fetchTestSource,
   jsTestAliases,
   languageOf,
-  parseTestUrl,
-  resolveTestName,
   testNameAt,
+} from "../src/server/testDeclarations";
+import {
+  fetchTestSource, parseTestUrl, resolveTestName,
 } from "../src/server/testName";
 import { createFileBackend, saveToken, setTokenBackend } from "../src/server/tokenStore";
 

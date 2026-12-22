@@ -19,7 +19,7 @@
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { isTestName } from "../src/server/parser";
-import { declaredTest, languageOf, testNameAt } from "../src/server/testName";
+import { declaredTest, languageOf, testNameAt } from "../src/server/testDeclarations";
 
 /** A link url into this repo: `…/specdriven-app/blob/<ref>/<path>#L<n>`. */
 const OWN_URL = /^(https:\/\/github\.com\/SpecDriven\/specdriven[-_]app\/blob\/[^/]+\/)(tests\/[^#?\s]+)#L(\d+)(?:-L\d+)?$/;

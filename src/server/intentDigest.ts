@@ -14,7 +14,8 @@
 
 import { readFile } from "node:fs/promises";
 import { repoPath } from "./files";
-import { isTestPath, languageOf, type ModuleFiles } from "./intentModules";
+import { isTestPath } from "./codePaths";
+import { languageOf, type ModuleFiles } from "./intentModules";
 
 /** A file is shown up to this many characters. */
 export const FILE_CHARS = 12_000;

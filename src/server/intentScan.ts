@@ -7,7 +7,8 @@
 import { lstat, readFile } from "node:fs/promises";
 import { basename, join, resolve } from "node:path";
 import { gitRepoFiles, walkRepoFiles } from "./codeSearch";
-import { isExcludedPath, type RepoSnapshot, type SnapshotFile } from "./intentModules";
+import { isExcludedPath } from "./codePaths";
+import { type RepoSnapshot, type SnapshotFile } from "./intentModules";
 
 /** A project larger than this is analysed on its first files only, and the proposal says so. */
 const MAX_SCAN_FILES = 50_000;

@@ -250,6 +250,7 @@ import {
   writeMembers,
 } from "./members";
 import type { ProjectSettings } from "./members";
+import { CodeRepoHooksError, codeRepoHooksStatus, isCodeRepoHookId, setCodeRepoHook } from "./codeRepoHooks";
 import { createSpecsLink, removeSpecsLink, SpecsLinkError, specsLinkStatus } from "./specsLink";
 import { codeRepoCloneJob, CodeRepoCloneError, startCodeRepoClone, suggestedCloneUrl } from "./codeRepoClone";
 import { extractScenarios, QTEST_PROGRAM } from "./parser";
@@ -2585,8 +2586,8 @@ const postRepoAccess = withDataDir(async (dir) =>
 
 // The data repo's own settings (specs/app/project-settings.feature.md): its
 // project-settings.yaml as the Project settings page shows it — the members,
-// each code repo with whether its folder is there and the state of its
-// `specs` symlink, which one is the default, and the authorship switch.
+// each code repo with whether its folder is there, the state of its `specs`
+// symlink and of its Claude Code hooks, which one is the default, and the authorship switch.
 async function projectSettingsPayload(dir: string, settings?: ProjectSettings) {
   const current = settings ?? (await readProjectSettings(dir));
   const codeRepos = await Promise.all(
@@ -2604,7 +2605,7 @@ async function projectSettingsPayload(dir: string, settings?: ProjectSettings) {
   // the app suggests, and the clone running or failed, if any.
   const cloneRows = await Promise.all(
     codeRepos.map(async (repo) => {
-      if (repo.exists) return repo;
+      if (repo.exists) return { ...repo, claudeHooks: await codeRepoHooksStatus(repo.dir, dir) };
       const job = codeRepoCloneJob(repo.dir);
       return { ...repo, cloneUrl: job?.url ?? (await suggestedCloneUrl(dir, repo.dir)), clone: job };
     }),
@@ -2696,6 +2697,27 @@ const postSpecsLink = withDataDir(async (dir, req) => {
     else await removeSpecsLink(repo.dir, dir);
   } catch (e) {
     if (e instanceof SpecsLinkError) return json({ error: e.message }, e.status);
+    return json({ error: (e as Error).message }, 500);
+  }
+  return json(await projectSettingsPayload(dir, settings));
+});
+
+// A code repo's Claude Code hooks (src/server/codeRepoHooks.ts): switch
+// `hook` on or off for the repo `codeRepo` names. `on` for one that is on
+// already brings it up to date.
+const postCodeRepoHook = withDataDir(async (dir, req) => {
+  if (isDemoMode() || isReadOnlyMode()) return json({ error: "Hooks cannot be changed in demo mode" }, 403);
+  const body = (await req.json().catch(() => null)) as { codeRepo?: unknown; hook?: unknown; on?: unknown } | null;
+  if (typeof body?.codeRepo !== "string" || !isCodeRepoHookId(body.hook) || typeof body.on !== "boolean") {
+    return json({ error: "codeRepo, hook (discover-specs or test-links) and on are required" }, 400);
+  }
+  const settings = await readProjectSettings(dir);
+  const repo = settings.codeRepos.find((r) => r.path === body.codeRepo || r.dir === body.codeRepo);
+  if (!repo) return json({ error: `Not one of the project's code repos: ${body.codeRepo}` }, 404);
+  try {
+    await setCodeRepoHook(repo.dir, dir, body.hook, body.on);
+  } catch (e) {
+    if (e instanceof CodeRepoHooksError) return json({ error: e.message }, e.status);
     return json({ error: (e as Error).message }, 500);
   }
   return json(await projectSettingsPayload(dir, settings));
@@ -4684,6 +4706,7 @@ const coreRoutes: [method: string, pattern: string, handler: Handler][] = [
   ["GET", "/api/project-settings", getProjectSettings],
   ["PUT", "/api/project-settings", putProjectSettings],
   ["POST", "/api/project-settings/specs-link", unlessHosted(postSpecsLink)],
+  ["POST", "/api/project-settings/hooks", unlessHosted(postCodeRepoHook)],
   ["POST", "/api/project-settings/clone", unlessHosted(postCodeRepoClone)],
   ["GET", "/api/readme", getReadme],
   ["PUT", "/api/readme", putReadme],

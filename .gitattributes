@@ -9,3 +9,5 @@ docs/DEVELOPMENT.md export-ignore
 # and from the GitHub archive the demo container is built from — the demo then
 # opens with "No feature files yet".
 /specs export-ignore
+# Built by scripts/build-hooks.ts from src/hooks/ and checked in.
+src/hooks/specdriven-hooks.mjs.txt linguist-generated

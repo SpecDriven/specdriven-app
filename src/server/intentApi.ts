@@ -51,7 +51,7 @@ import {
 import { extractedRoots } from "./intentDraft";
 import { instructionsProblem, isDefaultInstructions, SCENARIO_LIMITS, scenarioLimit, tidyInstructions } from "./intentDraftPrompt";
 import { readSavedInstructions, savedInstructionsAt, writeSavedInstructions } from "./intentPromptFile";
-import { isTestPath } from "./intentModules";
+import { isTestPath } from "./codePaths";
 import { testLinking } from "./intentTestUrl";
 import { listFeatures, readFeature } from "./features";
 import {
