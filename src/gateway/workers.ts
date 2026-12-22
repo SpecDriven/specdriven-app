@@ -68,6 +68,8 @@ const PASSTHROUGH = [
   "SPECDRIVEN_DEBUG",
   "SPECDRIVEN_GITHUB_URL",
   "SPECDRIVEN_GITHUB_API_URL",
+  // The plugins the image carries (src/plugins/host/sources.ts imagePluginsHome).
+  "SPECDRIVEN_IMAGE_PLUGINS",
 ];
 
 export interface WorkerPoolOptions {

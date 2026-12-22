@@ -4,17 +4,18 @@
 // — installed from a marketplace, or linked by hand — a folder under the
 // data repo's `.specdriven/plugins`, which travels with a team's repo and is
 // trusted before its first load, and the paths the profile's `sources` name,
-// the vibe-coded plugin under development. Discovery reads each folder's
+// the vibe-coded plugin under development. A hosted worker reads one folder
+// and none of those: the one its image names (imagePluginsHome). Discovery reads each folder's
 // package.json and nothing else; the loader builds and mounts.
 
 import { homedir } from "node:os";
-import { join, resolve } from "node:path";
+import { isAbsolute, join, resolve } from "node:path";
 import { readdir, readFile, stat } from "node:fs/promises";
 import { parsePackageManifest, type PluginManifest } from "../manifest";
 import { INSTALL_RECORD_FILE, parseInstallRecord, type InstallRecord } from "../marketplace";
 
 /** Where a filesystem plugin was found, in load order. */
-export type SourceKind = "home" | "repo" | "path";
+export type SourceKind = "home" | "repo" | "path" | "image";
 
 export interface DiscoveredPlugin {
   /** The manifest's id, or the folder's name while the manifest fails to parse. */
@@ -36,6 +37,17 @@ export function specdrivenHome(): string {
 /** Where installed and hand-linked plugins live: `~/.specdriven/plugins/<id>`. */
 export function pluginsHome(): string {
   return join(specdrivenHome(), "plugins");
+}
+
+/**
+ * The plugins the hosted image carries, a folder each: SPECDRIVEN_IMAGE_PLUGINS,
+ * set by Dockerfile.hosted, or null when the image has none. The operator's
+ * folder, outside every person's home, and the one a hosted worker reads
+ * (docs/hosted-tenant-isolation.md "Plugins the image carries").
+ */
+export function imagePluginsHome(): string | null {
+  const dir = process.env.SPECDRIVEN_IMAGE_PLUGINS?.trim();
+  return dir && isAbsolute(dir) ? dir : null;
 }
 
 /** Where the app keeps the halves it built, by plugin and revision. */
@@ -69,27 +81,30 @@ export interface DiscoveryOptions {
   dataDirs?: readonly string[];
   /** The profile's `sources`: explicit plugin folders. */
   paths: readonly string[];
+  /** A hosted worker's one folder (imagePluginsHome): read alone, in place of all the others. */
+  image?: string | null;
   appVersion: string;
 }
 
 /**
  * Every plugin folder the three sources hold, in load order: the home
  * folder, the data repo's, then the explicit paths. A second folder with an
- * id already taken is reported, not loaded — the first source wins.
+ * id already taken is reported, not loaded — the first source wins. With
+ * `image`, that folder's plugins and no others.
  */
 export async function discoverPlugins(opts: DiscoveryOptions): Promise<DiscoveredPlugin[]> {
   const found: DiscoveredPlugin[] = [];
-  for (const dir of await subfolders(pluginsHome())) {
-    const plugin = await readPluginFolder(dir, "home", opts.appVersion);
-    if (plugin) found.push(plugin);
-  }
-  for (const dataDir of opts.dataDirs ?? (opts.dataDir ? [opts.dataDir] : [])) {
-    for (const dir of await subfolders(repoPluginsDir(dataDir))) {
-      const plugin = await readPluginFolder(dir, "repo", opts.appVersion);
+  const dataDirs = opts.dataDirs ?? (opts.dataDir ? [opts.dataDir] : []);
+  const roots: [string, SourceKind][] = opts.image
+    ? [[opts.image, "image"]]
+    : [[pluginsHome(), "home"], ...dataDirs.map((dir): [string, SourceKind] => [repoPluginsDir(dir), "repo"])];
+  for (const [root, source] of roots) {
+    for (const dir of await subfolders(root)) {
+      const plugin = await readPluginFolder(dir, source, opts.appVersion);
       if (plugin) found.push(plugin);
     }
   }
-  for (const path of opts.paths) {
+  for (const path of opts.image ? [] : opts.paths) {
     const dir = resolve(path);
     const plugin =
       (await readPluginFolder(dir, "path", opts.appVersion)) ??

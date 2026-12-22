@@ -4,7 +4,8 @@
 // worker of their own over a private socket. Several
 // users' workers share one container, so nothing a worker serves may run
 // code or reach outside that user's folder: local coding agents, plugin
-// installs, the native folder chooser, IntelliJ and local-folder data repos
+// installs (a worker serves the browser halves its image carries, and runs no
+// plugin's code), the native folder chooser, IntelliJ and local-folder data repos
 // are all off, and GitHub sign-in is the gateway's, not the worker's.
 
 import { timingSafeEqual } from "node:crypto";

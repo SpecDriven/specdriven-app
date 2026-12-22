@@ -10,7 +10,9 @@
 // from before plugins — and not installed installs it at start, once,
 // remembered only when it worked; turning qTest's Settings switch on
 // installs it too. The Event Models, retired without the flag, are left to
-// "Find in marketplace". Driven with fakes for the marketplace and the
+// "Find in marketplace". One flagged "everyone" (specs/app/plugins.feature.md
+// "A plugin everyone had is installed on the first start") is installed
+// whatever the profiles say, just as once. Driven with fakes for the marketplace and the
 // installer, and at the start and the switch through the API with a
 // dist-only stand-in for the plugin.
 
@@ -19,8 +21,9 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { autoInstalled, ensureRetiredPlugins, setAutoInstallDeps, type AutoInstallDeps } from "../src/plugins/host/autoInstall";
-import { pluginStates, stopWatching, syncPlugins } from "../src/plugins/host/loader";
+import { pluginStates, rescanPlugins, stopWatching, syncPlugins } from "../src/plugins/host/loader";
 import { pluginsHome } from "../src/plugins/host/sources";
+import type { PluginManifest } from "../src/plugins/manifest";
 import type { MarketplacePlugin, MarketplaceRef } from "../src/plugins/marketplace";
 import {
   applyStartupState,
@@ -190,6 +193,52 @@ test("Confluence on from when it was built in — by its old switch, or on a fol
   expect([...pair.installed].sort()).toEqual(["confluence", "jira"]);
 });
 
+/** A built-in everyone had, gone to the marketplace. */
+const drawing: PluginManifest = {
+  id: "drawing",
+  api: "1",
+  displayName: "Drawing",
+  description: "Drawings",
+  defaultEnabled: false,
+  autoInstall: "everyone",
+};
+const withDrawing: MarketplacePlugin[] = [...rows, { name: "drawing", source: "./plugins/drawing", description: "Drawings" }];
+const listsDrawing = async () => [{ entry: market, plugins: withDrawing }];
+
+test("one for everyone is installed whatever the profiles say, once", async () => {
+  // A new install: no folder, no list.
+  const state: Record<string, unknown> = {};
+  const f = fakes({ indexes: listsDrawing });
+  expect((await ensureRetiredPlugins(state, f.persist, { ...f.deps, retired: [drawing] })).installed).toEqual(["drawing"]);
+  expect(autoInstalled(f.persisted[0]!)).toEqual(["drawing"]);
+
+  const again = fakes({ indexes: listsDrawing });
+  const second = await ensureRetiredPlugins(state, again.persist, { ...again.deps, retired: [drawing] });
+  expect(second).toEqual({ installed: [], skipped: [{ name: "drawing", why: "removed by the user" }], errors: [] });
+});
+
+test("one for everyone that could not be reached is tried again next start", async () => {
+  const state: Record<string, unknown> = {};
+  const lines: string[] = [];
+  const offline = fakes({ indexes: async () => [{ entry: market, plugins: [], error: "offline" }] });
+  await ensureRetiredPlugins(state, offline.persist, { ...offline.deps, retired: [drawing], log: (line) => void lines.push(line) });
+  expect(lines).toEqual([
+    "Drawing comes with the app and is no longer built in, and no marketplace lists `drawing` (not reachable: specdriven: offline); trying again next start",
+  ]);
+  expect(offline.persisted).toEqual([]);
+  const online = fakes({ indexes: listsDrawing });
+  expect((await ensureRetiredPlugins(state, online.persist, { ...online.deps, retired: [drawing] })).installed).toEqual(["drawing"]);
+});
+
+test("one for everyone the user installed by hand is not brought back once removed", async () => {
+  const state: Record<string, unknown> = {};
+  const there = fakes({ installed: ["drawing"] });
+  await ensureRetiredPlugins(state, there.persist, { ...there.deps, retired: [drawing] });
+  expect(autoInstalled(there.persisted[0]!)).toEqual(["drawing"]);
+  const removed = fakes({ indexes: listsDrawing });
+  expect((await ensureRetiredPlugins(state, removed.persist, { ...removed.deps, retired: [drawing] })).installed).toEqual([]);
+});
+
 /** The kind of source each stand-in reads for the import, as the real plugin does. */
 const READS: Record<string, string> = { jira: "jira", confluence: "wiki" };
 
@@ -205,7 +254,7 @@ async function standIn(_entry: MarketplaceRef, name: string): Promise<void> {
     JSON.stringify({
       name,
       version: "1.0.0",
-      specdriven: { id: name, api: "1", displayName: name, description: name, host: "./dist/host.js", defaultEnabled: true },
+      specdriven: { id: name, api: "1", displayName: name, description: name, host: "./dist/host.js", defaultEnabled: true, ...(name === "drawing" ? { autoEnable: true } : {}) },
     }),
   );
   const reader =
@@ -221,7 +270,10 @@ async function standIn(_entry: MarketplaceRef, name: string): Promise<void> {
   );
 }
 
-async function withApp(run: (root: string, data: string) => Promise<void>): Promise<void> {
+async function withApp(
+  run: (root: string, data: string) => Promise<void>,
+  deps: AutoInstallDeps = {},
+): Promise<void> {
   const root = await mkdtemp(join(tmpdir(), "specdriven-retired-install-root-"));
   const realRoot = process.env.SPECDRIVEN_ROOT;
   const noInstall = process.env.SPECDRIVEN_NO_AUTO_INSTALL;
@@ -235,6 +287,7 @@ async function withApp(run: (root: string, data: string) => Promise<void>): Prom
     install: standIn,
     indexes: async () => [{ entry: market, plugins: rows }],
     log: () => {},
+    ...deps,
   });
   try {
     await run(root, data);
@@ -364,4 +417,48 @@ test("an app that never had Jira on installs nothing, and lists no Jira plugin",
 
 test("an app that never had Confluence on installs nothing, and lists no Confluence plugin", async () => {
   await expectNeverInstalled("confluence");
+});
+
+const start = async () => {
+  await applyStartupState();
+  await autoInstalledOnStart();
+};
+const everyone: AutoInstallDeps = { retired: [drawing], indexes: listsDrawing };
+const drawingRow = () => pluginStates().find((p) => p.id === "drawing");
+
+test("a new install has a plugin everyone had, on; removed it stays removed, and installed again it is on again", async () => {
+  await withApp(async (root, data) => {
+    await writeState({ dataRepo: data, reloadFrequencySeconds: 0 } as never, root);
+    await start();
+    expect(drawingRow()).toMatchObject({ installed: true, enabled: true, active: true });
+
+    const removed = await handleApi(new Request("http://localhost/api/plugins/drawing", { method: "DELETE" }));
+    expect(removed!.status).toBe(200);
+    await start();
+    expect(drawingRow()).toBeUndefined();
+
+    await standIn(market, "drawing");
+    await rescanPlugins();
+    expect(drawingRow()).toMatchObject({ installed: true, enabled: true, active: true });
+  }, everyone);
+});
+
+test("a folder that had it switched off while it was built in keeps it off", async () => {
+  await withApp(async (root, data) => {
+    const lists = { [data]: { enabled: ["specs"], autoEnabled: ["drawing"], checked: true } };
+    await writeState({ dataRepo: data, reloadFrequencySeconds: 0, plugins: { format: 2, repos: lists } } as never, root);
+    await start();
+    expect(drawingRow()).toMatchObject({ installed: true, enabled: false });
+    await start();
+    expect(drawingRow()).toMatchObject({ installed: true, enabled: false });
+  }, everyone);
+});
+
+test("a start that may not reach the marketplaces installs nothing for everyone either", async () => {
+  await withApp(async (root, data) => {
+    process.env.SPECDRIVEN_NO_AUTO_INSTALL = "1";
+    await writeState({ dataRepo: data, reloadFrequencySeconds: 0 } as never, root);
+    await start();
+    expect(drawingRow()).toBeUndefined();
+  }, everyone);
 });

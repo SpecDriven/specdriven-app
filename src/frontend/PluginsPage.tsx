@@ -53,6 +53,7 @@ function originOf(plugin: PluginStatus): string {
   if (plugin.installed === false) return "Not installed";
   if (plugin.source === "repo") return "Data folder";
   if (plugin.source === "path") return "Linked folder";
+  if (plugin.source === "image") return "Comes with the app";
   if (plugin.install) return `Marketplace ${plugin.install.marketplace}`;
   return "Installed";
 }
