@@ -2,7 +2,7 @@
 // of the original with the shapes burnt in, carrying — in a `tEXt` chunk —
 // the clean original's url and the shapes, so the markup pane can reopen it
 // with the shapes still editable. The pane itself needs a real canvas; these
-// are the pure pieces it rests on (src/frontend/excalidraw/markup.ts).
+// are the pure pieces it rests on (src/plugins/builtin/excalidraw/ui/markup.ts).
 import { describe, expect, test } from "bun:test";
 import {
   MARKUP_KEYWORD,
@@ -16,8 +16,8 @@ import {
   shiftElements,
   withMarkup,
   withPngText,
-} from "../src/frontend/excalidraw/markup";
-import type { MarkupRecord } from "../src/frontend/excalidraw/markup";
+} from "../src/plugins/builtin/excalidraw/ui/markup";
+import type { MarkupRecord } from "../src/plugins/builtin/excalidraw/ui/markup";
 import { storeImage } from "../src/server/images";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";

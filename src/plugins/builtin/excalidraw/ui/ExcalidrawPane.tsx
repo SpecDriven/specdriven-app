@@ -4,11 +4,10 @@ import { X } from "lucide-react";
 // The package's exports map offers its stylesheet only under the bundler
 // conditions "development" and "production", neither of which Bun's HTML
 // bundler applies, so the production sheet is reached by path.
-import "../../../node_modules/@excalidraw/excalidraw/dist/prod/index.css";
+import "../../../../../node_modules/@excalidraw/excalidraw/dist/prod/index.css";
 import { Excalidraw, exportToSvg, getSceneVersion, loadFromBlob } from "@excalidraw/excalidraw";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
-import { useFocusTrap } from "../useFocusTrap";
-import { useModalPrompts } from "../ModalPrompts";
+import { useFocusTrap, useModalPrompts } from "../../../sdk/client";
 import { importedName, isExcalidrawFile, svgFile } from "./diagram";
 
 // The Excalidraw pane (specs/editor/excalidraw-support.feature.md "Create new
@@ -29,9 +28,9 @@ import { importedName, isExcalidrawFile, svgFile } from "./diagram";
 // the canvas — under the file's own name — for Insert to export like any
 // other drawing.
 //
-// This module and the markup pane (src/frontend/excalidraw/MarkupPane.tsx,
+// This module and the markup pane (src/plugins/builtin/excalidraw/ui/MarkupPane.tsx,
 // which imports this one for the stylesheet and the asset path below) are
-// the only ones importing the library, and the editor loads both lazily: the
+// the only ones importing the library, and the plugin loads both lazily: the
 // ~2 MB of Excalidraw stays out of the main bundle until a diagram is
 // actually drawn or an image marked up.
 
@@ -88,7 +87,7 @@ function notAScene(file: File): string {
 export interface ExcalidrawEdit {
   /** Where its SVG is served from — the url of the `![…](…)` in the source. */
   url: string;
-  /** Its name, recovered from the link (src/frontend/excalidraw/diagram.ts). */
+  /** Its name, recovered from the link (src/plugins/builtin/excalidraw/ui/diagram.ts). */
   name: string;
 }
 

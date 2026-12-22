@@ -12,14 +12,14 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { FIT_MARGIN, fitToCanvas } from "../src/frontend/excalidraw/markup";
+import { FIT_MARGIN, fitToCanvas } from "../src/plugins/builtin/excalidraw/ui/markup";
 
 const EXCALIDRAW = join(import.meta.dir, "../node_modules/@excalidraw/excalidraw/dist");
 
 const strip = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, "");
 const OURS = strip(readFileSync(join(import.meta.dir, "../src/frontend/index.css"), "utf8"));
 const THEIRS = strip(readFileSync(join(EXCALIDRAW, "prod/index.css"), "utf8"));
-const PANE = readFileSync(join(import.meta.dir, "../src/frontend/excalidraw/MarkupPane.tsx"), "utf8");
+const PANE = readFileSync(join(import.meta.dir, "../src/plugins/builtin/excalidraw/ui/MarkupPane.tsx"), "utf8");
 
 /** The declarations of every rule whose selector list holds `selector`, later rules winning. */
 function declarations(css: string, selector: string): Record<string, string> {

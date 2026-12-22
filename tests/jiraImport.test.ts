@@ -534,17 +534,17 @@ describe("the Import specs plugin", () => {
   test("a folder whose list is from before the plugin gets it on, and a later switch-off holds", async () => {
     const state: Record<string, unknown> = { dataRepo: data, plugins: { format: 2, repos: { [data]: { enabled: ["specs", "tests"] } } } };
     await syncPlugins(state, { dataDir: data });
-    expect(pluginStates().filter((p) => p.enabled).map((p) => p.id)).toEqual(["specs", "tests", "import-specs"]);
+    expect(pluginStates().filter((p) => p.enabled).map((p) => p.id)).toEqual(["specs", "tests", "import-specs", "excalidraw"]);
     expect(state.plugins).toEqual({
       format: 2,
-      repos: { [data]: { enabled: ["specs", "tests", "import-specs"], autoEnabled: ["import-specs"] } },
+      repos: { [data]: { enabled: ["specs", "tests", "import-specs", "excalidraw"], autoEnabled: ["import-specs", "excalidraw"] } },
     });
     expect(await reach("GET", "/api/import/sites")).not.toBeNull();
 
     // Off in Settings → Plugins: the folder remembers it went on once.
     const off: Record<string, unknown> = {
       dataRepo: data,
-      plugins: { format: 2, repos: { [data]: { enabled: ["specs", "tests"], autoEnabled: ["import-specs"] } } },
+      plugins: { format: 2, repos: { [data]: { enabled: ["specs", "tests"], autoEnabled: ["import-specs", "excalidraw"] } } },
     };
     await syncPlugins(off, { dataDir: data });
     expect(pluginStates().find((p) => p.id === "import-specs")).toMatchObject({ enabled: false, active: false });

@@ -1,8 +1,6 @@
 import { createContext, useContext, useLayoutEffect, useRef, useState } from "react";
 import type { KeyboardEvent, PointerEvent } from "react";
-import { PencilRuler, SquarePen } from "lucide-react";
-import { isDiagram } from "./excalidraw/diagram";
-import { canMarkUp } from "./excalidraw/markup";
+import type { ImageTool } from "../plugins/client/imageTools";
 
 // Image sizing (specs/images.feature.md). A pasted screenshot lands at its
 // pixel size — on a HiDPI display twice as big as it looked on screen — so in
@@ -20,17 +18,12 @@ export interface ImageSizing {
   /** `width` in pixels, or null for the natural size. */
   resize(index: number, width: number | null): void;
   /**
-   * Reopen the nth image in Excalidraw (specs/editor/excalidraw-support
-   * .feature.md "Edit Excalidraw diagram"). Absent when Excalidraw support is
-   * off, so no diagram shows the control; only diagrams ever show it.
+   * The plugins' image tools (src/plugins/client/imageTools.ts): each puts a
+   * button on the images it takes.
    */
-  editDiagram?(index: number): void;
-  /**
-   * Open the nth image in the markup pane (specs/image-editor-markup.feature
-   * .md). Absent when Excalidraw support is off; only images stored in the
-   * data repo, and never diagrams, show the control.
-   */
-  markUp?(index: number): void;
+  tools: readonly ImageTool[];
+  /** Open the nth image in a tool's pane. */
+  openTool(index: number, toolId: string): void;
 }
 
 /** Put around an editable preview by the editor; absent, images are plain. */
@@ -169,13 +162,14 @@ function ResizableImage({
   };
 
   const shown = drag ?? measured?.width;
-  // An Excalidraw diagram in an editable preview also carries a button that
-  // reopens it in the pane (specs/editor/excalidraw-support.feature.md "Edit
-  // Excalidraw diagram"), shown alongside the width badge on the same hover.
-  const editDiagram = sizing.editDiagram && isDiagram(alt, src) ? sizing.editDiagram : null;
-  // Any other stored image carries one, in the same corner, that opens it
-  // for markup (specs/image-editor-markup.feature.md).
-  const markUp = sizing.markUp && canMarkUp(alt, src) ? sizing.markUp : null;
+  // An image a plugin's tool takes also carries that tool's button in its
+  // top-right corner (specs/app/plugins.feature.md "A plugin adds a tool for
+  // the images in a text"), shown alongside the width badge on the same
+  // hover; a second tool's stands to its left.
+  const offers = sizing.tools.flatMap((tool) => {
+    const offer = tool.offer({ alt, src });
+    return offer ? [{ tool, offer }] : [];
+  });
   return (
     <span className={`md-img${drag !== null ? " resizing" : ""}`} onPointerEnter={measure}>
       <img
@@ -203,28 +197,19 @@ function ResizableImage({
         onDoubleClick={() => sizing.resize(index, null)}
         onFocus={measure}
       />
-      {editDiagram && (
+      {offers.map(({ tool, offer }, i) => (
         <button
+          key={tool.id}
           type="button"
           className="md-img-edit"
-          aria-label={alt ? `Edit diagram "${alt}"` : "Edit diagram"}
-          title="Edit this diagram in Excalidraw"
-          onClick={() => editDiagram(index)}
+          style={i === 0 ? undefined : { right: `${0.35 + i * 1.85}rem` }}
+          aria-label={offer.label}
+          title={offer.title}
+          onClick={() => sizing.openTool(index, tool.id)}
         >
-          <PencilRuler size={13} aria-hidden="true" />
+          <tool.Icon size={13} aria-hidden="true" />
         </button>
-      )}
-      {markUp && (
-        <button
-          type="button"
-          className="md-img-edit"
-          aria-label={alt ? `Mark up image "${alt}"` : "Mark up image"}
-          title="Mark up this image"
-          onClick={() => markUp(index)}
-        >
-          <SquarePen size={13} aria-hidden="true" />
-        </button>
-      )}
+      ))}
       {shown !== undefined && (
         <span className="md-img-size" aria-hidden="true">
           {shown} px

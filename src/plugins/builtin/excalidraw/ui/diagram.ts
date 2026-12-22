@@ -39,7 +39,7 @@ const FILE = /(?:^|\/)([^/]*)-excalidraw-[0-9a-f]{8}\.svg$/;
  * (`<name>.excalidraw`), which survives a hand-written link, or the stored
  * file name (`<name>-excalidraw-<hash>.svg`), which survives a retyped alt.
  * Whether the scene really is embedded is only known once the SVG is read;
- * the pane says so then (src/frontend/excalidraw/ExcalidrawPane.tsx).
+ * the pane says so then (src/plugins/builtin/excalidraw/ui/ExcalidrawPane.tsx).
  */
 export function isDiagram(alt: string, src: string): boolean {
   return ALT.test(alt) || FILE.test(src.split(/[?#]/)[0]!);
@@ -65,7 +65,7 @@ const EXCALIDRAW_FILE = /^(.*)\.excalidraw$/i;
  * Whether a picked or dropped file is an Excalidraw scene file — one the pane
  * can load — going by its name: browsers give `.excalidraw` no MIME type, so
  * the extension is all there is to go on. The contents are only known once
- * the pane reads it; it says so then (src/frontend/excalidraw/ExcalidrawPane
+ * the pane reads it; it says so then (src/plugins/builtin/excalidraw/ui/ExcalidrawPane
  * .tsx).
  */
 export function isExcalidrawFile(name: string): boolean {

@@ -44,7 +44,7 @@ describe("the resize handle", () => {
 
   test("names an unnamed image plainly", () => {
     const markup = html(
-      <ImageSizingContext.Provider value={{ resize: () => {} }}>
+      <ImageSizingContext.Provider value={{ resize: () => {}, tools: [], openTool: () => {} }}>
         {renderMarkdown('<img src="/x.png" width="240">')}
       </ImageSizingContext.Provider>,
     );

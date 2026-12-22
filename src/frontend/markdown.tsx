@@ -625,8 +625,8 @@ export function imageRefs(src: string): ImageRef[] {
 
 /**
  * The image `offset` falls in, and its index in imageRefs order — for the
- * toolbar acting on the reference under the caret (specs/editor/excalidraw-
- * support.feature.md "Edit Excalidraw diagram"). An offset anywhere in the
+ * toolbar acting on the reference under the caret (specs/app/plugins.feature
+ * .md "A plugin adds a tool for the images in a text"). An offset anywhere in the
  * `![…](…)` or `<img …>` counts, its two ends included, so a caret just
  * before or just after the link still finds it; where two references touch,
  * the first one wins. Null when the offset is in ordinary text.

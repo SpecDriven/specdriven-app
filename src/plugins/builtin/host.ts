@@ -6,6 +6,8 @@
 import type { Context, Plugin } from "../kernel";
 import type { PluginManifest } from "../manifest";
 import type { HostConfig } from "../host/loader";
+import excalidraw from "./excalidraw/host";
+import { manifest as excalidrawManifest } from "./excalidraw/manifest";
 import importSpecs from "./import-specs/host";
 import { manifest as importSpecsManifest } from "./import-specs/manifest";
 import issues from "./issues/host";
@@ -66,6 +68,8 @@ export const builtinHostPlugins: HostPlugin[] = [
   // Importing specifications from Jira, Confluence and Aha!: no tab, nothing
   // of its own in the data folder.
   { manifest: importSpecsManifest, plugin: importSpecs },
+  // Diagrams and image markup: the browser's, over the core's image routes.
+  { manifest: excalidrawManifest, plugin: excalidraw },
   // The coding agents are marketplace plugins (specs/agents/agent-plugins
   // .feature.md): the app installs them where it finds their commands
   // (src/plugins/host/autoInstall.ts).

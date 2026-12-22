@@ -10,7 +10,7 @@ import {
   isDiagram,
   isExcalidrawFile,
   svgFile,
-} from "../src/frontend/excalidraw/diagram";
+} from "../src/plugins/builtin/excalidraw/ui/diagram";
 import { imageAt, imageAtOffset, imageRefs, setImageSrc } from "../src/frontend/markdown";
 import { storeImage } from "../src/server/images";
 import { mkdtemp, rm } from "node:fs/promises";

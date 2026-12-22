@@ -294,7 +294,10 @@ export function startFolderLists(state: State): void {
  * Store the profile for the open data folder (with none open, as the
  * device-wide list). An older file's list is moved onto the folders first
  * (migrateProfile), so the other folders keep what they showed; the
- * section's other keys are kept.
+ * section's other keys are kept. A plugin that switches itself on
+ * (`autoEnable`) and leaves the folder's list here is recorded as having
+ * been on: one an older file's list carried over was never switched on by
+ * autoEnablePlugins, which would otherwise undo its first switch-off.
  */
 export function writeProfile(
   state: State,
@@ -310,10 +313,18 @@ export function writeProfile(
     return;
   }
   const lists = repoLists(state);
-  const entry = lists[repo] && typeof lists[repo] === "object" ? (lists[repo] as object) : {};
+  const entry = lists[repo] && typeof lists[repo] === "object" ? (lists[repo] as { enabled?: unknown }) : {};
+  const before = idList(entry.enabled) ?? [];
+  const done = autoEnabledIn(state, repo);
+  const off = manifests
+    .filter((m) => m.autoEnable && before.includes(m.id) && !list.includes(m.id) && !done.includes(m.id))
+    .map((m) => m.id);
   state[PROFILE_KEY] = {
     ...section(state),
-    repos: { ...lists, [repo]: { ...entry, enabled: list } },
+    repos: {
+      ...lists,
+      [repo]: { ...entry, enabled: list, ...(off.length > 0 ? { autoEnabled: [...done, ...off] } : {}) },
+    },
     format: PROFILE_FORMAT,
   };
 }
@@ -357,7 +368,7 @@ export function seedFromData(
   return specsFirst(next);
 }
 
-/** The ids a folder has switched on by itself before (`repos[<folder>].autoEnabled`). */
+/** The self-enabling plugins a folder has had on before (`repos[<folder>].autoEnabled`). */
 function autoEnabledIn(state: State, repo: string): string[] {
   const entry = repoLists(state)[repo];
   return (entry && typeof entry === "object" ? idList((entry as { autoEnabled?: unknown }).autoEnabled) : null) ?? [];
