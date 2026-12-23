@@ -21,7 +21,6 @@ import {
   saveFeatureDoc,
 } from "../src/server/automerge/store";
 import type { FeatureDoc } from "../src/server/automerge/schema";
-import { createCase, createPlan } from "../src/plugins/builtin/tests/server/testing";
 import {
   buildTable,
   listTables,
@@ -112,9 +111,14 @@ async function seed() {
   await saveFeatureDoc(data, FEATURE, edited, created.heads);
   await createPageDoc(data, "tasks/ship.md", newPageDoc({ name: "Ship", body: "- release", assigned: "bo" }));
   await createFileDoc(data, "models/claims/water.model.json", A.from({ id: "m-1", name: "Water damage", slices: [{ id: "a" }, { id: "b" }] }));
-  await createTestingDoc(data, newTestingDoc());
-  const tc = await createCase(data, { title: "Pay on time works", body: "steps", priority: "high", refs: [{ fileName: FEATURE }] });
-  await createPlan(data, { name: "Smoke", description: "", caseIds: [tc.id] });
+  const at = "2026-01-01T00:00:00.000Z";
+  await createTestingDoc(
+    data,
+    A.change(newTestingDoc(), (d) => {
+      d.cases["c1"] = { id: "c1", title: "Pay on time works", body: "steps", priority: "high", refs: [{ fileName: FEATURE }], createdAt: at, updatedAt: at };
+      d.plans["p1"] = { id: "p1", name: "Smoke", description: "", caseIds: ["c1"], createdAt: at, updatedAt: at };
+    }),
+  );
   return { created, edited };
 }
 

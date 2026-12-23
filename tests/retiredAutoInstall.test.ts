@@ -210,6 +210,22 @@ test("Import specs is installed where a folder's list names it, not where it was
   expect(await start({ "/a": { enabled: ["specs"] } })).toEqual([]);
 });
 
+test("Tests on from when it was built in is installed though its row is tagged experimental, and only there", async () => {
+  const listed: MarketplacePlugin[] = [
+    ...rows,
+    { name: "tests", source: "./plugins/tests", description: "Test management", tags: ["experimental"] },
+  ];
+  const start = async (state: Record<string, unknown>) => {
+    const f = fakes({ indexes: async () => [{ entry: market, plugins: listed }] });
+    return (await ensureRetiredPlugins(state, f.persist, f.deps)).installed;
+  };
+  // A folder's list from 0.1.339, and the switch from before plugins.
+  expect(await start({ dataRepo: "/a", plugins: { format: 2, repos: { "/b": { enabled: ["specs", "tests"] } } } })).toEqual(["tests"]);
+  expect(await start({ testing: true, plugins: { format: 2, repos: {} } })).toEqual(["tests"]);
+  expect(await start({ dataRepo: "/a", plugins: { format: 2, repos: { "/a": { enabled: ["specs"] } } } })).toEqual([]);
+  expect(await start({ testing: false })).toEqual([]);
+});
+
 /** A built-in everyone had, gone to the marketplace. */
 const drawing: PluginManifest = {
   id: "drawing",
