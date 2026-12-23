@@ -83,15 +83,10 @@ test("only the reads the site shows are allowed", () => {
   for (const pattern of ["/api/state", "/api/features", "/api/features/:file", "/api/search", "/api/roadmap/:file"]) {
     expect(readOnlyAllows("GET", pattern)).toBe(true);
   }
-  // The Event Models: listed, opened and exported; never created, saved,
-  // deleted or sliced into a feature.
+  // The site shows no Event Models, so it answers nothing about them either.
   for (const pattern of ["/api/models", "/api/models/:file", "/api/models/:file/export"]) {
-    expect(readOnlyAllows("GET", pattern)).toBe(true);
+    expect(readOnlyAllows("GET", pattern)).toBe(false);
   }
-  expect(readOnlyAllows("POST", "/api/models")).toBe(false);
-  expect(readOnlyAllows("PUT", "/api/models/:file")).toBe(false);
-  expect(readOnlyAllows("DELETE", "/api/models/:file")).toBe(false);
-  expect(readOnlyAllows("POST", "/api/models/:file/slices/:slice/feature")).toBe(false);
   expect(readOnlyAllows("HEAD", "/api/features")).toBe(true);
   expect(readOnlyAllows("PUT", "/api/features/:file")).toBe(false);
   expect(readOnlyAllows("POST", "/api/features")).toBe(false);
@@ -144,8 +139,8 @@ async function commit(file: string, text: string, message: string, repo = origin
 
 /**
  * A marketplace whose event-model ships prebuilt, as the real one does: a
- * host half answering GET /api/models with its version, so a test can tell
- * it is mounted.
+ * host half answering GET /api/models, so a test can tell the site leaves it
+ * out though the marketplace offers it.
  */
 async function eventModelMarketplace() {
   await mkdir(marketplace);
@@ -248,7 +243,7 @@ beforeAll(async () => {
       SPECDRIVEN_ROOT: root,
       SPECDRIVEN_LOG_FILE: "0",
       SPECDRIVEN_NO_AUTO_INSTALL: "1",
-      // The roadmap and the Event Models come from the stand-in marketplace, offline.
+      // The roadmap comes from the stand-in marketplace, offline.
       SPECDRIVEN_READONLY_MARKETPLACE: marketplace,
       SPECDRIVEN_HOST: "127.0.0.1",
       PORT: String(port),
@@ -285,10 +280,10 @@ test("the state says read-only, names the repo and no one signed in", async () =
   expect(state.agents).toEqual([]);
   expect((state.user as { name: string }).name).toBe("Visitor");
   const enabled = (state.plugins as { id: string; enabled: boolean }[]).filter((p) => p.enabled).map((p) => p.id);
-  expect(enabled).toEqual(["specs", "roadmap", "event-model"]);
+  expect(enabled).toEqual(["specs", "roadmap"]);
   // The site's own list, stamped on the settings of the open snapshot: it
-  // names Specs itself and says so, so the list is read as written — Specs,
-  // the roadmap and the Event Models, nothing picked from the snapshot's data.
+  // names Specs itself and says so, so the list is read as written — Specs
+  // and the roadmap, nothing picked from the snapshot's data.
   expect(enabled).toEqual([...READ_ONLY_PLUGINS]);
   const stored = (await readSettings(statePath(root))) as {
     dataRepo: string;
@@ -296,30 +291,28 @@ test("the state says read-only, names the repo and no one signed in", async () =
   };
   expect(stored.plugins.format).toBe(PROFILE_FORMAT);
   expect(stored.plugins.repos[stored.dataRepo]).toEqual({
-    enabled: ["specs", "roadmap", "event-model"],
+    enabled: ["specs", "roadmap"],
     autoEnabled: [],
   });
 });
 
-test("the Event Models are installed from the marketplace at start and mounted; a write to a model is still refused", async () => {
+test("the Roadmap is installed from the marketplace at start; the Event Models, offered beside it, are not", async () => {
   // In the background: Specs answered before the install finished.
   type Row = { id: string; active?: boolean; source?: string; install?: { marketplace: string; version: string } };
-  let row: Row | undefined;
-  for (let i = 0; i < 300 && !row?.active; i++) {
-    const state = (await (await fetch(`${base}/api/state`)).json()) as { plugins: Row[] };
-    row = state.plugins.find((p) => p.id === "event-model");
-    if (!row?.active) await Bun.sleep(100);
+  let plugins: Row[] = [];
+  const roadmap = () => plugins.find((p) => p.id === "roadmap");
+  for (let i = 0; i < 300 && !roadmap()?.active; i++) {
+    plugins = ((await (await fetch(`${base}/api/state`)).json()) as { plugins: Row[] }).plugins;
+    if (!roadmap()?.active) await Bun.sleep(100);
   }
-  expect(row).toMatchObject({ active: true, source: "home", install: { marketplace: "specdriven", version: "2.0.1" } });
-  const models = await fetch(`${base}/api/models`);
-  expect(models.status).toBe(200);
-  expect(await models.json()).toEqual({ models: [], version: "2.0.1" });
-  const create = await fetch(`${base}/api/models`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: "{}",
+  expect(roadmap()).toMatchObject({
+    active: true,
+    source: "home",
+    install: { marketplace: "specdriven", version: "1.0.0" },
   });
-  expect(create.status).toBe(403);
+  expect(plugins.map((p) => p.id)).not.toContain("event-model");
+  expect((await fetch(`${base}/plugins/event-model/client.js`)).status).toBe(404);
+  expect((await fetch(`${base}/api/models`)).ok).toBe(false);
 }, 40_000);
 
 test("features and the roadmap are served", async () => {

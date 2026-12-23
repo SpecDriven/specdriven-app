@@ -45,9 +45,8 @@ export { isReadOnlyMode, READ_ONLY_REFUSAL, READ_ONLY_USER, readOnlyAllows } fro
  * Settings the site cannot run without, stamped on every snapshot: the
  * bundled git engine (no gh or credentials probed), no sync cron, no coding
  * agents, test links to GitHub rather than IntelliJ, and the plugin profile
- * of every open snapshot naming Specs, the roadmap and the Event Models
- * alone — no other built-in, and every plugin seen, so the loader adopts
- * nothing it finds.
+ * of every open snapshot naming Specs and the roadmap alone — no other
+ * built-in, and every plugin seen, so the loader adopts nothing it finds.
  * The first project's snapshot is the folder the settings file names.
  */
 function siteSettings(dirs: string[]): Partial<SpecDrivenState> {
@@ -218,10 +217,9 @@ export function readOnlyMarketplaces(env: Record<string, string | undefined> = p
  * Install the plugins READ_ONLY_MARKETPLACE_PLUGINS names into the site's
  * home (src/plugins/host/preinstall.ts), from readOnlyMarketplaces().
  * Started after setupReadOnly without being awaited: Specs answer
- * meanwhile, and the Roadmap and Event Models tabs show once they have
- * loaded. The
- * operator's choice, from the marketplace — never a plugin the shown repos
- * carry, so a file in a repo still runs no code.
+ * meanwhile, and the Roadmap tab shows once it has loaded. The operator's
+ * choice, from the marketplace — never a plugin the shown repos carry, so a
+ * file in a repo still runs no code.
  */
 export function installReadOnlyPlugins(
   marketplaces: readonly MarketplaceRef[] = readOnlyMarketplaces(),
