@@ -37,7 +37,7 @@ import { DOCUMENTS_EVENT, SDK_GLOBAL } from "../shared";
 import { addSearchScope } from "../../server/search";
 import { getAppRoot } from "../../server/paths";
 import { currentWorkspace, detached, workspaces, type Workspace } from "../../server/workspace";
-import { readState, writeState } from "../../server/state";
+import { readState, updateState } from "../../server/state";
 import type { SpecDrivenState } from "../../server/state";
 import { secretStore, type SecretStore } from "../../server/secrets";
 import { agents } from "./agents";
@@ -177,7 +177,7 @@ export function hostConfigFor(manifest: PluginManifest, dir: string): HostConfig
     dir,
     settings: createPluginSettings(id, {
       readState: async () => (await readState(getAppRoot())) as Record<string, unknown>,
-      writeState: (state) => writeState(state as SpecDrivenState, getAppRoot()),
+      updateState: (change) => updateState(change as (state: SpecDrivenState) => SpecDrivenState | null, getAppRoot()),
     }),
     secrets: (name) => secretStore(`${secretSafeId(id)}.${name}`),
   };

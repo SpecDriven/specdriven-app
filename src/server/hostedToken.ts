@@ -48,6 +48,7 @@ export interface GatewayToken {
 
 /** The socket is made a moment after the worker starts; this long is waited for it. */
 const SOCKET_WAIT_MS = 5_000;
+const SOCKET_RETRY_MS = 100;
 const ANSWER_TIMEOUT_MS = 40_000;
 
 /** What asking needs of a socket: node's, or a test's that is never opened. */
@@ -105,6 +106,7 @@ export async function askGateway(
   repo: string,
   waitMs = SOCKET_WAIT_MS,
   connect: GatewayConnect = connectSocket,
+  retryMs = SOCKET_RETRY_MS,
 ): Promise<GatewayToken> {
   const deadline = Date.now() + waitMs;
   for (;;) {
@@ -113,7 +115,7 @@ export async function askGateway(
     } catch (e) {
       const code = (e as NodeJS.ErrnoException).code;
       if ((code !== "ENOENT" && code !== "ECONNREFUSED") || Date.now() >= deadline) throw e;
-      await new Promise((r) => setTimeout(r, 100));
+      await new Promise((r) => setTimeout(r, retryMs));
     }
   }
 }

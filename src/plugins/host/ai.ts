@@ -42,7 +42,7 @@ import { HOSTED_REFUSAL, isHostedMode } from "../../server/hostedMode";
 import { getAppRoot } from "../../server/paths";
 import { READ_ONLY_REFUSAL, isReadOnlyMode } from "../../server/readOnlyMode";
 import { secretStore, type SecretStore } from "../../server/secrets";
-import { readState, writeState } from "../../server/state";
+import { readState, updateState } from "../../server/state";
 import type { SpecDrivenState } from "../../server/state";
 import { agents as appAgents, type AgentRegistry } from "./agents";
 import {
@@ -607,7 +607,7 @@ export const ai: AiService = (() => {
       settings: () =>
         createPluginSettings(AI_PLUGIN_ID, {
           readState: async () => (await readState(getAppRoot())) as Record<string, unknown>,
-          writeState: (state) => writeState(state as SpecDrivenState, getAppRoot()),
+          updateState: (change) => updateState(change as (state: SpecDrivenState) => SpecDrivenState | null, getAppRoot()),
         }),
       off: offHere,
       // The keys of the models' own servers: this device's secret store, never the settings file.
