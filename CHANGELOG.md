@@ -4,6 +4,10 @@ What changed in each release of SpecDriven, newest first. `bun run bump` writes
 each version's section from the pull requests merged since the version before
 it ([docs/releasing.md](docs/releasing.md)).
 
+## v0.1.344 — 2026-12-23
+
+- A plugin can take a tool's links as its own ([#611](https://github.com/SpecDriven/specdriven-app/pull/611))
+
 ## v0.1.343 — 2026-12-23
 
 - Settings saved at the same time are all kept, and two more tests stop waiting ([#610](https://github.com/SpecDriven/specdriven-app/pull/610))
