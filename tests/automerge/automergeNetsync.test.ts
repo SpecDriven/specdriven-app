@@ -58,7 +58,8 @@ afterEach(async () => {
 
 /** An in-process sync server — the role sync.automerge.org plays. */
 async function startServer(): Promise<string> {
-  wss = new WebSocketServer({ port: 0 });
+  // On loopback by name, as every test server is (tests/helpers/preload.ts).
+  wss = new WebSocketServer({ port: 0, host: "127.0.0.1" });
   await new Promise((resolve) => wss!.once("listening", () => resolve(null)));
   const addr = wss.address();
   const port = typeof addr === "object" && addr !== null ? addr.port : 0;

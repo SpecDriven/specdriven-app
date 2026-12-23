@@ -28,8 +28,12 @@ jobs:
 
       # Locally the git push/pull tests run on the system-git engine only;
       # CI runs the full cli/gh/js matrix (tests/helpers/engines.ts).
+      # The test files run in worker processes, each file in a fresh global,
+      # and with 20 s a test, since a test takes longer beside the others
+      # (scripts/test.ts: every core here, half of them on a developer's
+      # machine).
       - name: Run tests
-        run: bun test
+        run: bun run test
         env:
           SPECDRIVEN_ALL_ENGINES: "1"
 

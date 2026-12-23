@@ -47,6 +47,18 @@ process.env.SPECDRIVEN_NO_AUTO_INSTALL ??= "1";
 // it from GitHub as well. Off here; the tests of the default turn it back on.
 setPermanentMarketplacesForTests([]);
 
+// A stand-in server that names no address listens on every one, and on macOS
+// the system can then give it a port another process already holds on
+// 127.0.0.1 alone. Requests to 127.0.0.1:<port> go to that other server.
+// With the test files spread over worker processes (`bun run test`) the other
+// process is another test file's server: a GitHub stub got a malformed answer
+// that way (tests/issuesTokenHost.test.ts, 2026-12-23). Two servers that both
+// name 127.0.0.1 never share a port, so a server started in a test without an
+// address gets that one.
+const serve = Bun.serve;
+Bun.serve = ((options: { hostname?: string; unix?: string }) =>
+  serve((options.hostname || options.unix ? options : { ...options, hostname: "127.0.0.1" }) as Parameters<typeof serve>[0])) as typeof Bun.serve;
+
 // What the system git and built-in engines sign in with is applied from the
 // settings file (src/server/git/access.ts) and outlives the test that
 // applied it: a start on a file that names no access leaves git on this
