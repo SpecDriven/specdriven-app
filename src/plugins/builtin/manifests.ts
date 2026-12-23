@@ -145,7 +145,7 @@ export const retiredManifests: readonly PluginManifest[] = [
   // there. The app installs it where it was on all the same: the tag keeps a
   // plugin from being offered, not from staying with who had it. The document
   // its cases, plans and runs are in stayed in the core, which syncs it. The
-  // hosted app has no Tests: a worker runs no plugin's server half
+  // hosted app has no Tests: its image does not carry the plugin
   // (src/gateway/imagePlugins.ts). `testing` was its switch before plugins.
   {
     id: "tests",

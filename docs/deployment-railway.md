@@ -42,11 +42,13 @@ Browser ──HTTPS──▶ Railway edge ──▶ gateway (src/gateway, :$PORT
   - local coding agents (Claude, Pi, Codex, Claude Desktop) and task
     estimates;
   - plugin installs, plugin folders and marketplaces. The built-in plugins
-    run, and a worker serves the browser halves of the plugins the image
-    carries: the folder `SPECDRIVEN_IMAGE_PLUGINS` names, one folder per
+    run, and so do the plugins the image carries: the folder `SPECDRIVEN_IMAGE_PLUGINS` names, one folder per
     plugin, each a release zip unpacked. It has to be a full path under
     `/app`, the one place a confined worker may read them. A plugin with a
-    server half is refused there, with the reason on the Plugins page.
+    server half is refused there, with the reason on the Plugins page, unless
+    its row in `src/gateway/imagePlugins.ts` has `serverHalf: true`. Add that
+    only once that release's server code has been read: it runs in every
+    person's worker.
     `Dockerfile.hosted` puts Excalidraw there. To update it, change its
     version, commit and checksum in `src/gateway/imagePlugins.ts`; the
     checksum is in the plugins repository's
@@ -113,9 +115,10 @@ Browser ──HTTPS──▶ Railway edge ──▶ gateway (src/gateway, :$PORT
   - Separate uids need the image to start as root with `setpriv` installed,
     as it does. Elsewhere (development, tests) there is one process, the
     workers share its user, and it logs a warning.
-  - Hosted mode still runs no user-supplied code. Running agents, or
-    plugins with a server half, would need more than a uid: a container or
-    sandbox per person.
+  - Hosted mode still runs no user-supplied code. Running agents, or plugins
+    a person picks themselves, would need more than a uid: a container or
+    sandbox per person. The plugins with a server half that the image carries
+    are the operator's choice, reviewed and pinned like the app's own code.
 
 ## Credential storage
 

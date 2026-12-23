@@ -1127,8 +1127,8 @@ async function syncHostPlugins(state: SpecDrivenState, opts: { seed?: boolean } 
   const open = workspaces();
   // A hosted worker shares its container with other users' workers, so it
   // runs the built-in plugins alone: a plugin folder is code (hostedMode.ts).
-  // Beside them, the browser halves the image carries (sources.ts
-  // imagePluginsHome), which the worker serves and does not run.
+  // Beside them, the plugins the image carries (sources.ts imagePluginsHome),
+  // a server half among them only where the image names it.
   // The read-only site reads its own home's plugins folder, like the demo —
   // what it installed from the marketplace at start (readOnly.ts
   // installReadOnlyPlugins) — and never its data folder, which is whatever

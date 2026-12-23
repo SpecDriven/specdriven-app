@@ -314,9 +314,9 @@ export interface SyncOptions {
   paths?: boolean;
   /**
    * A hosted worker's one plugin folder, the image's (sources.ts
-   * imagePluginsHome), read in place of every other. Its plugins are
-   * browser halves alone, served from where they lie: a worker runs no
-   * plugin's code (docs/hosted-tenant-isolation.md).
+   * imagePluginsHome), read in place of every other. Its plugins are loaded
+   * from where they lie, and a server half runs only for the ones the image
+   * names (docs/hosted-tenant-isolation.md "Plugins the image carries").
    */
   image?: string | null;
   /** The data repo, for its own plugins folder; null when none is configured. */
@@ -848,11 +848,14 @@ async function absorbDiscovered(
   return adopted;
 }
 
-/** Why a plugin the hosted image carries is not loaded, or undefined: a worker runs no plugin's code. */
-function imageRefusal({ source, manifest }: DiscoveredPlugin): string | undefined {
-  return source === "image" && (manifest?.host || manifest?.src?.host)
-    ? "It has a server half, and the hosted app loads browser halves only"
-    : undefined;
+/**
+ * Why a plugin the hosted image carries is not loaded, or undefined: a worker
+ * runs a server half only for a plugin the image names, and only a built one.
+ */
+function imageRefusal({ source, manifest, serverHalfAllowed }: DiscoveredPlugin): string | undefined {
+  if (source !== "image" || !(manifest?.host || manifest?.src?.host)) return undefined;
+  if (!serverHalfAllowed) return "It has a server half, which the hosted app runs only for plugins chosen for it";
+  return manifest.host ? undefined : "Its server half is not built";
 }
 
 /** Drop an external plugin: unmount it and take its prefixes and watcher away. */
@@ -944,10 +947,13 @@ async function ensureBuilt(entry: External): Promise<Built> {
   if (inPlace) {
     // The image's files never change under a running worker, so they are
     // served from there: a copy would cost every person's folder its size.
-    const clientFile = join(entry.dir, manifest.client!);
+    // A server half got here past imageRefusal.
+    const hostFile = manifest.host ? join(entry.dir, manifest.host) : null;
+    const clientFile = manifest.client ? join(entry.dir, manifest.client) : null;
     const lazyFiles = Object.fromEntries(lazy.map(([name, file]) => [name, join(entry.dir, file)]));
     await checkLazyParts(lazyFiles);
-    entry.build = { rev, hostFile: null, clientFile, clientCode: await readClientHalf(clientFile), lazyFiles };
+    const clientCode = clientFile ? await readClientHalf(clientFile) : null;
+    entry.build = { rev, hostFile, clientFile, clientCode, lazyFiles };
     entry.error = entry.discoveryError;
     return entry.build;
   }

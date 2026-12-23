@@ -1,8 +1,8 @@
 // The plugins the hosted image carries (specs/app/plugins.feature.md "The
 // hosted app loads the plugins its image carries", src/plugins/host/
 // sources.ts imagePluginsHome): a hosted worker reads the one folder its
-// image names and no other, serves their browser halves from where they lie,
-// and runs none of their code.
+// image names and no other, loads those plugins from where they lie, and runs
+// a server half only for the ones the image's own list allows.
 
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { chmod, mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
@@ -122,7 +122,7 @@ test("a plugin with a server half is refused in the hosted app, and its code is 
   const all = await rows();
   for (const id of ["server", "source"]) {
     const row = all.find((p) => p.id === id)!;
-    expect(row).toMatchObject({ active: false, error: "It has a server half, and the hosted app loads browser halves only" });
+    expect(row).toMatchObject({ active: false, error: "It has a server half, which the hosted app runs only for plugins chosen for it" });
     expect(row.client).toBeUndefined();
   }
   expect((globalThis as Record<string, unknown>).__ranHosted).toBeUndefined();
@@ -139,8 +139,8 @@ test("the image's folder is a hosted worker's alone, and only as a full path", a
 
 const USER = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 
-/** What a worker the gateway starts says of its plugins, and its answer for a part of the first one. */
-async function throughGateway(own: { osUid?: () => number; path?: string } = {}) {
+/** What a worker the gateway starts says of its plugins, and its answers for a part of the first one and for `paths`. */
+async function throughGateway(own: { osUid?: () => number; path?: string; paths?: string[] } = {}) {
   const pool = new WorkerPool({
     dataDir: base,
     entry: join(import.meta.dir, "..", "src", "index.ts"),
@@ -157,10 +157,27 @@ async function throughGateway(own: { osUid?: () => number; path?: string } = {})
     expect(state.hosted).toBe(true);
     const found = state.plugins.filter((p) => !p.builtin);
     const part = found[0]?.lazy?.pane;
-    return { found, pane: part ? await (await ask(part)).text() : null };
+    const answers = [];
+    for (const path of own.paths ?? []) {
+      const res = await ask(path);
+      answers.push(res.ok ? await res.json() : res.status);
+    }
+    return { found, pane: part ? await (await ask(part)).text() : null, answers };
   } finally {
     await pool.stopAll();
   }
+}
+
+/** A server half that answers `GET /api/<id>` with who wrote it. */
+async function withServerHalf(parent: string, id: string): Promise<string> {
+  const dir = await plugin(parent, id, { host: "./dist/host.js" });
+  await writeFile(
+    join(dir, "dist", "host.js"),
+    `export default { name: "${id}", inject: ["routes"], apply(ctx) {
+       ctx.effect(() => ctx.need("routes").add("GET", "/api/${id}", () => Response.json({ from: "${id}" })));
+     } };`,
+  );
+  return dir;
 }
 
 test("a worker the gateway starts has the image's plugins", async () => {
@@ -177,12 +194,46 @@ test.skipIf(!workerIsolation())("a confined worker reads the image's plugins und
   const inApp = await mkdtemp(join(import.meta.dir, "..", "image-plugins-"));
   try {
     await chmod(inApp, 0o755);
-    await plugin(inApp, "drawing");
+    await withServerHalf(inApp, "drawing");
+    await writeFile(join(inApp, "server-halves.json"), JSON.stringify(["drawing"]));
     process.env.SPECDRIVEN_IMAGE_PLUGINS = inApp;
-    const { found, pane } = await throughGateway({ osUid: () => 200_001, path: "/usr/local/bin:/usr/bin:/bin" });
+    const { found, pane, answers } = await throughGateway({
+      osUid: () => 200_001,
+      path: "/usr/local/bin:/usr/bin:/bin",
+      paths: ["/api/drawing"],
+    });
     expect(found).toMatchObject([{ id: "drawing", enabled: true, active: true }]);
+    expect(answers).toEqual([{ from: "drawing" }]);
     expect(pane).toContain(`pane = "drawing"`);
   } finally {
     await rm(inApp, { recursive: true, force: true });
   }
+});
+
+test("a server half the image names runs in the worker, and one it does not name is refused", async () => {
+  await withServerHalf(image, "chosen");
+  await withServerHalf(image, "other");
+  // Built from source only: named, and still nothing a worker could run.
+  await plugin(image, "unbuilt", { src: { client: "./src/client.tsx", host: "./src/host.ts" }, lazy: undefined });
+  // A person's own list, beside their own plugins, allows nothing.
+  await withServerHalf(pluginsHome(), "mine");
+  await writeFile(join(pluginsHome(), "server-halves.json"), JSON.stringify(["mine", "other"]));
+  await writeFile(join(image, "server-halves.json"), JSON.stringify(["chosen", "unbuilt"]));
+
+  const { found, answers } = await throughGateway({ paths: ["/api/chosen", "/api/other", "/api/mine"] });
+  expect(found.map((p) => [p.id, p.active, p.error])).toEqual([
+    ["chosen", true, undefined],
+    ["other", false, "It has a server half, which the hosted app runs only for plugins chosen for it"],
+    ["unbuilt", false, "Its server half is not built"],
+  ]);
+  expect(answers).toEqual([{ from: "chosen" }, 404, 404]);
+});
+
+test("a list of server halves that cannot be read allows none", async () => {
+  await plugin(image, "server", { host: "./dist/host.js" });
+  for (const list of ["not json", `{"server":true}`, "[]"]) {
+    await writeFile(join(image, "server-halves.json"), list);
+    expect((await rows()).find((p) => p.id === "server")).toMatchObject({ active: false });
+  }
+  expect((globalThis as Record<string, unknown>).__ranHosted).toBeUndefined();
 });

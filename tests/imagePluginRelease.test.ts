@@ -11,6 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { IMAGE_PLUGINS, installImagePlugins, releaseUrl, type ImagePlugin } from "../src/gateway/imagePlugins";
 import { retiredManifest } from "../src/plugins/builtin/manifests";
+import { SERVER_HALVES_FILE } from "../src/plugins/host/sources";
 import { zipEntries } from "../src/plugins/host/zip";
 
 let dir: string;
@@ -90,4 +91,22 @@ test("the image takes them in where its workers look, and Excalidraw is one", as
     expect(plugin.sha256).toMatch(/^[0-9a-f]{64}$/);
     expect(releaseUrl(plugin)).toMatch(/\/[0-9a-f]{40}\//);
   }
+});
+
+const listed = async () => JSON.parse(await readFile(join(dir, SERVER_HALVES_FILE), "utf8")) as string[];
+
+test("a release whose row allows its server half is taken in, and named for the workers", async () => {
+  const { plugin, get } = release({ host: "./dist/host.js" }, { serverHalf: true });
+  await installImagePlugins(dir, [plugin], get);
+  expect(await listed()).toEqual(["drawing"]);
+
+  // A browser half alone is named by nobody.
+  await rm(dir, { recursive: true, force: true });
+  const plain = release();
+  await installImagePlugins(dir, [plain.plugin], plain.get);
+  expect(await listed()).toEqual([]);
+
+  // The row and the release have to agree.
+  const wrong = release({}, { serverHalf: true });
+  await expect(installImagePlugins(dir, [wrong.plugin], wrong.get)).rejects.toThrow("has no built server half");
 });

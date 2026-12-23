@@ -1,12 +1,12 @@
 // Hosted mode (SPECDRIVEN_HOSTED=1): this server runs as one user's worker
 // behind the hosted gateway (src/gateway, docs/deployment-railway.md). The
 // gateway signs the user in, owns their GitHub access, and gives each user a
-// worker of their own over a private socket. Several
-// users' workers share one container, so nothing a worker serves may run
-// code or reach outside that user's folder: local coding agents, plugin
-// installs (a worker serves the browser halves its image carries, and runs no
-// plugin's code), the native folder chooser, IntelliJ and local-folder data repos
-// are all off, and GitHub sign-in is the gateway's, not the worker's.
+// worker of their own over a private socket. Several users' workers share one
+// container, so nothing a worker serves may run a person's code or reach
+// outside that person's folder: local coding agents, plugin installs (a worker
+// loads the plugins its image carries and no others, a server half only where
+// the image names it), the native folder chooser, IntelliJ and local-folder
+// data repos are all off, and GitHub sign-in is the gateway's, not the worker's.
 
 import { timingSafeEqual } from "node:crypto";
 
