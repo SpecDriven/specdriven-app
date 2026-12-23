@@ -49,10 +49,10 @@ Browser ──HTTPS──▶ Railway edge ──▶ gateway (src/gateway, :$PORT
     its row in `src/gateway/imagePlugins.ts` has `serverHalf: true`. Add that
     only once that release's server code has been read: it runs in every
     person's worker.
-    `Dockerfile.hosted` puts Excalidraw there. To update it, change its
+    `Dockerfile.hosted` puts Excalidraw and the Roadmap there. To update one, change its
     version, commit and checksum in `src/gateway/imagePlugins.ts`; the
     checksum is in the plugins repository's
-    `plugins/excalidraw/release/releases.json`. Building the image downloads
+    `plugins/<id>/release/releases.json`. Building the image downloads
     the release from GitHub, and fails if it is not the one named;
   - the native folder chooser, IntelliJ, and the GitHub CLI engine;
   - local-path data repos (only `https://github.com/…` urls are accepted);
@@ -607,8 +607,8 @@ from [SpecDriven/specs-specdriven](https://github.com/SpecDriven/specs-specdrive
 - **What the server allows:** a short list of GET routes
   (`src/server/readOnlyMode.ts` `ALLOWED`). Every other request, every write
   first of all, gets `403 This site is read-only` before its handler runs.
-  Only the built-in Roadmap plugin and the Event Models are mounted. The site
-  installs the Event Models (`event-model`) from SpecDriven's marketplace at
+  Only the Roadmap and the Event Models plugins are mounted. The site
+  installs both (`roadmap`, `event-model`) from SpecDriven's marketplace at
   start, in the background (`READ_ONLY_MARKETPLACE_PLUGINS`), into its own
   home's plugins folder, the only plugin folder it reads; the rest — the
   repo's plugin folders, other marketplace installs and agent plugins — is

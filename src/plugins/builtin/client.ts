@@ -9,8 +9,6 @@ import notebook from "./notebook/client";
 import { manifest as notebookManifest } from "./notebook/manifest";
 import project from "./project/client";
 import { manifest as projectManifest } from "./project/manifest";
-import roadmap from "./roadmap/client";
-import { manifest as roadmapManifest } from "./roadmap/manifest";
 import specs from "./specs/client";
 import { manifest as specsManifest } from "./specs/manifest";
 import selfFix from "./self-fix/client";
@@ -26,7 +24,6 @@ export interface ClientPlugin {
 export const builtinClientPlugins: ClientPlugin[] = [
   { manifest: specsManifest, plugin: specs },
   // The special folders, each from the shared page-folder factory.
-  { manifest: roadmapManifest, plugin: roadmap as Plugin<Context> },
   { manifest: tasksManifest, plugin: tasks as Plugin<Context> },
   { manifest: notebookManifest, plugin: notebook as Plugin<Context> },
   { manifest: issuesManifest, plugin: issues },

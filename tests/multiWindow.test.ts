@@ -296,15 +296,15 @@ test("a plugin switched on for one open folder shows in that folder's window alo
   const two = openWorkspace("2", { dataRepo: beta });
   await applyStartupState();
   await syncedOnStart();
-  expect((await api(one, "/api/state", "PUT", { plugins: { enabled: ["roadmap"] } })).status).toBe(200);
+  expect((await api(one, "/api/state", "PUT", { plugins: { enabled: ["tasks"] } })).status).toBe(200);
 
-  expect(await plugin(one, "roadmap")).toMatchObject({ enabled: true, active: true });
-  expect(await plugin(two, "roadmap")).toMatchObject({ enabled: false, active: false });
-  expect(await status(one, "/api/roadmap")).toBe(200);
-  expect(await status(two, "/api/roadmap")).toBe(404);
+  expect(await plugin(one, "tasks")).toMatchObject({ enabled: true, active: true });
+  expect(await plugin(two, "tasks")).toMatchObject({ enabled: false, active: false });
+  expect(await status(one, "/api/tasks")).toBe(200);
+  expect(await status(two, "/api/tasks")).toBe(404);
   // The other window's routine reads take nothing away from this one.
-  expect(await plugin(two, "roadmap")).toMatchObject({ enabled: false });
-  expect(await status(one, "/api/roadmap")).toBe(200);
+  expect(await plugin(two, "tasks")).toMatchObject({ enabled: false });
+  expect(await status(one, "/api/tasks")).toBe(200);
 });
 
 test("a plugin's files are created in the folder that has it on, and in no other", async () => {
@@ -312,12 +312,12 @@ test("a plugin's files are created in the folder that has it on, and in no other
   const two = openWorkspace("2", { dataRepo: beta });
   await applyStartupState();
   await syncedOnStart();
-  expect((await api(one, "/api/state", "PUT", { plugins: { enabled: ["roadmap"] } })).status).toBe(200);
+  expect((await api(one, "/api/state", "PUT", { plugins: { enabled: ["tasks"] } })).status).toBe(200);
   // A sync of each folder, as the reload tick does it.
   expect((await api(one, "/api/reload", "POST")).status).toBe(200);
   expect((await api(two, "/api/reload", "POST")).status).toBe(200);
-  expect(existsSync(join(alpha, "roadmap"))).toBe(true);
-  expect(existsSync(join(beta, "roadmap"))).toBe(false);
+  expect(existsSync(join(alpha, "tasks"))).toBe(true);
+  expect(existsSync(join(beta, "tasks"))).toBe(false);
 });
 
 test("a plugin stays loaded while any open folder uses it", async () => {
@@ -326,14 +326,14 @@ test("a plugin stays loaded while any open folder uses it", async () => {
   await applyStartupState();
   await syncedOnStart();
   for (const window of [one, two]) {
-    expect((await api(window, "/api/state", "PUT", { plugins: { enabled: ["roadmap"] } })).status).toBe(200);
+    expect((await api(window, "/api/state", "PUT", { plugins: { enabled: ["tasks"] } })).status).toBe(200);
   }
   expect((await api(one, "/api/state", "PUT", { plugins: { enabled: [] } })).status).toBe(200);
-  expect(await status(one, "/api/roadmap")).toBe(404);
-  expect(await status(two, "/api/roadmap")).toBe(200);
+  expect(await status(one, "/api/tasks")).toBe(404);
+  expect(await status(two, "/api/tasks")).toBe(200);
   // Off in the last folder that had it: gone for good.
   expect((await api(two, "/api/state", "PUT", { plugins: { enabled: [] } })).status).toBe(200);
-  expect(matchApi("GET", "/api/roadmap")).toBeNull();
+  expect(matchApi("GET", "/api/tasks")).toBeNull();
 });
 
 test("a window that closes takes the plugins only its folder used with it", async () => {
@@ -341,11 +341,11 @@ test("a window that closes takes the plugins only its folder used with it", asyn
   const two = openWorkspace("2", { dataRepo: beta });
   await applyStartupState();
   await syncedOnStart();
-  expect((await api(two, "/api/state", "PUT", { plugins: { enabled: ["roadmap"] } })).status).toBe(200);
-  expect(matchApi("GET", "/api/roadmap")).not.toBeNull();
+  expect((await api(two, "/api/state", "PUT", { plugins: { enabled: ["tasks"] } })).status).toBe(200);
+  expect(matchApi("GET", "/api/tasks")).not.toBeNull();
   closeWorkspace(two.id);
-  await settled(() => matchApi("GET", "/api/roadmap") === null);
-  expect(await plugin(one, "roadmap")).toMatchObject({ enabled: false, active: false });
+  await settled(() => matchApi("GET", "/api/tasks") === null);
+  expect(await plugin(one, "tasks")).toMatchObject({ enabled: false, active: false });
 });
 
 // ---- "Opening a window": the routes the shell answers ------------------------
@@ -530,18 +530,18 @@ test("each window is let through to its own folder's plugins, and a tick to its 
   const two = openWorkspace("2", { dataRepo: beta });
   await applyStartupState();
   await syncedOnStart();
-  expect((await api(one, "/api/state", "PUT", { plugins: { enabled: ["roadmap"] } })).status).toBe(200);
+  expect((await api(one, "/api/state", "PUT", { plugins: { enabled: ["tasks"] } })).status).toBe(200);
   // The list is kept under the folder as the settings name it.
   expect(profileRepo({ dataRepo: alpha })).toBe(alpha);
   expect(profileRepo({ dataRepo: alpha, openCodeRepo: code })).toBe(code);
-  expect(runInWorkspace(one, () => pluginGate())!("roadmap")).toBe(true);
-  expect(runInWorkspace(two, () => pluginGate())!("roadmap")).toBe(false);
+  expect(runInWorkspace(one, () => pluginGate())!("tasks")).toBe(true);
+  expect(runInWorkspace(two, () => pluginGate())!("tasks")).toBe(false);
   // A caller with no window behind it is held back from nothing.
   expect(pluginGate()).toBeUndefined();
-  expect(pluginGateFor(alpha)!("roadmap")).toBe(true);
-  expect(pluginGateFor(beta)!("roadmap")).toBe(false);
+  expect(pluginGateFor(alpha)!("tasks")).toBe(true);
+  expect(pluginGateFor(beta)!("tasks")).toBe(false);
   // A folder no window shows gets no plugin's files written into it.
-  expect(pluginGateFor(gamma)!("roadmap")).toBe(false);
+  expect(pluginGateFor(gamma)!("tasks")).toBe(false);
   resetWorkspaces();
   expect(pluginGateFor(alpha)).toBeUndefined();
 });

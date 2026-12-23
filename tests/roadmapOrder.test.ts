@@ -10,10 +10,9 @@ import { handleApi, reloader } from "../src/server/api";
 import { PAGE_ORDER_FILE, parseOrder } from "../src/server/pageOrder";
 import { ROADMAP, listPages, movePage } from "../src/server/pages";
 import { writeState } from "../src/server/state";
-import { syncPlugins } from "../src/plugins/host/loader";
 import { stepPlacement } from "../src/frontend/pages/pages";
-import { ROADMAP_TAB } from "../src/plugins/builtin/roadmap/tab";
 import { stopServers } from "./helpers/fixtures";
+import { withPageFolder } from "./helpers/pageFolder";
 
 let root: string;
 
@@ -45,9 +44,8 @@ async function step(dir: string, fileName: string, by: -1 | 1): Promise<boolean>
   return true;
 }
 
-test("the roadmap tab and folder keep an order of their own", () => {
+test("the roadmap folder keeps an order of its own", () => {
   expect(ROADMAP.ordered).toBe(true);
-  expect(ROADMAP_TAB.ordered).toBe(true);
 });
 
 test("roadmap pages move up and down one place, the next-to-last to the bottom", async () => {
@@ -114,30 +112,30 @@ test("the roadmap routes list folders and move a page to the bottom", async () =
     return { status: res.status, body: (await res.json()) as Record<string, unknown> };
   };
   try {
-    await writeState({ dataRepo: data, roadmap: true }, root);
-    await syncPlugins({ roadmap: true });
-    await seed(data);
+    await writeState({ dataRepo: data }, root);
+    await withPageFolder("roadmap", async () => {
+      await seed(data);
 
-    // Move down on the next-to-last page: no `before`, so last.
-    const moved = await call("POST", `/api/roadmap/${encodeURIComponent("roadmap/charlie.md")}/move`, {
-      folder: "roadmap",
-      before: null,
+      // Move down on the next-to-last page: no `before`, so last.
+      const moved = await call("POST", `/api/roadmap/${encodeURIComponent("roadmap/charlie.md")}/move`, {
+        folder: "roadmap",
+        before: null,
+      });
+      expect(moved.body).toEqual({ fileName: "roadmap/charlie.md", message: "reordered" });
+      expect((await call("POST", "/api/roadmap-folders", { path: "Later" })).body).toEqual({
+        path: "roadmap/later",
+      });
+      const list = await call("GET", "/api/roadmap");
+      expect((list.body.pages as { fileName: string }[]).map((p) => p.fileName)).toEqual([
+        "roadmap/alpha.md",
+        "roadmap/bravo.md",
+        "roadmap/delta.md",
+        "roadmap/charlie.md",
+      ]);
+      expect(list.body.folders).toEqual(["roadmap/later"]);
     });
-    expect(moved.body).toEqual({ fileName: "roadmap/charlie.md", message: "reordered" });
-    expect((await call("POST", "/api/roadmap-folders", { path: "Later" })).body).toEqual({
-      path: "roadmap/later",
-    });
-    const list = await call("GET", "/api/roadmap");
-    expect((list.body.pages as { fileName: string }[]).map((p) => p.fileName)).toEqual([
-      "roadmap/alpha.md",
-      "roadmap/bravo.md",
-      "roadmap/delta.md",
-      "roadmap/charlie.md",
-    ]);
-    expect(list.body.folders).toEqual(["roadmap/later"]);
   } finally {
     reloader.stop();
-    await syncPlugins({ roadmap: false });
     await rm(home, { recursive: true, force: true });
     for (const [name, value] of [
       ["SPECDRIVEN_ROOT", realRoot],

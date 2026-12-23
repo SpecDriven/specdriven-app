@@ -11,8 +11,6 @@ import { json } from "../src/server/http";
 import { writeState } from "../src/server/state";
 import { host } from "../src/plugins/host/loader";
 import { pageFolderHost } from "../src/plugins/sdk/host";
-import { ROADMAP_TAB } from "../src/plugins/builtin/roadmap/tab";
-import { ROADMAP } from "../src/server/pageFolders";
 
 const { SPECDRIVEN_ROOT, SPECDRIVEN_HOME } = process.env;
 let root: string;
@@ -57,12 +55,4 @@ test("a folder the app does not have is refused, and nothing is written", async 
   const ctx = { need: () => { throw new Error("not reached"); } } as never;
   expect(() => pageFolderHost("ideas").apply(ctx, undefined as never)).toThrow('SpecDriven has no page folder named "ideas"');
   expect(await readdir(join(root, "data"))).toEqual([]);
-});
-
-test("the roadmap's tab says of its pages what the app's folder does", () => {
-  expect([ROADMAP_TAB.folder, ROADMAP_TAB.ordered, ROADMAP_TAB.archivable]).toEqual([
-    ROADMAP.folder,
-    ROADMAP.ordered,
-    ROADMAP.archivable,
-  ]);
 });

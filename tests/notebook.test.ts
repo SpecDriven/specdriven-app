@@ -87,10 +87,10 @@ test("a sync tick never creates the notebook folder", async () => {
     await syncDataDir(root);
     expect(await exists(join(root, NOTEBOOK_FOLDER))).toBe(false);
     // Even with every folder's plugin mounted, the notebook is not made.
-    await syncPlugins({ roadmap: true, tasks: true, notebook: true });
+    await syncPlugins({ tasks: true, notebook: true });
     await syncDataDir(root);
   } finally {
-    await syncPlugins({ roadmap: false, tasks: false });
+    await syncPlugins({ tasks: false });
     fakeGit.restore();
   }
   expect(await exists(join(root, NOTEBOOK_FOLDER))).toBe(false);

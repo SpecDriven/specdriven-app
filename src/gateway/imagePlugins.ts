@@ -39,6 +39,15 @@ export const IMAGE_PLUGINS: readonly ImagePlugin[] = [
     commit: "d77adab57040b51aaaa2c5e0637c4454db34bbf1",
     sha256: "a321cc8367f52379a7169a74c8a213c8d2b0fb48727acdc861e3ebb4705aa357",
   },
+  // Its server half is the app's own page folder, `pageFolderHost("roadmap")`,
+  // and nothing else.
+  {
+    id: "roadmap",
+    version: "1.0.0",
+    commit: "0fa6e8c4e93a4a2b4452eb5b2f6130498a43fc85",
+    sha256: "43626fd91ee2139f4e495b3c531000b48f027f150da04419eeb91a801c6865ea",
+    serverHalf: true,
+  },
 ];
 
 /** Where a pinned release is downloaded from. */

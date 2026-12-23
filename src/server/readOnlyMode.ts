@@ -35,16 +35,17 @@ export const DEFAULT_READ_ONLY_REFRESH_SECONDS = 60;
 /**
  * The marketplace plugins the site installs at start (readOnly.ts
  * installReadOnlyPlugins), by the index row's name and the id its manifest
- * declares: the Event Models, which show a repo's `models/` read-only.
+ * declares: the Roadmap, which shows a repo's `roadmap/`, and the Event
+ * Models, which show its `models/`, both read-only.
  */
 export const READ_ONLY_MARKETPLACE_PLUGINS: readonly PreinstalledPlugin[] = [
+  { marketplace: "specdriven", name: "roadmap", id: "roadmap" },
   { marketplace: "specdriven", name: "event-model", id: "event-model" },
 ];
 
 /** The plugins the site shows: Specs, the roadmap and the Event Models. */
 export const READ_ONLY_PLUGINS: readonly string[] = [
   "specs",
-  "roadmap",
   ...READ_ONLY_MARKETPLACE_PLUGINS.map((p) => p.id),
 ];
 
@@ -167,8 +168,9 @@ export function readReadOnlyConfig(env: Env = process.env): ReadOnlyConfig {
 /**
  * The routes the site answers, as `METHOD pattern` the way they are
  * registered (src/server/api.ts coreRoutes, the roadmap plugin's in
- * src/plugins/builtin/roadmap/host.ts, the loader's in src/plugins/host/
- * loader.ts, the Event Models' in the event-model plugin's src/host.ts). Reads only, and only of what the site shows; everything else
+ * src/plugins/builtin/shared/page-folder/host.ts, the loader's in
+ * src/plugins/host/loader.ts, the Event Models' in the event-model plugin's
+ * src/host.ts). Reads only, and only of what the site shows; everything else
  * — every write, the logs, the data viewer, settings, sign-in, agents — is
  * refused before its handler runs.
  */

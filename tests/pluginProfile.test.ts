@@ -73,20 +73,21 @@ test("a settings file with the old switches is rewritten as the profile on start
   await applyStartupState();
 
   const file = await settingsFile();
-  expect(file.plugins).toEqual({ enabled: ["specs", "roadmap", "tasks", "self-fix"], format: 2 });
+  expect(file.plugins).toEqual({ enabled: ["specs", "tasks", "self-fix", "roadmap"], format: 2 });
   for (const key of ["testing", "roadmap", "notebook", "tasks", "models", "issues"]) {
     expect(key in file).toBe(false);
   }
   // The routes follow the profile, and the old fields still read as before.
   expect(matchApi("GET", "/api/tasks")).not.toBeNull();
-  expect(matchApi("GET", "/api/roadmap")).not.toBeNull();
+  // Listed, and not there until it is installed: the roadmap left the app.
+  expect(matchApi("GET", "/api/roadmap")).toBeNull();
   expect(matchApi("GET", "/api/notebook")).toBeNull();
   const s = await state();
   expect(s.plugins.map((p) => [p.id, p.enabled])).toEqual([
     ["specs", true],
-    ["roadmap", true],
     ["tasks", true],
     ["self-fix", true],
+    ["roadmap", true],
     ["notebook", false],
     ["issues", false],
     ["project", false],
@@ -99,7 +100,6 @@ test("a fresh install shows Specs alone without a settings write", async () => {
   await expect(readFile(statePath(root), "utf8")).rejects.toThrow();
   expect((await state()).plugins.map((p) => [p.id, p.enabled])).toEqual([
     ["specs", true],
-    ["roadmap", false],
     ["tasks", false],
     ["notebook", false],
     ["issues", false],
@@ -375,7 +375,7 @@ test("the list is made from the data once, what has data goes on and Specs goes 
   // Specs only, notebook only, both, and nothing at all.
   expect(seed(["specs"], ["specs"]).list).toEqual(["specs"]);
   expect(seed(["specs"], ["notebook"]).list).toEqual(["notebook"]);
-  expect(seed(["specs"], ["specs", "notebook", "roadmap"]).list).toEqual(["specs", "roadmap", "notebook"]);
+  expect(seed(["specs"], ["specs", "notebook", "tasks"]).list).toEqual(["specs", "tasks", "notebook"]);
   expect(seed(["specs"], []).list).toEqual(["specs"]);
   // What was on stays on, in its order; a plugin with no data does not count against Specs.
   expect(seed(["specs", "self-fix", "notebook"], []).list).toEqual(["specs", "self-fix", "notebook"]);

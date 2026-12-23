@@ -5,6 +5,7 @@
 import { describe, expect, test } from "bun:test";
 import { matchApi } from "../src/server/api";
 import { syncPlugins } from "../src/plugins/host/loader";
+import { withPageFolder } from "./helpers/pageFolder";
 
 describe("matchApi", () => {
   test("literal routes match by method", () => {
@@ -61,19 +62,21 @@ describe("matchApi", () => {
 
   // Roadmap pages (specs/app/roadmap.feature.md): the folder's listing, a
   // page by name, and creating one.
-  // A special folder is a plugin (src/plugins/builtin/roadmap/host.ts): its
-  // routes are there while its switch mounts it, and gone — 404 — when not.
+  // A special folder is a plugin (src/plugins/builtin/shared/page-folder
+  // /host.ts): its routes are there while it is mounted, and gone — 404 — when not.
   test("roadmap routes match by method", async () => {
-    await syncPlugins({ roadmap: false });
     expect(matchApi("GET", "/api/roadmap")).toBeNull();
-    await syncPlugins({ roadmap: true });
-    expect(matchApi("GET", "/api/roadmap")).not.toBeNull();
-    expect(matchApi("POST", "/api/roadmap")).not.toBeNull();
-    expect(matchApi("DELETE", "/api/roadmap")).toBeNull();
-    const page = matchApi("GET", "/api/roadmap/roadmap%2Fpricing.md");
-    expect(page).not.toBeNull();
-    expect(page!.params).toEqual({ file: "roadmap/pricing.md" });
-    expect(matchApi("PUT", "/api/roadmap/roadmap%2Fpricing.md")).not.toBeNull();
+    await withPageFolder("roadmap", () => {
+      expect(matchApi("GET", "/api/roadmap")).not.toBeNull();
+      expect(matchApi("POST", "/api/roadmap")).not.toBeNull();
+      expect(matchApi("DELETE", "/api/roadmap")).toBeNull();
+      const page = matchApi("GET", "/api/roadmap/roadmap%2Fpricing.md");
+      expect(page).not.toBeNull();
+      expect(page!.params).toEqual({ file: "roadmap/pricing.md" });
+      expect(matchApi("PUT", "/api/roadmap/roadmap%2Fpricing.md")).not.toBeNull();
+      expect(matchApi("POST", "/api/roadmap/roadmap%2Fpricing.md/rename")).not.toBeNull();
+    });
+    expect(matchApi("GET", "/api/roadmap")).toBeNull();
   });
 
   // The engineering notebook (specs/app/engineering-notebook.feature.md): the
@@ -81,11 +84,11 @@ describe("matchApi", () => {
   // offers. The `/kind` and `/supersedes` routes must win over `/:file`,
   // which the first-match table gives them by sitting above it.
   test("notebook routes match by method", async () => {
-    // On unless switched off; the tasks folder's estimate and the roadmap's
-    // rename need their switches.
+    // On unless switched off; the tasks folder's routes need their
+    // switch.
     await syncPlugins({ notebook: false });
     expect(matchApi("GET", "/api/notebook")).toBeNull();
-    await syncPlugins({ tasks: true, roadmap: true });
+    await syncPlugins({ tasks: true });
     expect(matchApi("GET", "/api/notebook")).not.toBeNull();
     expect(matchApi("POST", "/api/notebook")).not.toBeNull();
     expect(matchApi("DELETE", "/api/notebook")).toBeNull();
@@ -102,7 +105,6 @@ describe("matchApi", () => {
     const rename = matchApi("POST", "/api/notebook/notebook%2F2026-09-12-spec-first.md/rename");
     expect(rename).not.toBeNull();
     expect(rename!.params).toEqual({ file: "notebook/2026-09-12-spec-first.md" });
-    expect(matchApi("POST", "/api/roadmap/roadmap%2Fpricing.md/rename")).not.toBeNull();
     expect(matchApi("POST", "/api/tasks/tasks%2Fship-v2.md/rename")).not.toBeNull();
     expect(matchApi("GET", "/api/notebook/notebook%2F2026-09-12-spec-first.md/rename")).toBeNull();
     // A task's estimate (specs/app/tasks.feature.md "Add task to Google

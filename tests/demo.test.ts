@@ -16,6 +16,7 @@ import { setGitEngine } from "../src/server/git";
 import { readState } from "../src/server/state";
 import { version as pkgVersion } from "../package.json";
 import { sourceUrl } from "../src/server/sourceUrl";
+import { withPageFolder } from "./helpers/pageFolder";
 
 let root: string;
 let source: string;
@@ -124,13 +125,14 @@ test("the coding agent pane is on and is the only target on offer", async () => 
 
 // The demo starts with Specs alone (src/server/demo.ts DEMO_SETTINGS,
 // specs/app/plugins.feature.md "Each data folder keeps its own plugins"); a
-// visitor switches plugins on, and the dataset ships content for each.
+// visitor switches plugins on, and the dataset ships content for each. The
+// roadmap comes from the marketplace, which a stand-in is for here.
 test("a visitor turns the roadmap on and it lists the dataset's pages", async () => {
   const state = await bootState();
   expect(state.roadmap).toBe(false);
   await enable("roadmap");
 
-  const { pages } = await (await api("/api/roadmap")).json();
+  const { pages } = await withPageFolder("roadmap", async () => (await api("/api/roadmap")).json());
   expect(pages).toEqual([
     {
       fileName: "roadmap/usage-based-auto.md",
@@ -168,7 +170,6 @@ test("Specs alone, and every other optional setting on except IntelliJ IDEA", as
     (state.plugins as { id: string; enabled: boolean; active: boolean }[]).map((p) => [p.id, p.enabled, p.active]),
   ).toEqual([
     ["specs", true, true],
-    ["roadmap", false, false],
     ["tasks", false, false],
     ["notebook", false, false],
     ["issues", false, false],
@@ -180,11 +181,13 @@ test("Specs alone, and every other optional setting on except IntelliJ IDEA", as
 test("a roadmap edit lands in the working copy; the snapshot is untouched", async () => {
   const state = await bootState();
   await enable("roadmap");
-  const res = await api(`/api/roadmap/${encodeURIComponent("roadmap/usage-based-auto.md")}`, {
-    method: "PUT",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ content: PRISTINE_PAGE + "\nAnd measure it.\n" }),
-  });
+  const res = await withPageFolder("roadmap", () =>
+    api(`/api/roadmap/${encodeURIComponent("roadmap/usage-based-auto.md")}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ content: PRISTINE_PAGE + "\nAnd measure it.\n" }),
+    }),
+  );
   expect(res.status).toBe(200);
   expect(
     await readFile(join(state.dataRepo, "roadmap", "usage-based-auto.md"), "utf8"),
