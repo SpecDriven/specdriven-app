@@ -779,19 +779,26 @@ test("the hosted demo installs its plugins from the marketplace at start, and no
   expect((await installedFolders()).sort()).toEqual(["qtest", "tests"]);
 });
 
-test("the read-only site installs the Event Models from its marketplace at start", async () => {
+test("the read-only site installs the Roadmap from its marketplace at start, and nothing else it offers", async () => {
   const market = join(work, "market-read-only");
-  await marketplaceRepo(market, [{ name: "event-model", source: "./plugins/event-model", version: "2.0.1" }], { "event-model": { version: "2.0.1" } });
+  await marketplaceRepo(
+    market,
+    [
+      { name: "roadmap", source: "./plugins/roadmap", version: "1.0.0" },
+      { name: "event-model", source: "./plugins/event-model", version: "2.0.1" },
+    ],
+    { roadmap: { version: "1.0.0" }, "event-model": { version: "2.0.1" } },
+  );
   expect(readOnlyMarketplaces({})).toBe(DEFAULT_MARKETPLACES);
   expect(readOnlyMarketplaces({ SPECDRIVEN_READONLY_MARKETPLACE: market })).toEqual([{ name: "specdriven", source: market }]);
-  await writeState({ plugins: { enabled: ["event-model"], seen: ["event-model"] } } as never, root);
+  await writeState({ plugins: { enabled: ["roadmap"], seen: ["roadmap"] } } as never, root);
   await installReadOnlyPlugins(readOnlyMarketplaces({ SPECDRIVEN_READONLY_MARKETPLACE: market }));
-  expect(await installedFolders()).toContain("event-model");
+  expect(await installedFolders()).toEqual(["roadmap"]);
   const state = await json(await api("GET", "/api/state"));
-  expect(state.body.plugins.find((p: any) => p.id === "event-model")).toMatchObject({
+  expect(state.body.plugins.find((p: any) => p.id === "roadmap")).toMatchObject({
     enabled: true,
     active: true,
-    install: { marketplace: "specdriven", name: "event-model", version: "2.0.1" },
+    install: { marketplace: "specdriven", name: "roadmap", version: "1.0.0" },
   });
 });
 
