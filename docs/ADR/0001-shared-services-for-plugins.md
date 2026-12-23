@@ -23,7 +23,7 @@ are set up.
 
 | Where | What it asks for | How it is configured |
 | --- | --- | --- |
-| Import from Jira/Wiki, Extract specs, Refine, Estimate (the app) | One answer held to a JSON schema, through an agent plugin's `oneShot` | The agent and model are picked per dialog and the agent is kept in the browser (`specdriven.importAgent`). Estimate is hard-wired to Claude ([estimate.ts](../../src/server/estimate.ts)). |
+| Import from Jira/Wiki, Extract specs, Refine, Estimate (the app) | One answer held to a JSON schema, through an agent plugin's `oneShot` | The agent and model are picked per dialog and the agent is kept in the browser (`specdriven.importAgent`). Estimate is hard-wired to Claude ([estimate.ts](../../src/plugins/builtin/tasks/server/estimate.ts)). |
 | The Jira plugin's chat | A streamed turn with tool calls | Its own list of models, its own keys, and its own OpenAI-compatible and Anthropic clients (`plugins/jira/src/server/llm/` in the plugins repository) |
 | The time-tracking plugin (since removed from the marketplace) | One JSON answer from LM Studio | Its own address and model in its plugin settings |
 

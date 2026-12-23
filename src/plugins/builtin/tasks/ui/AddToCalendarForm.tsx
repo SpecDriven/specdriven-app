@@ -9,7 +9,8 @@
 // Pure over what it shows, so bun test can render it without a DOM
 // (tests/addToCalendarForm.test.tsx).
 
-import { ESTIMATE_PRESETS, formatEstimate, parseEstimate } from "../server/calendar";
+import { formatEstimate, parseEstimate } from "../../../sdk/client";
+import { ESTIMATE_PRESETS } from "./calendar";
 
 /** Where the estimate in the field came from — what the hint says. */
 export type EstimateProposal = "loading" | "claude" | "stored" | "manual";

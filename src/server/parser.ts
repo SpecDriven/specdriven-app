@@ -84,7 +84,7 @@
 // `##` headings without a version, and headings inside fenced code blocks
 // (``` or ~~~), are ordinary content, not scenario boundaries.
 
-import { formatEstimateLine, parseEstimateLine } from "./calendar";
+import { formatEstimateLine, parseEstimateLine } from "./estimate";
 import { mayBeGitHubHost } from "./githubRepoUrl";
 import { toAppImageRefs, toFileImageRefs } from "./imageRefs";
 import { isTestName } from "./testDeclarations";
@@ -1727,7 +1727,7 @@ export interface MarkdownPage {
   /** Name of the project member the document is assigned to, if any. */
   assigned?: string;
   /** How long a task is estimated to take, in minutes — what its Add to
-      calendar button writes (tasks.feature.md, src/server/calendar.ts). */
+      calendar button writes (tasks.feature.md, src/server/estimate.ts). */
   estimate?: number;
   /** Whether the page is finished — a task's Done (tasks.feature.md). */
   done?: boolean;

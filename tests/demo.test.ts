@@ -149,7 +149,6 @@ test("Specs alone, and every other optional setting on except IntelliJ IDEA", as
     "assignments",
     "featureFlags",
     "deletePublished",
-    "googleCalendar",
     "showTestLinks",
     "projectManagement",
     "publishExternalLinks",
@@ -158,6 +157,7 @@ test("Specs alone, and every other optional setting on except IntelliJ IDEA", as
   ] as const) {
     expect(`${module}=${state[module]}`).toBe(`${module}=true`);
   }
+  expect(state.pluginSettings).toMatchObject({ tasks: { googleCalendar: true } }); // the tasks' calendar chip
   // The exception: "Open test links in IntelliJ IDEA" runs `idea` on the
   // visitor's own machine, which a hosted demo cannot and should not do.
   expect(state.openTestsInIdea).toBe(false);

@@ -248,3 +248,10 @@ export type {
   DirHandler as PageRouteHandler,
   PageFolderHostOptions,
 } from "../builtin/shared/page-folder/host";
+// What the `tasks` plugin needs of a page beside its routes: the page as
+// stored, by its folder, its markdown read with the metadata lines, and the
+// most an estimate of its time may be.
+export { pageFolderNamed, readPage as readFolderPage } from "../../server/pages";
+export { parsePage as parseFolderPage } from "../../server/parser";
+export type { MarkdownPage as FolderPage } from "../../server/parser";
+export { MAX_ESTIMATE_MINUTES } from "../../server/estimate";

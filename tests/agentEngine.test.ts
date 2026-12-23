@@ -100,10 +100,10 @@ async function ready(fake: ReturnType<typeof register>, body: Record<string, unk
 
 test("a plugin's provider drives a session from start to end", async () => {
   const fake = register({ id: "gemini", label: "Gemini", rank: 15, defaultPermissionMode: "plan" });
-  const state = (await (await api("/api/state")).json()) as { agents: { id: string; available: boolean }[]; canEstimate: boolean };
+  // The state payload lists it, as the pane reads it.
+  const state = (await (await api("/api/state")).json()) as { agents: { id: string; available: boolean }[] };
   expect(state.agents.map((a) => a.id)).toEqual(["gemini"]);
   expect(state.agents.find((a) => a.id === "gemini")).toMatchObject({ available: true, plugin: "core" });
-  expect(state.canEstimate).toBe(false);
 
   const { id, session } = await ready(fake);
   expect(session.opts).toMatchObject({ sessionId: id, name: "chat", cwd: data, dataRepo: data, permissionMode: "plan" });

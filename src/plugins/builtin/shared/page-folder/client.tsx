@@ -8,7 +8,7 @@
 // notebook's "New notebook entry" — through the options. App.tsx knows none
 // of this; it renders the registered tabs.
 
-import { useSyncExternalStore, type ComponentProps } from "react";
+import { useSyncExternalStore, type ComponentProps, type ComponentType } from "react";
 import type { Context, Plugin } from "../../../kernel";
 import type { ClientConfig } from "../../../client/loader";
 import type { TabPlugin } from "../../../client/tabs";
@@ -18,6 +18,7 @@ import {
   PagesSidebar,
   newPageFlow,
   type OpenPageHandle,
+  type PageChipProps,
 } from "../../../../frontend/pages/PagesPane";
 import {
   createPagesStore,
@@ -35,6 +36,8 @@ type PaletteCommands = NonNullable<NonNullable<TabPlugin<PageRoute>["palette"]>[
 export interface PageFolderClientOptions {
   /** The palette commands the tab offers while mounted, over its store. */
   commands?: (store: PagesStore) => PaletteCommands;
+  /** Chips of the plugin's own in a page's header, before its assignee. */
+  chips?: ComponentType<PageChipProps>;
 }
 
 export function pageFolderClient(
@@ -91,6 +94,7 @@ export function pageFolderClient(
         reloadKey={key}
         navigate={navigate}
         onHandle={bindOpen}
+        Chips={options.chips}
       />
     );
   }

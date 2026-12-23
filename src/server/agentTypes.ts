@@ -444,7 +444,7 @@ export interface AgentCapabilities {
   hasAccount: boolean;
   /** What "Allow always" means: a rule the agent keeps, this session only, or nothing to offer. */
   rememberPermissions: "rule" | "session" | "none";
-  /** Whether the provider answers one no-tools turn (src/server/estimate.ts). */
+  /** Whether the provider answers one no-tools turn (src/plugins/host/ai.ts). */
   oneShot: boolean;
   /** Whether a running session switches model when the pane asks
       (AgentSession.setModel); absent is no. */

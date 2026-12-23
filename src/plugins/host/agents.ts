@@ -55,7 +55,7 @@ export interface AgentProvider {
       through host.ready, failure through host.failed. A rejection is a
       session that never started (a 502 with its words). */
   start(opts: AgentStartOptions): Promise<AgentSession>;
-  /** One no-tools turn, no record, no permissions (src/server/estimate.ts). */
+  /** One no-tools turn, no record, no permissions (src/plugins/host/ai.ts). */
   oneShot?(req: OneShotRequest): Promise<OneShotResult>;
   /** The models the pane offers, and the model and effort a new session
       starts on; absent, the pane offers no model or effort. */

@@ -1,21 +1,21 @@
 // The special folders' client side (specs/app/roadmap.feature.md, specs/app
 // /tasks.feature.md, specs/app/engineering-notebook.feature.md): what each
 // folder's tab is called and can do, one listing store per folder read from
-// `GET /api/<folder>`, and the two settings a page's header reads beside its
-// own folder's switch. Module-level state read through useSyncExternalStore,
+// `GET /api/<folder>`, and the setting a page follows beside its own folder's
+// switch. Module-level state read through useSyncExternalStore,
 // like the other modules' stores (src/frontend/issues.ts), so App.tsx holds
 // nothing of it — the page editor (PagesPane.tsx) holds the open page.
 
 import { useMemo, useSyncExternalStore } from "react";
 import { useRepoReadOnly } from "../repoReadOnly";
-import { ListTodo, NotebookPen, type LucideIcon } from "lucide-react";
+import { NotebookPen, type LucideIcon } from "lucide-react";
 import { PROJECT_PAGE, isProjectPage } from "../../server/pageFolders";
 import type { ArchivedListing, PageListing, ProjectListing } from "../../server/pages";
 
 /**
  * One special folder's tab: what it is called and what its pages can do. The
- * tasks' and the notebook's are below; the roadmap's is its plugin's own
- * (src/plugins/builtin/roadmap/tab.ts).
+ * notebook's is below; the roadmap's and the tasks' are their plugins' own
+ * (src/plugins/builtin/<folder>/tab.ts).
  */
 export interface PageTab {
   /** The data repo's folder — the tab's id, and its `/api/<folder>` routes. */
@@ -25,14 +25,13 @@ export interface PageTab {
   title: string;
   /** What one of its pages is called, in buttons and messages. */
   noun: string;
+  /** The example in the dialog that names a new one. */
+  placeholder?: string;
   /** What the tab says when the folder holds nothing yet. */
   empty: string;
   /** Whether its pages can be ticked off — a task is done or it is not
       (specs/app/tasks.feature.md); a roadmap page is neither. */
   done: boolean;
-  /** Whether its pages can be put on the calendar — a task, with an
-      estimate of its time (specs/app/tasks.feature.md); a page cannot. */
-  calendar?: boolean;
   /**
    * Whether its pages are dated entries, listed newest first and grouped by
    * month, each signed and chipped with its kind — the engineering notebook
@@ -66,20 +65,6 @@ export interface PageTab {
   /** Where the tab sits among the plugins' tabs: first, in this order. */
   order: number;
 }
-
-export const TASKS_TAB: PageTab = {
-  folder: "tasks",
-  title: "Tasks",
-  noun: "task",
-  empty: "No tasks yet",
-  done: true,
-  calendar: true,
-  ordered: true,
-  projects: true,
-  icon: ListTodo,
-  shortcut: "g t",
-  order: 20,
-};
 
 export const NOTEBOOK_TAB: PageTab = {
   folder: "notebook",
@@ -350,21 +335,15 @@ export function pageRowTitle(page: PageListing): string {
 }
 
 /**
- * The app settings a page's header reads beside its own folder's switch:
- * the Google Calendar switch behind a task's calendar chip, and whether an
- * agent is there to propose an estimate — one that answers a single no-tools
- * turn, src/server/estimate.ts (specs/app/tasks.feature.md "Add task to
- * Google Calendar"). Fed from `GET /api/state` at mount and on
- * every settings change.
+ * The app setting a page follows beside its own folder's switch. Fed from
+ * `GET /api/state` at mount and on every settings change.
  */
 export interface PageSettings {
-  googleCalendar: boolean;
-  canEstimate: boolean;
   /** The read-only site (src/server/readOnlyMode.ts): pages are shown, never edited. */
   readOnly: boolean;
 }
 
-let settings: PageSettings = { googleCalendar: false, canEstimate: false, readOnly: false };
+let settings: PageSettings = { readOnly: false };
 const settingsListeners = new Set<() => void>();
 
 export const pageSettings = {
@@ -377,18 +356,8 @@ export const pageSettings = {
   get: (): PageSettings => settings,
   /** Take the switches from a `GET /api/state` payload. */
   apply(state: Record<string, unknown>): void {
-    const next = {
-      googleCalendar: state.googleCalendar === true,
-      canEstimate: state.canEstimate === true,
-      readOnly: state.readOnly === true,
-    };
-    if (
-      next.googleCalendar === settings.googleCalendar &&
-      next.canEstimate === settings.canEstimate &&
-      next.readOnly === settings.readOnly
-    ) {
-      return;
-    }
+    const next = { readOnly: state.readOnly === true };
+    if (next.readOnly === settings.readOnly) return;
     settings = next;
     for (const l of settingsListeners) l();
   },

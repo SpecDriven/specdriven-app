@@ -98,7 +98,8 @@ const DEMO_SETTINGS: Partial<SpecDrivenState> = {
   featureFlags: true,
   scenarioPolarity: true,
   deletePublished: true,
-  googleCalendar: true,
+  // The tasks' calendar chip.
+  pluginSettings: { tasks: { googleCalendar: true } },
   showTestLinks: true,
   projectManagement: true,
   publishExternalLinks: true,

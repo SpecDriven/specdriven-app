@@ -1,10 +1,10 @@
-// Add a task to Google Calendar (src/frontend/AddToCalendarForm.tsx): the
+// Add a task to Google Calendar (src/plugins/builtin/tasks/ui/AddToCalendarForm.tsx): the
 // calendar chip's form — the estimate and where it came from, the presets,
 // the start, and the link that is the submit. Static markup only.
 import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
-import { AddToCalendarForm } from "../src/frontend/AddToCalendarForm";
-import type { AddToCalendarFormProps } from "../src/frontend/AddToCalendarForm";
+import { AddToCalendarForm } from "../src/plugins/builtin/tasks/ui/AddToCalendarForm";
+import type { AddToCalendarFormProps } from "../src/plugins/builtin/tasks/ui/AddToCalendarForm";
 
 const noop = () => undefined;
 const html = (el: React.ReactElement) => renderToStaticMarkup(el);

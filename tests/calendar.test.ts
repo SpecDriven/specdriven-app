@@ -1,20 +1,20 @@
 // Add a task to Google Calendar (specs/app/tasks.feature.md,
-// src/server/calendar.ts): the estimate's grammar and canonical form, the
+// src/server/estimate.ts, src/plugins/builtin/tasks/ui/calendar.ts): the estimate's grammar and canonical form, the
 // prefilled Google Calendar link, and the default start. Pure functions.
 
 import { describe, expect, test } from "bun:test";
 import {
+  formatEstimate,
+  formatEstimateLine, parseEstimate, parseEstimateLine,
+} from "../src/server/estimate";
+import {
   ESTIMATE_PRESETS,
   calendarDates,
-  formatEstimate,
-  formatEstimateLine,
   fromLocalInput,
   googleCalendarUrl,
   localInputValue,
   nextQuarterHour,
-  parseEstimate,
-  parseEstimateLine,
-} from "../src/server/calendar";
+} from "../src/plugins/builtin/tasks/ui/calendar";
 
 describe("estimates", () => {
   test("an estimate parses minutes, hours and both, and formats back canonically", () => {
