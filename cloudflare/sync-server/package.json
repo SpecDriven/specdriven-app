@@ -9,7 +9,7 @@
   },
   "dependencies": {
     "@automerge/automerge": "^3.5.0",
-    "@automerge/automerge-repo": "^2.6.0-alpha.3"
+    "@automerge/automerge-repo": "2.6.0-alpha.3"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^4",
