@@ -60,7 +60,11 @@ function askOnce(socketPath: string, repo: string): Promise<GatewayToken> {
     };
     socket.setEncoding("utf8");
     socket.setTimeout(ANSWER_TIMEOUT_MS, () => fail(new Error("The gateway did not answer")));
-    socket.on("error", fail);
+    // Hung up on before the request was written, which is only a matter of
+    // who was quicker: no token, as when it is hung up on after.
+    socket.on("error", (e: NodeJS.ErrnoException) =>
+      fail(e.code === "EPIPE" || e.code === "ECONNRESET" ? new Error("The gateway gave no token") : e),
+    );
     socket.on("connect", () => socket.write(JSON.stringify({ repo }) + "\n"));
     socket.on("data", (chunk: string) => {
       text += chunk;
