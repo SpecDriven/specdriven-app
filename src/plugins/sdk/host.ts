@@ -237,3 +237,14 @@ export { cleanLine, cleanText } from "../../server/text";
 export { bodyOf as requestBody } from "../../server/http";
 export { getCurrentUser } from "../../server/user";
 export type { CurrentUser } from "../../server/user";
+// A plugin that shows one of the app's folders of markdown pages (the
+// `roadmap` plugin): its whole host half, by the folder's name. The pages,
+// their documents and what a folder can do stay the core's, since the sync,
+// the search and the commit messages know them; Notebook is built on the
+// same code.
+export { pageFolderHost } from "../builtin/shared/page-folder/host";
+export type {
+  AddRoute as AddPageRoute,
+  DirHandler as PageRouteHandler,
+  PageFolderHostOptions,
+} from "../builtin/shared/page-folder/host";

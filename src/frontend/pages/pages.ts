@@ -8,17 +8,21 @@
 
 import { useMemo, useSyncExternalStore } from "react";
 import { useRepoReadOnly } from "../repoReadOnly";
-import { ListTodo, Map as MapIcon, NotebookPen, type LucideIcon } from "lucide-react";
+import { ListTodo, NotebookPen, type LucideIcon } from "lucide-react";
 import { PROJECT_PAGE, isProjectPage } from "../../server/pageFolders";
 import type { ArchivedListing, PageListing, ProjectListing } from "../../server/pages";
 
-/** One special folder's tab: what it is called and what its pages can do. */
+/**
+ * One special folder's tab: what it is called and what its pages can do. The
+ * tasks' and the notebook's are below; the roadmap's is its plugin's own
+ * (src/plugins/builtin/roadmap/tab.ts).
+ */
 export interface PageTab {
   /** The data repo's folder — the tab's id, and its `/api/<folder>` routes. */
-  folder: "roadmap" | "tasks" | "notebook";
+  folder: string;
   /** The tab's label, the breadcrumb above one of its pages, and the palette
       group its pages fall under. */
-  title: "Roadmap" | "Tasks" | "Notebook";
+  title: string;
   /** What one of its pages is called, in buttons and messages. */
   noun: string;
   /** What the tab says when the folder holds nothing yet. */
@@ -62,19 +66,6 @@ export interface PageTab {
   /** Where the tab sits among the plugins' tabs: first, in this order. */
   order: number;
 }
-
-export const ROADMAP_TAB: PageTab = {
-  folder: "roadmap",
-  title: "Roadmap",
-  noun: "page",
-  empty: "No roadmap pages yet",
-  done: false,
-  ordered: true,
-  archivable: true,
-  icon: MapIcon,
-  shortcut: "g r",
-  order: 10,
-};
 
 export const TASKS_TAB: PageTab = {
   folder: "tasks",

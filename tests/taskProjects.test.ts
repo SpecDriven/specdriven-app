@@ -1,8 +1,7 @@
 // specs/app/tasks.feature.md "Projects group tasks": the tasks' subfolders
-// are projects — each a group of tasks with a page of its own, a
-// `project.md` beside them holding the project's name, the member it is
-// assigned to and what it is about. The page is never a task: it is left out
-// of the task list, the folder's order and the counts.
+// are projects — each a group of tasks with a page of its own, a `project.md`
+// beside them with the project's name, its assignee and what it is about. The
+// page is never a task: the task list, the order and the counts leave it out.
 
 import { test, expect, beforeEach, afterEach } from "bun:test";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -31,7 +30,8 @@ import {
 import { parsePage, serializePage } from "../src/server/parser";
 import { writeState } from "../src/server/state";
 import { syncPlugins } from "../src/plugins/host/loader";
-import { ROADMAP_TAB, TASKS_TAB, createPagesStore, isProjectPageOf } from "../src/frontend/pages/pages";
+import { TASKS_TAB, createPagesStore, isProjectPageOf } from "../src/frontend/pages/pages";
+import { ROADMAP_TAB } from "../src/plugins/builtin/roadmap/tab";
 import type { PageListing, ProjectListing } from "../src/server/pages";
 import { git, stopServers, twoClones } from "./helpers/fixtures";
 

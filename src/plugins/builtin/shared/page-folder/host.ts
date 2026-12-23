@@ -14,7 +14,7 @@
 // documents (specs/app/engineering-notebook.feature.md "Entries are shared
 // through git").
 
-import type { Context } from "../../../kernel";
+import type { Context, Plugin } from "../../../kernel";
 import { json, type Params } from "../../../../server/http";
 import {
   archivePage,
@@ -31,6 +31,7 @@ import {
   listPages,
   listProjects,
   movePage,
+  pageFolderNamed,
   readPage,
   renamePageFile,
   renamePageFolder,
@@ -222,4 +223,39 @@ export function keepFolderInStep(ctx: Context, kind: PageFolder): void {
       return importPageDrift(dir, kind);
     }),
   );
+}
+
+/** What a plugin adds to its folder's host half. */
+export interface PageFolderHostOptions {
+  /** The plugin's own routes, added before the shared `<base>/:file` ones. */
+  routes?: (add: AddRoute) => void;
+}
+
+/**
+ * The whole host half of a plugin that shows one of the app's page folders,
+ * by the folder's name — what the plugin SDK publishes
+ * (src/plugins/sdk/host.ts), so the roadmap needs nothing else of the app.
+ * What the folder can do — keep an order, hold projects, archive — comes
+ * from its descriptor, which stays the core's (src/server/pageFolders.ts):
+ * search, the commit messages and the document store read it too. A folder
+ * the app does not have is an error, which is the reason Settings → Plugins
+ * shows.
+ */
+export function pageFolderHost(folder: string, options: PageFolderHostOptions = {}): Plugin<Context> {
+  return {
+    name: folder,
+    inject: ["routes", "data", "sync"],
+    apply(ctx) {
+      const kind = pageFolderNamed(folder);
+      if (!kind) throw new Error(`SpecDriven has no page folder named "${folder}"`);
+      const add = pageRoutes(ctx);
+      addListAndCreate(add, kind);
+      if (kind.ordered) addOrderRoutes(add, kind);
+      if (kind.projects) addProjectRoutes(add, kind);
+      if (kind.archivable) addArchiveRoutes(add, kind);
+      options.routes?.(add);
+      addPageRoutes(add, kind);
+      keepFolderInStep(ctx, kind);
+    },
+  };
 }
