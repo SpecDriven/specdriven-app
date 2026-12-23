@@ -92,6 +92,44 @@ describe("Settings service", () => {
     expect(valueOf(await run(Settings.use((s) => s.read(root))))).toEqual({});
   });
 
+  test("an update reads, changes and writes in one step, and two at once both land", async () => {
+    const exit = await run(
+      Effect.gen(function* () {
+        const settings = yield* Effect.service(Settings);
+        // No file yet: there is nothing to change, and null says so.
+        const first = yield* settings.update(root, (now) => (now === null ? { dataRepo: "/a" } : null));
+        const add = (repo: string) =>
+          settings.update(root, (now) => ({ ...now, signedCommitRepos: [...(now?.signedCommitRepos ?? []), repo] }));
+        yield* Effect.all([add("one"), add("two"), add("three")], { concurrency: "unbounded" });
+        // Answering null leaves the file, and resolves to null.
+        const left = yield* settings.update(root, () => null);
+        return { first, left, state: yield* settings.read(root) };
+      }),
+    );
+    const { first, left, state } = valueOf(exit);
+    expect(first).toEqual({ dataRepo: "/a" });
+    expect(left).toBe(null);
+    expect(state.dataRepo).toBe("/a");
+    expect([...(state.signedCommitRepos ?? [])].sort()).toEqual(["one", "three", "two"]);
+  });
+
+  test("an update of a file that does not parse is given null, as with no file", async () => {
+    await mkdir(join(root, ".specdriven"), { recursive: true });
+    await writeFile(join(root, ".specdriven/settings.yaml"), "{ not yaml");
+    const seen: unknown[] = [];
+    const exit = await run(
+      Settings.use((s) =>
+        s.update(root, (now) => {
+          seen.push(now);
+          return { dataRepo: "/mended" };
+        }),
+      ),
+    );
+    expect(valueOf(exit)).toEqual({ dataRepo: "/mended" });
+    expect(seen).toEqual([null]);
+    expect(await readFile(join(root, ".specdriven/settings.yaml"), "utf8")).toContain("/mended");
+  });
+
   test("a write that cannot reach its folder fails as a FileIoError, with no temp file left", async () => {
     // The project "root" is a plain file, so .specdriven cannot be made in it.
     const blocked = join(root, "not-a-folder");

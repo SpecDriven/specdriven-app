@@ -36,7 +36,7 @@ import { preinstallPlugins } from "../plugins/host/preinstall";
 import { DEFAULT_MARKETPLACES, type MarketplaceRef } from "../plugins/marketplace";
 import { syncDataDir } from "./reload";
 import { resetSearchCache } from "./search";
-import { readState, writeState, type SpecDrivenState } from "./state";
+import { updateState, type SpecDrivenState } from "./state";
 import { detached, openWorkspace, setWorkspaceFolder, type Workspace } from "./workspace";
 
 export { isReadOnlyMode, READ_ONLY_REFUSAL, READ_ONLY_USER, readOnlyAllows } from "./readOnlyMode";
@@ -135,8 +135,7 @@ async function takeSnapshot(s: Shown): Promise<string> {
     s.dir = dir;
     s.commit = commit;
     const dirs = shown.flatMap((x) => x.dir ?? []);
-    const state = await readState(getAppRoot());
-    await writeState({ ...state, ...siteSettings(dirs) }, getAppRoot());
+    await updateState((state) => ({ ...state, ...siteSettings(dirs) }), getAppRoot());
     if (s.workspace) setWorkspaceFolder(s.workspace, { dataRepo: dir });
     resetSearchCache();
     if (old) {

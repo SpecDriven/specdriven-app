@@ -4,12 +4,9 @@
 // the import-specs plugin, which reaches it through `@specdriven/host`.
 
 import { getAppRoot } from "./paths";
-import { readState, writeState } from "./state";
+import { updateState } from "./state";
 
 /** Turn Aha! links on in the app's settings; nothing is written when they are on already. */
 export async function switchOnAhaLinks(): Promise<void> {
-  const state = await readState(getAppRoot());
-  if (state.ahaLinks === true) return;
-  state.ahaLinks = true;
-  await writeState(state, getAppRoot());
+  await updateState((state) => (state.ahaLinks === true ? null : { ...state, ahaLinks: true }), getAppRoot());
 }

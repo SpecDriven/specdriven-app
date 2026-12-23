@@ -161,11 +161,27 @@ test("the socket goes with the worker, and one that is not there yet is waited f
   server = null;
   expect(existsSync(path)).toBe(false);
   await expect(askGateway(path, "acme/specs", 0)).rejects.toThrow();
-  // A worker's git can ask before its gateway listens: the start of one is the start of the other.
-  const early = askGateway(path, "acme/specs");
-  await Bun.sleep(150);
+  // A worker's git can ask before its gateway listens: the start of one is
+  // the start of the other. No socket file the first time it asks, one that
+  // nobody listens on yet the second, and the gateway is there by the third.
   await listen();
+  const tried: string[] = [];
+  const early = askGateway(
+    path,
+    "acme/specs",
+    5_000,
+    (socketPath) => {
+      const code = ["ENOENT", "ECONNREFUSED"][tried.length];
+      tried.push(code ?? "listening");
+      if (!code) return net.connect(socketPath);
+      const socket = scriptedSocket();
+      queueMicrotask(() => socket.emit("error", Object.assign(new Error(`connect ${code} ${socketPath}`), { code })));
+      return socket;
+    },
+    0,
+  );
   expect((await early).token).toBe(HOUR_TOKEN);
+  expect(tried).toEqual(["ENOENT", "ECONNREFUSED", "listening"]);
 });
 
 test("the repository is the first two parts of a url's path", () => {

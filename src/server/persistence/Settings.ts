@@ -11,7 +11,7 @@
 //
 // src/server/state.ts is the Promise form of this service.
 
-import { Context, Effect, Layer } from "effect";
+import { Context, Effect, Layer, Semaphore } from "effect";
 import { FileSystem } from "effect/FileSystem";
 import { dirname, join, resolve } from "node:path";
 import { isYamlPath, parseSettingsText, serializeSettings } from "../settingsFormat";
@@ -52,6 +52,18 @@ export interface SettingsShape {
   readonly read: (rootDir: string) => Effect.Effect<SpecDrivenState>;
   /** Write back to whichever settings file `read` would pick up; with none anywhere, the project one. */
   readonly write: (state: SpecDrivenState, rootDir: string) => Effect.Effect<void, FileIoError | TestRunSettingsWrite>;
+  /**
+   * Read the settings, change them and write them back, as one step: no
+   * other `update` or `write` of this process comes in between, so two
+   * writers each changing a part of the file both keep their part. `change`
+   * is given the settings as the file has them now — null when there is no
+   * settings file, or it does not parse — and answers what to write, or
+   * null to leave the file as it is. Resolves to what was written.
+   */
+  readonly update: (
+    rootDir: string,
+    change: (now: SpecDrivenState | null) => SpecDrivenState | null,
+  ) => Effect.Effect<SpecDrivenState | null, FileIoError | TestRunSettingsWrite>;
   /** The directory holding the settings file `write` would write to. */
   readonly directory: (rootDir: string) => Effect.Effect<string>;
   /** The user's home settings file as written — no upgrade, no normalizing. */
@@ -70,9 +82,14 @@ function packageName(text: string): unknown {
 
 /** Settings text as state in this app's format; text that does not parse is empty state. */
 function stateFrom(text: string, path: string): SpecDrivenState {
+  return parsedState(text, path) ?? {};
+}
+
+/** The same, null for text that does not parse or holds no settings object. */
+function parsedState(text: string, path: string): SpecDrivenState | null {
   try {
     const parsed = parseSettingsText(text, path);
-    if (typeof parsed !== "object" || parsed === null) return {};
+    if (typeof parsed !== "object" || parsed === null) return null;
     const state = parsed as SpecDrivenState;
     // A folder saved before normalizing may still carry its trailing slash.
     if (typeof state.dataRepo === "string") state.dataRepo = normalizeDataRepo(state.dataRepo);
@@ -83,7 +100,7 @@ function stateFrom(text: string, path: string): SpecDrivenState {
     if (state.recentFolders !== undefined) state.recentFolders = normalizeRecentFolders(state.recentFolders);
     return state;
   } catch {
-    return {};
+    return null;
   }
 }
 
@@ -195,7 +212,12 @@ const make = Effect.gen(function* () {
       return (path && (yield* readFrom(path))) || {};
     });
 
-  const write = (state: SpecDrivenState, rootDir: string): Effect.Effect<void, FileIoError | TestRunSettingsWrite> =>
+  // One write or change at a time: a change is read, then write, and a
+  // second writer starting in between would write the file without the
+  // first one's part.
+  const alone = Semaphore.withPermit(Semaphore.makeUnsafe(1));
+
+  const writeNow = (state: SpecDrivenState, rootDir: string): Effect.Effect<void, FileIoError | TestRunSettingsWrite> =>
     Effect.gen(function* () {
       const homePath = yield* homeStatePath;
       if (yield* homeSettingsOnly(rootDir)) {
@@ -218,6 +240,31 @@ const make = Effect.gen(function* () {
       const target = !(yield* settingsAt(local)) && (yield* settingsAt(homePath)) ? homePath : local;
       yield* saveSettings(target, state);
     });
+
+  const write = (state: SpecDrivenState, rootDir: string) => alone(writeNow(state, rootDir));
+
+  /** The settings as the file has them, or null: no file, one that cannot be read, or one that does not parse. */
+  const readNow = (rootDir: string): Effect.Effect<SpecDrivenState | null> =>
+    Effect.gen(function* () {
+      const path = yield* file(rootDir);
+      if (!path) return null;
+      return yield* onFs(Files.readTextStrict(path)).pipe(
+        Effect.map((text) => parsedState(text, path)),
+        Effect.catch(() => Effect.succeed(null)),
+      );
+    });
+
+  const update = (
+    rootDir: string,
+    change: (now: SpecDrivenState | null) => SpecDrivenState | null,
+  ): Effect.Effect<SpecDrivenState | null, FileIoError | TestRunSettingsWrite> =>
+    alone(
+      Effect.gen(function* () {
+        const next = change(yield* readNow(rootDir));
+        if (next !== null) yield* writeNow(next, rootDir);
+        return next;
+      }),
+    );
 
   /**
    * No legacy-file migration here: a stale plain `.specdriven` file blocks
@@ -263,7 +310,7 @@ const make = Effect.gen(function* () {
       return view;
     });
 
-  return Settings.of({ isAppCheckout, homeSettingsOnly, file, read, write, directory, fileView });
+  return Settings.of({ isAppCheckout, homeSettingsOnly, file, read, write, update, directory, fileView });
 });
 
 /** The settings file of this user and the project roots this process serves. */

@@ -220,7 +220,14 @@ test("a server half the image names runs in the worker, and one it does not name
   await writeFile(join(pluginsHome(), "server-halves.json"), JSON.stringify(["mine", "other"]));
   await writeFile(join(image, "server-halves.json"), JSON.stringify(["chosen", "unbuilt"]));
 
-  const { found, answers } = await throughGateway({ paths: ["/api/chosen", "/api/other", "/api/mine"] });
+  // In this process, as a hosted worker: the one test above that starts a
+  // worker through the gateway shows a worker is one.
+  const found = (await rows()).filter((p) => !p.builtin);
+  const answers = [];
+  for (const path of ["/api/chosen", "/api/other", "/api/mine"]) {
+    const res = await handleApi(new Request(`http://localhost${path}`));
+    answers.push(res?.ok ? await res.json() : (res?.status ?? 404));
+  }
   expect(found.map((p) => [p.id, p.active, p.error])).toEqual([
     ["chosen", true, undefined],
     ["other", false, "It has a server half, which the hosted app runs only for plugins chosen for it"],

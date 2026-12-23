@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readSettings } from "./helpers/settingsFile";
 import { handleApi } from "../src/server/api";
-import { readState, writeState } from "../src/server/state";
+import { readState, updateState, writeState } from "../src/server/state";
 import {
   PLUGIN_SETTINGS_MAX_BYTES,
   applyPluginPatch,
@@ -85,7 +85,7 @@ test("the shape is checked, never the keys", () => {
 test("the service a host half gets reads, writes and adopts its section of the settings file", async () => {
   const settings = createPluginSettings("acme", {
     readState: async () => (await readState(root)) as Record<string, unknown>,
-    writeState: (s) => writeState(s, root),
+    updateState: (change) => updateState(change as never, root),
   });
   expect(await settings.read()).toEqual({});
   await settings.write({ token: "t", retries: 3 });
@@ -130,4 +130,29 @@ test("PUT /api/state takes a patch per plugin id, GET reports the sections, and 
   const hosted = await api("PUT", { pluginSettings: { acme: { a: 1 } } });
   expect(hosted.status).toBe(403);
   expect((await hosted.json()).error).toContain("Plugin settings");
+});
+
+// ---- writers beside one another ----------------------------------------------
+
+const settingsOf = (id: string) =>
+  hostConfigFor({ id, api: "1", displayName: id, description: "", defaultEnabled: true }, "").settings;
+
+test("two plugins saving their settings at once both keep them", async () => {
+  await Promise.all([
+    settingsOf("acme").write({ a: 1 }),
+    settingsOf("other").write({ b: 2 }),
+    settingsOf("third").write({ c: 3 }),
+  ]);
+  expect((await readState(root)).pluginSettings).toEqual({ acme: { a: 1 }, other: { b: 2 }, third: { c: 3 } });
+});
+
+test("a plugin's settings saved while a Settings change is on its way are kept, and so is the change", async () => {
+  // A folder switch reads the settings, makes the folder, and writes them.
+  const picked = join(root, "picked");
+  const switching = api("PUT", { dataRepo: picked, createDataRepo: true });
+  await settingsOf("acme").write({ a: 1 });
+  expect((await switching).status).toBe(200);
+  const file = (await readState(root)) as Record<string, unknown>;
+  expect(file.dataRepo).toBe(picked);
+  expect(file.pluginSettings).toEqual({ acme: { a: 1 } });
 });

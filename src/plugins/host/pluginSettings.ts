@@ -6,6 +6,8 @@
 // the plugin's own route validates the keys. `adopt` copies top-level
 // settings a plugin's keys lived under before it was a plugin, once, and
 // leaves the old keys in the file for the release that still reads them.
+// A write and an adoption change the file in one step (state.ts
+// updateState): plugins save beside one another, and beside the app.
 
 export const PLUGIN_SETTINGS_KEY = "pluginSettings";
 
@@ -80,7 +82,8 @@ export function applyPluginPatch(state: State, id: string, patch: Record<string,
 
 export interface PluginSettingsDeps {
   readState(): Promise<State>;
-  writeState(state: State): Promise<void>;
+  /** Change the settings file in one step; `change` answers null to leave it. */
+  updateState(change: (state: State) => State | null): Promise<unknown>;
 }
 
 /** The service for one plugin over the app's settings file. */
@@ -92,21 +95,23 @@ export function createPluginSettings(id: string, deps: PluginSettingsDeps): Plug
     async write(patch) {
       const refusal = pluginPatchRefusal(patch);
       if (refusal) throw new Error(refusal);
-      const state = await deps.readState();
-      applyPluginPatch(state, id, patch);
-      await deps.writeState(state);
+      await deps.updateState((state) => {
+        applyPluginPatch(state, id, patch);
+        return state;
+      });
     },
     async adopt(legacyKeys) {
-      const state = await deps.readState();
-      const section = pluginSection(state, id);
-      const patch: Record<string, unknown> = {};
-      for (const key of legacyKeys) {
-        if (key in section || state[key] === undefined) continue;
-        patch[key] = state[key];
-      }
-      if (Object.keys(patch).length === 0) return;
-      applyPluginPatch(state, id, patch);
-      await deps.writeState(state);
+      await deps.updateState((state) => {
+        const section = pluginSection(state, id);
+        const patch: Record<string, unknown> = {};
+        for (const key of legacyKeys) {
+          if (key in section || state[key] === undefined) continue;
+          patch[key] = state[key];
+        }
+        if (Object.keys(patch).length === 0) return null;
+        applyPluginPatch(state, id, patch);
+        return state;
+      });
     },
   };
 }

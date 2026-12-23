@@ -4,6 +4,7 @@
 
 import {
   readState,
+  updateState,
   writeState,
   needsDataRepo,
   needsFolder,
@@ -886,12 +887,11 @@ async function installAgentPlugins(state: SpecDrivenState): Promise<void> {
 
 /** Only the record of what was installed goes to disk, onto the file as it is now — a sync and a Settings change write beside it. */
 async function persistAutoInstalled(s: Record<string, unknown>): Promise<void> {
-  const fresh = (await readState(getAppRoot())) as Record<string, unknown>;
-  const section = fresh[PROFILE_KEY] && typeof fresh[PROFILE_KEY] === "object" ? (fresh[PROFILE_KEY] as Record<string, unknown>) : {};
-  await writeState(
-    { ...fresh, [PROFILE_KEY]: { ...section, [AUTO_INSTALLED_KEY]: autoInstalled(s) } } as SpecDrivenState,
-    getAppRoot(),
-  );
+  await updateState((state) => {
+    const fresh = state as Record<string, unknown>;
+    const section = fresh[PROFILE_KEY] && typeof fresh[PROFILE_KEY] === "object" ? (fresh[PROFILE_KEY] as Record<string, unknown>) : {};
+    return { ...fresh, [PROFILE_KEY]: { ...section, [AUTO_INSTALLED_KEY]: autoInstalled(s) } } as SpecDrivenState;
+  }, getAppRoot());
 }
 
 /**
@@ -1166,9 +1166,9 @@ async function hostSyncOptions(opts: { seed?: boolean } = {}): Promise<SyncOptio
     // from its data the first time it opens").
     persist: (s) =>
       detached(async () => {
-        const fresh = (await readState(getAppRoot())) as Record<string, unknown>;
-        await writeState(
-          { ...fresh, [PROFILE_KEY]: profileOnto(fresh[PROFILE_KEY], s) } as SpecDrivenState,
+        await updateState(
+          (fresh) =>
+            ({ ...fresh, [PROFILE_KEY]: profileOnto((fresh as Record<string, unknown>)[PROFILE_KEY], s) }) as SpecDrivenState,
           getAppRoot(),
         );
       }),
@@ -2301,11 +2301,14 @@ async function commitSigningField(state: SpecDrivenState): Promise<string | null
 // /signing.ts) joins the settings file's list, so the app still signs there
 // after a restart. Read afresh: the file may have changed since the push.
 onSignedRepoLearned(async (url) => {
-  const state = await readState(getAppRoot());
-  const repos = normalizeSignedCommitRepos([...normalizeSignedCommitRepos(state.signedCommitRepos), url]);
-  state.signedCommitRepos = repos;
-  await writeState(state, getAppRoot());
-  setSignedCommitRepos(repos);
+  const state = await updateState(
+    (fresh) => ({
+      ...fresh,
+      signedCommitRepos: normalizeSignedCommitRepos([...normalizeSignedCommitRepos(fresh.signedCommitRepos), url]),
+    }),
+    getAppRoot(),
+  );
+  setSignedCommitRepos(normalizeSignedCommitRepos(state.signedCommitRepos));
 });
 
 // The SSH signing key's passphrase (specs/app/user-info-settings.feature.md

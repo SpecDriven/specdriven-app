@@ -27,7 +27,7 @@ import { simulatedProvider } from "./demoAgent";
 import { setFolderChooser } from "./folderChooser";
 import { getAppRoot } from "./paths";
 import { resetSearchCache } from "./search";
-import { readState, writeState } from "./state";
+import { updateState } from "./state";
 import { preinstallPlugins, type PreinstalledPlugin } from "../plugins/host/preinstall";
 import { DEFAULT_MARKETPLACES, type MarketplaceRef } from "../plugins/marketplace";
 import type { SpecDrivenState } from "./state";
@@ -126,9 +126,8 @@ export function reseedDemo(): Promise<void> {
     const gen = ++generation;
     const dir = join(getAppRoot(), `data-${gen}`);
     await cp(demoSource(), dir, { recursive: true });
-    const state = await readState(getAppRoot());
-    await writeState(
-      { ...state, ...DEMO_SETTINGS, dataRepo: dir, recentFolders: [{ path: dir, kind: "spec" }] },
+    await updateState(
+      (state) => ({ ...state, ...DEMO_SETTINGS, dataRepo: dir, recentFolders: [{ path: dir, kind: "spec" }] }),
       getAppRoot(),
     );
     const old = currentDir;
