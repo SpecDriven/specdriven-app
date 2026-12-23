@@ -319,6 +319,8 @@ import {
   sourcePaths,
   stopWatching,
   syncPlugins,
+  syncPluginsFrom,
+  type SyncOptions,
 } from "../plugins/host/loader";
 import { profileManifests, retiredManifests } from "../plugins/builtin/manifests";
 import { applyPluginPatch, pluginPatchRefusal, pluginSettingsOf } from "../plugins/host/pluginSettings";
@@ -1121,7 +1123,11 @@ function checkedAgentModels(lists: AgentModels): AgentModels {
  * are the profile's explicit folders — its host is shared.
  */
 async function syncHostPlugins(state: SpecDrivenState, opts: { seed?: boolean } = {}): Promise<void> {
-  const raw = state as Record<string, unknown>;
+  return syncPlugins(state as Record<string, unknown>, await hostSyncOptions(opts));
+}
+
+/** What a sync of this server's plugins is given, for the folder the caller works in. */
+async function hostSyncOptions(opts: { seed?: boolean } = {}): Promise<SyncOptions> {
   // With several windows (specs/app/multiple-windows.feature.md): `state`
   // is one window's reading, and the other open folders keep their plugins.
   const open = workspaces();
@@ -1133,7 +1139,7 @@ async function syncHostPlugins(state: SpecDrivenState, opts: { seed?: boolean } 
   // what it installed from the marketplace at start (readOnly.ts
   // installReadOnlyPlugins) — and never its data folder, which is whatever
   // the public repo holds, nor the profile's explicit folders.
-  return syncPlugins(raw, {
+  return {
     // The folder's first look at its data, for the calls that open it.
     seed: opts.seed === true,
     sources: !isHostedMode(),
@@ -1146,9 +1152,11 @@ async function syncHostPlugins(state: SpecDrivenState, opts: { seed?: boolean } 
             keys: open.map((w) => profileRepo(w.folder as Record<string, unknown>) ?? ""),
             dataDirs: open.flatMap((w) => syncedDir(w.folder) ?? []),
           },
-          resync: syncEveryFolderPlugins,
         }
       : {}),
+    // A rescan after a plugins folder changed: every open folder again,
+    // from the settings as they are when its turn comes.
+    resync: syncEveryFolderPlugins,
     // Only the profile section goes to disk, onto the file as it is now: a
     // sync runs beside other writers (a demo reseed, a Settings change),
     // and the state it was handed may be behind them. As nobody's write: a
@@ -1165,7 +1173,7 @@ async function syncHostPlugins(state: SpecDrivenState, opts: { seed?: boolean } 
         );
       }),
     readState: async () => (await readState(getAppRoot())) as Record<string, unknown>,
-  });
+  };
 }
 
 /**
@@ -1185,9 +1193,21 @@ function profileOnto(stored: unknown, synced: Record<string, unknown>): unknown 
   return { ...mine, repos };
 }
 
-/** The plugins of every open folder, each synced from its own window's reading of the settings. */
+/**
+ * The plugins of every open folder — the one folder, with no window — each
+ * synced from its own window's reading of the settings. Read in the sync's
+ * turn (loader.ts syncPluginsFrom): a folder switch still storing the list
+ * it picked from the folder's data is done by then, so the list is read
+ * with it and not put back to "Specs alone"; and the folder is the one
+ * open then, not the one a sync before the switch was made for.
+ */
 function syncEveryFolderPlugins(): Promise<void> {
-  return inEveryWorkspace(async () => syncHostPlugins(await readState(getAppRoot())));
+  return inEveryWorkspace(() =>
+    syncPluginsFrom(async () => ({
+      state: (await readState(getAppRoot())) as Record<string, unknown>,
+      options: await hostSyncOptions(),
+    })),
+  );
 }
 
 /** The profile's `plugins` section as stored, whatever keys it has. */
