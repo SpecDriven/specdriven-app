@@ -13,7 +13,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { applyStartupState, handleApi, matchApi, reloader, syncedOnStart } from "../src/server/api";
-import { syncPlugins } from "../src/plugins/host/loader";
+import { pluginStates, rescanPlugins, stopWatching, syncPlugins } from "../src/plugins/host/loader";
 import { profileManifests } from "../src/plugins/builtin/manifests";
 import { dataChecked, readProfile, seedFromData } from "../src/plugins/profile";
 import { hasSpecs } from "../src/plugins/builtin/specs/host";
@@ -35,6 +35,9 @@ beforeEach(async () => {
 afterEach(async () => {
   await syncedOnStart();
   reloader.stop();
+  // The watchers on this test's plugins folders, and a rescan one of them
+  // has asked for: it would run a quarter second on, in a later test.
+  stopWatching();
   await syncPlugins({});
   await rm(root, { recursive: true, force: true });
   await rm(home, { recursive: true, force: true });
@@ -447,6 +450,73 @@ test("a folder of notebook entries opens on the Notebook alone, and one with spe
     "specs",
     "notebook",
   ]);
+});
+
+// A plugins folder that changes — an install, an update — asks for a rescan,
+// which reads the settings again. One that comes while the folder is being
+// opened waits for the list picked from its data to be stored.
+test("a rescan while a folder opens for the first time keeps the list picked from its data", async () => {
+  const notes = join(root, "notes");
+  const both = join(root, "both");
+  for (const dir of [notes, both]) {
+    await mkdir(join(dir, "notebook"), { recursive: true });
+    await writeFile(join(dir, "notebook", "2026-11-20-first.md"), "# First\n");
+  }
+  await mkdir(join(both, "specs"), { recursive: true });
+  await writeFile(join(both, "specs", "quote.feature.md"), "# Feature: Quote\n");
+  await writeState({ reloadFrequencySeconds: 0 }, root);
+  await syncPlugins({});
+  await put({ dataRepo: notes });
+
+  const switching = put({ dataRepo: both });
+  // The rescan comes once the settings name the folder, its list not stored yet.
+  while ((await settingsFile()).dataRepo !== both) await new Promise((r) => setImmediate(r));
+  const rescan = rescanPlugins();
+  const res = await switching;
+  expect(((await res.json()) as StateBody).plugins.filter((p) => p.enabled).map((p) => p.id)).toEqual([
+    "specs",
+    "notebook",
+  ]);
+  await rescan;
+  expect(await enabledIds()).toEqual(["specs", "notebook"]);
+});
+
+// The same with the settings file and its slow write stood in for: the
+// rescan is asked for while the list is being stored, and reads after it is.
+test("a rescan reads the settings after the sync before it has stored its list", async () => {
+  const both = join(root, "both");
+  await mkdir(join(both, "notebook"), { recursive: true });
+  await writeFile(join(both, "notebook", "2026-11-20-first.md"), "# First\n");
+  await mkdir(join(both, "specs"), { recursive: true });
+  await writeFile(join(both, "specs", "quote.feature.md"), "# Feature: Quote\n");
+
+  let file: Record<string, unknown> = { dataRepo: both, plugins: { format: 2, repos: {} } };
+  let storing!: () => void;
+  const reached = new Promise<void>((resolve) => (storing = resolve));
+  let stored!: () => void;
+  const store = new Promise<void>((resolve) => (stored = resolve));
+  const options = {
+    seed: true,
+    dataDir: both,
+    readState: async () => structuredClone(file),
+    persist: async (s: Record<string, unknown>) => {
+      storing();
+      await store;
+      file = structuredClone(s);
+    },
+  };
+
+  const opening = syncPlugins(structuredClone(file), options);
+  await reached;
+  const rescan = rescanPlugins();
+  stored();
+  await Promise.all([opening, rescan]);
+
+  expect((file.plugins as { repos: Record<string, unknown> }).repos[both]).toEqual({
+    enabled: ["specs", "notebook"],
+    checked: true,
+  });
+  expect(pluginStates().filter((p) => p.enabled).map((p) => p.id)).toEqual(["specs", "notebook"]);
 });
 
 test("a folder used before the check is looked at once, its tasks go on and its empty Specs off", async () => {

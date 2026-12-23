@@ -340,12 +340,17 @@ export interface SyncOptions {
    * the first time goes into the profile, so its tab appears at once.
    */
   persist?: (state: Record<string, unknown>) => Promise<void>;
-  /** Re-read the settings, for a rescan a folder change triggers. */
+  /**
+   * Re-read the settings, for a rescan a folder change triggers. Called in
+   * the rescan's turn (syncPluginsFrom), after the syncs asked before it.
+   */
   readState?: () => Promise<Record<string, unknown>>;
   /**
-   * Sync again, for that rescan, in place of `readState`: with several
-   * folders open each has its settings reading and its options, which only
-   * the caller can put together.
+   * Sync again, for that rescan, in place of `readState`: the folder open
+   * may have changed since these options were put together, and with
+   * several folders open each has its settings reading and its options —
+   * which only the caller can put together. It reads the settings in the
+   * sync's turn too (syncPluginsFrom).
    */
   resync?: () => Promise<void>;
 }
@@ -363,125 +368,149 @@ export function syncPlugins(
   state: Record<string, unknown>,
   options: SyncOptions = {},
 ): Promise<void> {
-  const run = turn.then(async () => {
-    // A rescan a folder change triggers is no folder being opened.
-    lastOptions = { ...options, seed: false };
-    const section = profileSection(state);
-    let { enabled } = readProfile(state, profileManifests);
-    let changed = false;
-    const here = options.dataDir ?? null;
-    const dataDirs = [...new Set([...(options.open?.dataDirs ?? []), ...(here ? [here] : [])])];
+  return inTurn(() => syncNow(state, options));
+}
 
-    // The first time a data folder is opened its list is made from the data
-    // it holds (specs/app/plugins.feature.md "A folder's plugins are picked
-    // from its data the first time it opens"): the built-ins with data go
-    // on, and Specs goes off where it has none and another has some. Before
-    // the folders' plugins and the self-enabling ones, which add to it.
-    if (options.seed && here && isDataFolderProfile(state) && !dataChecked(state) && (await isDirectory(here))) {
-      const seeded = seedFromData(state, enabled, await pluginsWithData(here), builtinManifests);
-      if (seeded) {
-        enabled = seeded;
-        changed = true;
-      }
-    }
-
-    if (options.sources || options.image) {
-      const found = await discoverPlugins({
-        image: options.image ?? null,
-        dataDir: here,
-        dataDirs,
-        paths: options.paths === false ? [] : sourcePaths(section),
-        appVersion,
-      });
-      const trusted = stringList(section.trusted);
-      const seen = stringList(section.seen);
-      const adopted = await absorbDiscovered(found, trusted, dataDirs);
-      // A plugin found for the first time goes on in the open data folder's
-      // list, at the end of the tab order, unless its manifest says it
-      // starts off; one switched off later stays off — `seen`, kept for the
-      // device, remembers the adoption, so other folders list it off. One the
-      // list names already — a retired built-in the app installed because it
-      // was on (src/plugins/host/autoInstall.ts) — is seen too, or removing
-      // it would adopt it afresh while its folder is still there. One this
-      // folder had on and switched off — a built-in before it was a folder —
-      // stays off.
-      let adoptedNew = false;
-      for (const entry of adopted) {
-        if (!entry.manifest || entry.error || !entry.trusted) continue;
-        // Another open folder's own plugin is not this folder's to adopt.
-        if (!visibleIn(entry, here)) continue;
-        if (seen.includes(entry.id)) continue;
-        seen.push(entry.id);
-        const goesOn = entry.manifest.defaultEnabled && !switchedOffHere(state, entry.manifest, enabled);
-        if (goesOn && !enabled.includes(entry.id)) enabled = [...enabled, entry.id];
-        adoptedNew = true;
-      }
-      if (adoptedNew) {
-        writeProfile(state, enabled, profileManifests);
-        (state[PROFILE_KEY] as Record<string, unknown>).seen = seen;
-        changed = true;
-      }
-      if (options.sources) watchFolders(options);
-    } else {
-      await absorbDiscovered([], [], dataDirs);
-    }
-    // The plugins that switch themselves on in a folder (manifest.autoEnable):
-    // the coding agents, built in or installed, which have no tab to cost
-    // the sidebar.
-    const installed = [...external.values()]
-      .filter((e) => e.manifest && e.trusted && !e.error && visibleIn(e, here))
-      .map((e) => e.manifest!);
-    const auto = autoEnablePlugins(state, enabled, [...profileManifests, ...installed]);
-    if (auto) {
-      enabled = auto;
-      changed = true;
-    }
-    if (changed) await options.persist?.(state);
-    // This folder's profile, beside those of the other folders still open.
-    const key = keyOf(state);
-    const keep = new Set([key, ...(options.open?.keys ?? [])]);
-    for (const other of [...profiles.keys()]) {
-      if (!keep.has(other)) {
-        profiles.delete(other);
-        folderDirs.delete(other);
-      }
-    }
-    profiles.set(key, enabled);
-    folderDirs.set(key, here);
-    lastKey = key;
-    // Mounted is what any open folder lists; a plugin goes when none does.
-    const all = wanted(enabled);
-
-    for (const [id, { scope }] of [...mounted]) {
-      const entry = external.get(id);
-      const stillOn =
-        all.includes(id) && (!entry || (entry.trusted && !!entry.manifest && !entry.error));
-      if (!stillOn) {
-        mounted.delete(id);
-        await scope.dispose();
-      }
-    }
-    // A provider before what requires it, whatever the tab order says.
-    for (const id of mountOrder(all, manifestOf)) {
-      const builtin = builtinHostPlugins.find((p) => p.manifest.id === id);
-      if (builtin) {
-        const gap = unmetFor(id, all);
-        if (await refuse(id, gap)) continue;
-        if (mounted.has(id)) continue;
-        const scope = mount(id, withRequired(builtin.plugin, builtin.manifest), hostConfigFor(builtin.manifest, ""));
-        mounted.set(id, { scope });
-        // A plugin that waits for a service has not applied, and may never.
-        if (!gap) await scope.ready;
-        continue;
-      }
-      const entry = external.get(id);
-      if (entry && entry.manifest && entry.trusted && !entry.error) await mountExternal(entry);
-    }
-    // One that waited and whose service came in this pass has applied too.
-    for (const { scope } of [...mounted.values()]) if (scope.status === "active") await scope.ready;
+/**
+ * The same, with the settings read once the sync's turn has come: for a
+ * sync nothing asked for by writing them — a rescan a folder change
+ * triggers. A sync still running may be about to store its folder's list
+ * (the first look at its data, above); settings read before it has would
+ * name the folder without a list, and the sync made from them, running
+ * after it, would put "Specs alone" back in place of the list just picked.
+ */
+export function syncPluginsFrom(
+  read: () => Promise<{ state: Record<string, unknown>; options: SyncOptions }>,
+): Promise<void> {
+  return inTurn(async () => {
+    const { state, options } = await read();
+    await syncNow(state, options);
   });
+}
+
+/** One at a time, after whatever was asked before; a failure is the caller's and stops nothing behind it. */
+function inTurn(work: () => Promise<void>): Promise<void> {
+  const run = turn.then(work);
   turn = run.catch(() => {});
   return run;
+}
+
+async function syncNow(state: Record<string, unknown>, options: SyncOptions): Promise<void> {
+  // A rescan a folder change triggers is no folder being opened.
+  lastOptions = { ...options, seed: false };
+  const section = profileSection(state);
+  let { enabled } = readProfile(state, profileManifests);
+  let changed = false;
+  const here = options.dataDir ?? null;
+  const dataDirs = [...new Set([...(options.open?.dataDirs ?? []), ...(here ? [here] : [])])];
+
+  // The first time a data folder is opened its list is made from the data
+  // it holds (specs/app/plugins.feature.md "A folder's plugins are picked
+  // from its data the first time it opens"): the built-ins with data go
+  // on, and Specs goes off where it has none and another has some. Before
+  // the folders' plugins and the self-enabling ones, which add to it.
+  if (options.seed && here && isDataFolderProfile(state) && !dataChecked(state) && (await isDirectory(here))) {
+    const seeded = seedFromData(state, enabled, await pluginsWithData(here), builtinManifests);
+    if (seeded) {
+      enabled = seeded;
+      changed = true;
+    }
+  }
+
+  if (options.sources || options.image) {
+    const found = await discoverPlugins({
+      image: options.image ?? null,
+      dataDir: here,
+      dataDirs,
+      paths: options.paths === false ? [] : sourcePaths(section),
+      appVersion,
+    });
+    const trusted = stringList(section.trusted);
+    const seen = stringList(section.seen);
+    const adopted = await absorbDiscovered(found, trusted, dataDirs);
+    // A plugin found for the first time goes on in the open data folder's
+    // list, at the end of the tab order, unless its manifest says it
+    // starts off; one switched off later stays off — `seen`, kept for the
+    // device, remembers the adoption, so other folders list it off. One the
+    // list names already — a retired built-in the app installed because it
+    // was on (src/plugins/host/autoInstall.ts) — is seen too, or removing
+    // it would adopt it afresh while its folder is still there. One this
+    // folder had on and switched off — a built-in before it was a folder —
+    // stays off.
+    let adoptedNew = false;
+    for (const entry of adopted) {
+      if (!entry.manifest || entry.error || !entry.trusted) continue;
+      // Another open folder's own plugin is not this folder's to adopt.
+      if (!visibleIn(entry, here)) continue;
+      if (seen.includes(entry.id)) continue;
+      seen.push(entry.id);
+      const goesOn = entry.manifest.defaultEnabled && !switchedOffHere(state, entry.manifest, enabled);
+      if (goesOn && !enabled.includes(entry.id)) enabled = [...enabled, entry.id];
+      adoptedNew = true;
+    }
+    if (adoptedNew) {
+      writeProfile(state, enabled, profileManifests);
+      (state[PROFILE_KEY] as Record<string, unknown>).seen = seen;
+      changed = true;
+    }
+    if (options.sources) watchFolders(options);
+  } else {
+    await absorbDiscovered([], [], dataDirs);
+  }
+  // The plugins that switch themselves on in a folder (manifest.autoEnable):
+  // the coding agents, built in or installed, which have no tab to cost
+  // the sidebar.
+  const installed = [...external.values()]
+    .filter((e) => e.manifest && e.trusted && !e.error && visibleIn(e, here))
+    .map((e) => e.manifest!);
+  const auto = autoEnablePlugins(state, enabled, [...profileManifests, ...installed]);
+  if (auto) {
+    enabled = auto;
+    changed = true;
+  }
+  if (changed) await options.persist?.(state);
+  // This folder's profile, beside those of the other folders still open.
+  const key = keyOf(state);
+  const keep = new Set([key, ...(options.open?.keys ?? [])]);
+  for (const other of [...profiles.keys()]) {
+    if (!keep.has(other)) {
+      profiles.delete(other);
+      folderDirs.delete(other);
+    }
+  }
+  profiles.set(key, enabled);
+  folderDirs.set(key, here);
+  lastKey = key;
+  // Mounted is what any open folder lists; a plugin goes when none does.
+  const all = wanted(enabled);
+
+  for (const [id, { scope }] of [...mounted]) {
+    const entry = external.get(id);
+    const stillOn =
+      all.includes(id) && (!entry || (entry.trusted && !!entry.manifest && !entry.error));
+    if (!stillOn) {
+      mounted.delete(id);
+      await scope.dispose();
+    }
+  }
+  // A provider before what requires it, whatever the tab order says.
+  for (const id of mountOrder(all, manifestOf)) {
+    const builtin = builtinHostPlugins.find((p) => p.manifest.id === id);
+    if (builtin) {
+      const gap = unmetFor(id, all);
+      if (await refuse(id, gap)) continue;
+      if (mounted.has(id)) continue;
+      const scope = mount(id, withRequired(builtin.plugin, builtin.manifest), hostConfigFor(builtin.manifest, ""));
+      mounted.set(id, { scope });
+      // A plugin that waits for a service has not applied, and may never.
+      if (!gap) await scope.ready;
+      continue;
+    }
+    const entry = external.get(id);
+    if (entry && entry.manifest && entry.trusted && !entry.error) await mountExternal(entry);
+  }
+  // One that waited and whose service came in this pass has applied too.
+  for (const { scope } of [...mounted.values()]) if (scope.status === "active") await scope.ready;
 }
 
 /** Whether the profile being synced is a data folder's — not a code repository's, nor no folder's. */
@@ -1094,7 +1123,7 @@ function schedule(key: string, fn: () => Promise<void>): void {
  * error. Resolves once the remount is done.
  */
 export function rebuildPlugin(id: string): Promise<void> {
-  const run = turn.then(async () => {
+  return inTurn(async () => {
     const entry = external.get(id);
     if (!entry || !entry.manifest || !entry.trusted || !wanted().includes(id)) return;
     const before = mounted.get(id)?.rev;
@@ -1102,8 +1131,6 @@ export function rebuildPlugin(id: string): Promise<void> {
     const after = mounted.get(id)?.rev;
     if (before !== after || entry.error) notifyPluginChange();
   });
-  turn = run.catch(() => {});
-  return run;
 }
 
 const folderWatchers = new Map<string, FSWatcher>();
@@ -1145,7 +1172,14 @@ async function rescan(): Promise<void> {
   if (!lastOptions.readState) return;
   const before = new Map([...external].map(([id, e]) => [id, e.build?.rev]));
   if (lastOptions.resync) await lastOptions.resync();
-  else await syncPlugins(await lastOptions.readState(), lastOptions);
+  else {
+    // The settings as they are once the syncs asked before this one are
+    // done (syncPluginsFrom), with the options of the last of them.
+    await inTurn(async () => {
+      const options = lastOptions;
+      if (options.readState) await syncNow(await options.readState(), options);
+    });
+  }
   const after = new Map([...external].map(([id, e]) => [id, e.build?.rev]));
   const changed =
     before.size !== after.size || [...after].some(([id, rev]) => before.get(id) !== rev);
