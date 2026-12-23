@@ -169,7 +169,7 @@
     "@anthropic-ai/sdk": "1.21.0",
     "@automerge/automerge": "^3.5.0",
     "@automerge/automerge-repo": "2.6.0-alpha.5",
-    "@automerge/automerge-repo-network-websocket": "2.6.0-alpha.3",
+    "@automerge/automerge-repo-network-websocket": "2.6.0-alpha.5",
     "@codemirror/autocomplete": "^6.20.4",
     "@codemirror/commands": "^6.11.2",
     "@codemirror/lang-java": "^6.0.3",

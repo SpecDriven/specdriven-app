@@ -4,7 +4,9 @@
 //
 // What is under test is the order — pull, then read — not git, so the data
 // repo is a folder git is faked for (helpers/fakeGit.ts): its pull delivers
-// a teammate's feature, which only a pull that ran in time can show.
+// a teammate's feature, which only a pull that ran in time can show. The pull
+// ends when the test lets it, not after a time: how busy the computer is
+// changes how long a test takes, never what it finds.
 
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
@@ -19,6 +21,8 @@ import { installFakeGit, type FakeGit } from "./helpers/fakeGit";
 let root: string;
 let home: string;
 let fakeGit: FakeGit | null = null;
+/** Lets the pull of the last cloneWithIncoming end. */
+let arrive: () => void = () => {};
 const realRoot = process.env.SPECDRIVEN_ROOT;
 const realHome = process.env.SPECDRIVEN_HOME;
 
@@ -35,6 +39,8 @@ afterEach(async () => {
   // applyStartupState() fires the app-start sync without awaiting it. Let it
   // finish before teardown, or it runs on into the next test file — and into
   // whatever that file records (tests/telemetry.test.ts saw its git span).
+  // A test that failed before its pull was let through ends it here.
+  arrive();
   await syncedOnStart();
   reloader.stop();
   fakeGit?.restore();
@@ -59,17 +65,36 @@ async function cloneWithIncoming(file: string, content: string): Promise<string>
   const dir = join(root, "data");
   await Bun.write(join(dir, "specs/seed.feature.md"), "# Seed\n");
   await mkdir(join(dir, ".git"));
+  const held = new Promise<void>((resolve) => {
+    arrive = resolve;
+  });
   fakeGit = installFakeGit({
     async pull(repoDir) {
-      // A pull takes a moment, as a real one does, so a read that did not
-      // wait for it runs first and misses the file. A read that waits never
-      // sees this delay as anything but a slower pull, so it cannot flake.
-      await Bun.sleep(100);
+      // Held until the test lets it through (arriveWhile): whatever did not
+      // wait for the pull is back first, without the file.
+      await held;
       await Bun.write(join(repoDir, file), content);
       return { ok: true, conflictedFiles: [], message: `Fast-forward: ${file}` };
     },
   });
   return dir;
+}
+
+/**
+ * Let the pull end while `waiting` still waits for it. The pause is for what
+ * would not wait: it would be back within it, and that fails here. What does
+ * wait is never back early, however long the pause really takes.
+ */
+async function arriveWhile<T>(waiting: Promise<T>): Promise<T> {
+  let back = false;
+  const mark = () => {
+    back = true;
+  };
+  void waiting.then(mark, mark);
+  await Bun.sleep(20);
+  expect(back).toBe(false);
+  arrive();
+  return waiting;
 }
 
 async function listFeatureFiles(): Promise<string[]> {
@@ -86,7 +111,7 @@ test("the data repo is pulled on app start, before the first read", async () => 
 
   await applyStartupState();
 
-  expect(await listFeatureFiles()).toContain("specs/quote.feature.md");
+  expect(await arriveWhile(listFeatureFiles())).toContain("specs/quote.feature.md");
 });
 
 test("picking a data folder pulls it before the client reads it", async () => {
@@ -94,12 +119,14 @@ test("picking a data folder pulls it before the client reads it", async () => {
   await applyStartupState();
   const data = await cloneWithIncoming("specs/claim.feature.md", "# Claim\n");
 
-  const res = await handleApi(
-    new Request("http://localhost/api/state", {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ dataRepo: data }),
-    }),
+  const res = await arriveWhile(
+    handleApi(
+      new Request("http://localhost/api/state", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ dataRepo: data }),
+      }),
+    ),
   );
   expect(res!.status).toBe(200);
 
@@ -169,7 +196,9 @@ test("opening a folder is logged with its sync and how long the first read waite
     await writeState({ dataRepo: data, reloadFrequencySeconds: 0 }, root);
     await applyStartupState();
     await handleApi(new Request("http://localhost/api/state?boot=1"));
-    await listFeatureFiles();
+    const asked = performance.now();
+    await arriveWhile(listFeatureFiles());
+    const took = performance.now() - asked;
     await listFeatureFiles();
     await syncedOnStart();
 
@@ -185,13 +214,17 @@ test("opening a folder is logged with its sync and how long the first read waite
     expect(reads).toHaveLength(1);
     expect(reads[0]).toContain('http.path="/api/features"');
     expect(reads[0]).toContain("open.sync_timed_out=false");
-    // It waited for the pull, which takes 100 ms here.
-    expect(number(reads[0]!, "open\\.waited_ms")).toBeGreaterThanOrEqual(50);
+    // It waited for the pull: for no longer than the read took, which is all
+    // a clock can say of it without the test depending on how fast it ran.
+    const waited = number(reads[0]!, "open\\.waited_ms");
+    expect(waited).toBeGreaterThanOrEqual(0);
+    expect(waited).toBeLessThanOrEqual(Math.ceil(took) + 1);
 
     const synced = open.find((line) => line.includes("[open] folder synced"))!;
     expect(synced).toContain(`specdriven.folder=${JSON.stringify(data)}`);
     expect(synced).toContain('open.how="app start"');
-    expect(number(synced, "open\\.readable_ms")).toBeGreaterThanOrEqual(90);
+    // Not readable before the pull was let through, a pause after the read began.
+    expect(number(synced, "open\\.readable_ms")).toBeGreaterThanOrEqual(15);
     expect(number(synced, "duration_ms")).toBeGreaterThanOrEqual(number(synced, "open\\.readable_ms"));
   } finally {
     if (savedFile === undefined) delete process.env.SPECDRIVEN_LOG_FILE;

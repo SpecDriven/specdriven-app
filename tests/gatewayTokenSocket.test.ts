@@ -8,6 +8,7 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { chmod, mkdir, mkdtemp, rm, stat, writeFile } from "node:fs/promises";
+import { EventEmitter } from "node:events";
 import net from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -111,22 +112,47 @@ test("only the worker's uid is answered, and anyone else on the other end is hun
   expect((await stat(path)).mode & 0o777).toBe(0o660);
 });
 
+/** A socket that is never opened: the test says what happens on it, and sees what was done to it. */
+function scriptedSocket() {
+  const socket = Object.assign(new EventEmitter(), {
+    written: [] as string[],
+    destroyed: false,
+    setEncoding: () => {},
+    setTimeout: () => {},
+    write(text: string) {
+      socket.written.push(text);
+    },
+    destroy() {
+      socket.destroyed = true;
+    },
+  });
+  return socket;
+}
+
 test("a gateway that hangs up before the request is sent gives no token either, and that is what is said", async () => {
-  // A process of its own, so that it can hang up while this one is held.
-  const code = `Bun.listen({ unix: ${JSON.stringify(`${dir}/hangs-up.sock`)}, socket: { open(s) { setTimeout(() => s.end(), 0); }, data() {} } }); console.log("up");`;
-  const gateway = Bun.spawn([process.execPath, "-e", code], { stdout: "pipe", stderr: "inherit" });
-  try {
-    await gateway.stdout.getReader().read();
-    const asking = askGateway(join(dir, "hangs-up.sock"), "acme/specs", 0).then(
+  const said = (socket: ReturnType<typeof scriptedSocket>) =>
+    askGateway("/no/socket", "acme/specs", 0, () => socket).then(
       () => "a token",
       (e: Error) => e.message,
     );
-    // The connection is made and ended before this side gets to write: the system's word for it is a reset or a broken pipe.
-    Bun.sleepSync(200);
+  // The connection is made and ended before this side writes. The system's
+  // word for that is a broken pipe or a reset, by which side was quicker and
+  // which system it is: one computer shows only one of them, so both are said here.
+  for (const code of ["EPIPE", "ECONNRESET"]) {
+    const socket = scriptedSocket();
+    const asking = said(socket);
+    socket.emit("connect");
+    expect(socket.written).toEqual(['{"repo":"acme/specs"}\n']);
+    socket.emit("error", Object.assign(new Error(`write ${code}`), { code }));
+    socket.emit("close");
     expect(await asking).toBe("The gateway gave no token");
-  } finally {
-    gateway.kill();
+    expect(socket.destroyed).toBe(true);
   }
+  // Anything else that goes wrong is said as it is.
+  const socket = scriptedSocket();
+  const asking = said(socket);
+  socket.emit("error", Object.assign(new Error("connect EACCES /no/socket"), { code: "EACCES" }));
+  expect(await asking).toBe("connect EACCES /no/socket");
 });
 
 test("the socket goes with the worker, and one that is not there yet is waited for a moment", async () => {
