@@ -23,7 +23,7 @@ import {
   updateCase,
   updateExecution,
   updatePlan,
-} from "../src/server/testing";
+} from "../src/plugins/builtin/tests/server/testing";
 import { builtinManifests } from "../src/plugins/builtin/manifests";
 import { readProfile } from "../src/plugins/profile";
 

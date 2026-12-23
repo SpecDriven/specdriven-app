@@ -21,7 +21,7 @@ import {
   saveFeatureDoc,
 } from "../src/server/automerge/store";
 import type { FeatureDoc } from "../src/server/automerge/schema";
-import { createCase, createPlan } from "../src/server/testing";
+import { createCase, createPlan } from "../src/plugins/builtin/tests/server/testing";
 import {
   buildTable,
   listTables,

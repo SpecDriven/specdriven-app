@@ -6,7 +6,6 @@
 import type { PluginManifest } from "../manifest";
 import type { ServiceMap } from "../requirements";
 import { manifest as ai } from "./ai/manifest";
-import { manifest as importSpecs } from "./import-specs/manifest";
 import { manifest as issues } from "./issues/manifest";
 import { manifest as notebook } from "./notebook/manifest";
 import { manifest as project } from "./project/manifest";
@@ -25,7 +24,6 @@ export const builtinManifests: readonly PluginManifest[] = [
   tests,
   selfFix,
   project,
-  importSpecs,
 ];
 
 /**
@@ -45,9 +43,9 @@ export function builtinManifest(id: string): PluginManifest | undefined {
  * the `event-model` plugin of the SpecDriven/plugins index, the three coding
  * agents (specs/agents/agent-plugins.feature.md), which the app installs by
  * itself where it finds their commands, and qTest's publishing, Jira's
- * issue reading and Confluence's publishing and page reading, which the app
- * installs by itself where they were on (`autoInstall`), and Excalidraw,
- * which it installs for everyone. Kept for the
+ * issue reading, Confluence's publishing and page reading and the import of
+ * specs, which the app installs by itself where they were on (`autoInstall`),
+ * and Excalidraw, which it installs for everyone. Kept for the
  * profile alone: a settings file from before plugins with the old switch on
  * (`models: true`, `qtestLinks: true`, `jiraEnabled: true`,
  * `confluenceEnabled: true`) still lists the plugin, a folder's list from
@@ -125,6 +123,24 @@ export const retiredManifests: readonly PluginManifest[] = [
       "Diagrams drawn in Excalidraw from any Markdown editor's toolbar and kept as images in the data folder, and boxes and arrows drawn over an image already in the text",
     defaultEnabled: false,
     autoInstall: "everyone",
+  },
+  // Import specs (specs/jira-wiki-import.feature.md, specs/external-links/
+  // aha-import.feature.md): built in until 0.1.338 and on in every folder,
+  // now the `import-specs` plugin of the SpecDriven/plugins index. The
+  // readers it asks (`importReaders`), what makes a url an issue's, a page's
+  // or an Aha! record's, and the links stayed in the core, as did the imports
+  // from OpenSpec and from code. It switched itself on in every folder, so a
+  // folder's list names it unless it was switched off there, and the app
+  // installs it where one does. The hosted app never offered it, and its
+  // image does not carry it.
+  {
+    id: "import-specs",
+    api: "1",
+    displayName: "Import specs",
+    description:
+      "Features made from what a team already wrote: Jira issues and Confluence pages proposed as scenarios by a model, and Aha! features read with their requirements",
+    defaultEnabled: false,
+    autoInstall: true,
   },
   {
     id: "agent-claude",

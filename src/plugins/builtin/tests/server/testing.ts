@@ -8,9 +8,9 @@
 // one A.change, save the delta — so two people working the same plan merge at
 // the CRDT level instead of overwriting each other.
 
-import * as A from "@automerge/automerge";
 import { randomUUID } from "node:crypto";
 import {
+  A,
   CASE_PRIORITIES,
   RESULT_STATUSES,
   type CasePriority,
@@ -21,14 +21,15 @@ import {
   type TestPlan,
   type TestPlanExecution,
   type TestingDoc,
-} from "./automerge/schema";
-import {
+  cleanLine,
+  cleanText,
   createTestingDoc,
+  getLogger,
   loadTestingDoc,
   newTestingDoc,
   saveTestingDoc,
-} from "./automerge/store";
-import { getLogger, withSpan } from "./telemetry";
+  withSpan,
+} from "../../../sdk/host";
 
 export type {
   CasePriority,
@@ -38,8 +39,7 @@ export type {
   TestCase,
   TestPlan,
   TestPlanExecution,
-} from "./automerge/schema";
-import { cleanLine, cleanText } from "./text";
+} from "../../../sdk/host";
 
 const log = getLogger("testing");
 

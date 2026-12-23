@@ -12,7 +12,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { client, syncClientPlugins } from "../src/plugins/client/loader";
 // Built-in plugins another test file mounted stay mounted in this process
-// (Import specs adds folder items, a feature dialog and commands); start
+// (one may add folder items, a feature dialog and commands); start
 // from none, so the registries hold only this file's fixtures.
 beforeAll(() => syncClientPlugins([]));
 

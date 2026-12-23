@@ -54,7 +54,7 @@ import type { AgentDescriptor } from "../src/server/agentTypes";
 import type { AiDescription, AiEndpointInfo, AiPatch } from "../src/server/aiTypes";
 import { AiPicker, connectionLabel } from "../src/frontend/AiPicker";
 import { ExtractSpecsDialog, type ExtractAnalysis } from "../src/frontend/ExtractSpecsDialog";
-import { ImportFromJiraWikiDialog } from "../src/plugins/builtin/import-specs/ui/ImportDialog";
+import { ModelSelect } from "../src/frontend/AgentModels";
 import { aiStore, keptPick, useAgentPick, useAi } from "../src/frontend/ai";
 import { agentChat } from "../src/frontend/agentChat";
 import {
@@ -293,9 +293,28 @@ function AiSettingsWith({ now }: { now: AiDescription }) {
   return <AiSettings settings={{}} />;
 }
 
+/**
+ * The two fields a dialog that asks a model shows, as a plugin's dialog
+ * builds them from what the SDK gives it — the import-specs plugin's import.
+ */
+function AskFields() {
+  const { choices, chosen, offered, menu, model, chooseAgent, chooseModel } = useAgentPick("import.propose", TWO);
+  return (
+    <>
+      <select aria-label="Analyze with" value={chosen?.id ?? ""} onChange={(e) => chooseAgent(e.target.value)}>
+        {choices.map((a) => (
+          <option key={a.id} value={a.id}>
+            {a.label}
+          </option>
+        ))}
+      </select>
+      <ModelSelect ariaLabel="Model" models={menu} value={model} fallback={offered?.model ?? null} onChange={chooseModel} />
+    </>
+  );
+}
+
 describe("a dialog that asks a model", () => {
-  const importDialog = () =>
-    html(<ImportFromJiraWikiDialog folder="billing" jiraSites={[]} wikis={[]} agents={TWO} onCreated={noop} onClose={noop} />);
+  const importDialog = () => html(<AskFields />);
 
   test("the dialog starts on the agent and model Settings → AI keeps for its use", () => {
     aiStore.set(
@@ -506,9 +525,7 @@ describe("with a DOM", () => {
 
   test("an agent picked in a dialog is kept for the dialog's use, not in the browser", async () => {
     const seen = serve(described());
-    const page = await mount(
-      <ImportFromJiraWikiDialog folder="billing" jiraSites={[]} wikis={[]} agents={TWO} onCreated={noop} onClose={noop} />,
-    );
+    const page = await mount(<AskFields />);
     try {
       await choose(page.host, "Analyze with", "codex");
       expect(seen.puts).toEqual([{ uses: { "import.propose": { connection: "agent:codex" } } }]);

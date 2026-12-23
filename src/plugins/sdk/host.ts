@@ -217,3 +217,23 @@ export type { SessionSection } from "../../server/agent";
 // publishing, the Jira plugin's reads): what a stored pause may
 // be, and how long a call waits given when the site's last one ended.
 export { MAX_PAUSE_SECONDS, isPauseSeconds, pauseBefore } from "../../server/callPause";
+// What the test management needs of the app (the `tests` plugin): its one
+// document per data folder, whose shape and place in the store stay the
+// core's, since the sync merges it and /data shows it; how typed text is
+// saved; a request's JSON object; and who is signed in.
+export { createTestingDoc, loadTestingDoc, newTestingDoc, saveTestingDoc } from "../../server/automerge/store";
+export { CASE_PRIORITIES, RESULT_STATUSES } from "../../server/automerge/schema";
+export type {
+  CasePriority,
+  CaseResult,
+  ResultStatus,
+  SpecRef,
+  TestCase,
+  TestPlan,
+  TestPlanExecution,
+  TestingDoc,
+} from "../../server/automerge/schema";
+export { cleanLine, cleanText } from "../../server/text";
+export { bodyOf as requestBody } from "../../server/http";
+export { getCurrentUser } from "../../server/user";
+export type { CurrentUser } from "../../server/user";

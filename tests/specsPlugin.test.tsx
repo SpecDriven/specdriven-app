@@ -202,13 +202,12 @@ describe("Specs is a built-in plugin", () => {
     await open("/");
     await until(() => sidebarText().includes("Chose the queue"), "the notebook's list in the sidebar");
 
-    // One tab is no tab bar, and Specs has no panel; Import specs, which
-    // switches itself on in every folder, has no tab.
+    // One tab is no tab bar, and Specs has no panel.
     expect(sideTabs()).toEqual([]);
     expect(specsPanel()).toBe(false);
     expect(readmeOpen()).toBe(true);
     const rows = (await (await api("/api/state")).json()).plugins as { id: string; enabled: boolean }[];
-    expect(rows.filter((p) => p.enabled).map((p) => p.id)).toEqual(["notebook", "import-specs"]);
+    expect(rows.filter((p) => p.enabled).map((p) => p.id)).toEqual(["notebook"]);
   });
 
   test("switched on after the notebook, Specs is still the first tab, and its tree is the sidebar when picked", async () => {
@@ -503,23 +502,6 @@ describe("The Specs tab's behaviour, kept through its move into the plugin", () 
     )!;
     await act(async () => entry.click());
     await until(() => location.pathname === "/features/quotes", "the feature's url");
-  });
-
-  test("the palette offers the Aha! import while its switch and Specs are on, and not with Specs off", async () => {
-    await setUp(BOTH);
-    expect((await putState({ pluginSettings: { "import-specs": { ahaImport: true } } })).status).toBe(200);
-    await open("/");
-    await until(() => sidebarText().includes("Quotes"), "the tree");
-    await press("/");
-    await until(() => paletteLabels().includes("Import from Aha!…"), "the import among the commands");
-    await unmount();
-
-    expect((await putState({ plugins: { enabled: ["notebook"] } })).status).toBe(200);
-    await open("/");
-    await until(() => sidebarText().includes("Chose the queue"), "the notebook's list");
-    await press("/");
-    await until(() => paletteInput() !== null, "the palette");
-    expect(paletteLabels()).not.toContain("Import from Aha!…");
   });
 
   test("an import's dialog opens over the folder's README, where no feature has the pane", async () => {

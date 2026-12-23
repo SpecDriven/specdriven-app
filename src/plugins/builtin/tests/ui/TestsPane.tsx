@@ -1,22 +1,23 @@
 // The test management pane (specs/app/tests.feature.md): the whole
 // main column while the Tests tab is open — the plan list, the case library,
 // one case's editor, one plan with its cases and runs, and the runner that
-// records a result per case. Reads the module store (src/frontend/testing.ts)
+// records a result per case. Reads the module store (./store.ts)
 // and navigates through App's `onNavigate`, so App.tsx holds only which view
 // is open. The sidebar's Tests panel (TestsSidebar) lives here too, since it
 // lists the same plans and cases. Small presentational pieces are exported
 // for the static-markup tests (tests/testsPane.test.tsx).
 
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
-import { useSpellCheck } from "./spellCheckPref";
 import {
   Check,
   ChevronDown,
   ChevronUp,
+  ClipboardPlus,
   Ellipsis,
   FileText,
   FlaskConical,
   Link,
+  ListPlus,
   Pencil,
   Play,
   Plus,
@@ -24,26 +25,37 @@ import {
   UserRound,
   X,
 } from "lucide-react";
-import type { FeatureListing } from "../server/features";
-import type { ProjectMember } from "../server/members";
-import { Breadcrumbs, type Crumb } from "./Breadcrumbs";
-import { MarkdownEditor } from "./MarkdownEditor";
-import { Menu, type MenuItem } from "./Menu";
-import type { ConfirmOptions, PromptOptions } from "./ModalPrompts";
-import { Popover } from "./Popover";
-import { StatusIcon } from "./StatusIcon";
-import { shareUrl } from "./shareLink";
-import { cleanLine, cleanText } from "../server/text";
-import { SaveIndicator, toast } from "./Toasts";
-import { pushHint, useSyncProblem } from "./syncProblem";
-import { Tooltip } from "./Tooltip";
-import { ClipboardPlus, ListPlus } from "lucide-react";
-import { SectionAction, SidebarSection } from "./SidebarSection";
-import { SidebarRow } from "./SidebarRow";
-import { ProgressRing } from "./StatusIcon";
-import { listKeyDown, useRevealActive } from "./sidebarList";
-import { isTypingTarget } from "./shortcuts";
-import { testsPath, type TestsRoute } from "../plugins/builtin/tests/route";
+import {
+  Breadcrumbs,
+  MarkdownEditor,
+  Menu,
+  Popover,
+  ProgressRing,
+  SaveIndicator,
+  SectionAction,
+  SidebarRow,
+  SidebarSection,
+  StatusIcon,
+  Tooltip,
+  cleanLine,
+  cleanText,
+  formatWhen,
+  isTypingTarget,
+  listKeyDown,
+  pushHint,
+  shareUrl,
+  toast,
+  useRevealActive,
+  useSpellCheck,
+  useSyncProblem,
+  type ConfirmOptions,
+  type Crumb,
+  type FeatureListing,
+  type MenuItem,
+  type ProjectMember,
+  type PromptOptions,
+} from "../../../sdk/client";
+import { testsPath, type TestsRoute } from "../route";
 import {
   PRIORITY_LABEL,
   PRIORITY_ORDER,
@@ -53,7 +65,6 @@ import {
   assignableMembers,
   executionProgress,
   executionsOf,
-  formatWhen,
   latestResultFor,
   planRollup,
   progressSummary,
@@ -71,7 +82,7 @@ import {
   type TestPlan,
   type TestPlanExecution,
   type TestingStore,
-} from "./testing";
+} from "./store";
 
 export type Navigate = (view: TestsRoute, opts?: { push?: boolean }) => void;
 type Prompt = (opts: PromptOptions) => Promise<string | null>;

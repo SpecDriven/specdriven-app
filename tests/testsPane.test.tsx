@@ -4,7 +4,7 @@
 // rows and badges the pane renders. Pure helpers and static markup — no DOM.
 import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
-import { PlanRow, ProgressBar, RefChip, ResultBadge, ResultRow, RunRow } from "../src/frontend/TestsPane";
+import { PlanRow, ProgressBar, RefChip, ResultBadge, ResultRow, RunRow } from "../src/plugins/builtin/tests/ui/TestsPane";
 import {
   EMPTY_TESTING,
   applyEntity,
@@ -21,7 +21,7 @@ import {
   type TestCase,
   type TestPlan,
   type TestPlanExecution,
-} from "../src/frontend/testing";
+} from "../src/plugins/builtin/tests/ui/store";
 import type { FeatureListing } from "../src/server/features";
 
 const T0 = "2026-09-01T10:00:00.000Z";

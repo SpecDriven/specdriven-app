@@ -38,7 +38,7 @@ import { SectionAction, SidebarSection } from "./SidebarSection";
 import { SidebarRow } from "./SidebarRow";
 import { listKeyDown, useRevealActive } from "./sidebarList";
 import { issuesPath, type IssuesRoute } from "../plugins/builtin/issues/route";
-import { formatWhen } from "./testing";
+import { formatWhen } from "./formatWhen";
 import { cleanLine, cleanText } from "../server/text";
 import { clearIssueDraft, draftKey, readIssueDraft, saveIssueDraft, useIssueDraft, type IssueDraft } from "./issueDraft";
 import {

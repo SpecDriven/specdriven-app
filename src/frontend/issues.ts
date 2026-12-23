@@ -4,7 +4,7 @@
 // mutations below — each applies what the server (and so GitHub) returns —
 // and by the app's reload tick. Module-level state read through
 // useSyncExternalStore, like the test management store
-// (src/frontend/testing.ts), so App.tsx holds only which view is open.
+// (src/plugins/builtin/tests/ui/store.ts), so App.tsx holds only which view is open.
 // The pure helpers at the bottom — titles, keys, palette search — take the
 // snapshot as an argument, so they test without a DOM or a server.
 
