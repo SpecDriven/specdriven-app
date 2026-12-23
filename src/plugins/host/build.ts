@@ -88,12 +88,11 @@ export function shimSource(name: SharedModule | HostSharedModule, exportNames: r
 }
 
 /**
- * The same shim as a CommonJS module, for an on-demand part. A library that
- * `require`s React — many still ship such a file — makes Bun wrap the ES
- * module shim and lose its exports, so React comes out empty; this one
- * serves `require` and `import` alike, and needs no list of names. The
- * browser half keeps the ES module shim: changing it would change the built
- * file of every plugin already released.
+ * The same shim as a CommonJS module, for an on-demand part: it serves
+ * `require` and `import` alike, and needs no list of names. It was the way
+ * around the empty React `SHIM_PREFIX` now prevents, and stays because the
+ * parts already released are built with it, as the browser halves are with
+ * the ES module shim: another shim would change every built file.
  */
 export function commonJsShimSource(name: SharedModule): string {
   return [
@@ -105,6 +104,16 @@ export function commonJsShimSource(name: SharedModule): string {
 }
 
 const SHIM_NAMESPACE = "specdriven-shim";
+
+/**
+ * What a shim's path starts with, so that it is not a bare `react`. Bun takes
+ * a module at the path `react`, `react-dom` or `react/jsx-runtime` for the
+ * package, which is CommonJS, whatever a build plugin loads for it: with a
+ * default import of it anywhere in the bundle (`import React from "react"`),
+ * it wraps the shim as CommonJS and drops its exports, and the plugin throws
+ * as it loads (Bun 1.4.5 and 1.5.0; not 1.3.14).
+ */
+const SHIM_PREFIX = "app/";
 
 /** The Bun.build plugin that points the shared modules at their shims, `source` giving each one's code. */
 function shimsFor(
@@ -119,12 +128,12 @@ function shimsFor(
     name,
     setup(build) {
       build.onResolve({ filter }, (args) => ({
-        path: args.path,
+        path: SHIM_PREFIX + args.path,
         namespace: SHIM_NAMESPACE,
       }));
       build.onLoad({ filter: /.*/, namespace: SHIM_NAMESPACE }, (args) => ({
         loader: "js",
-        contents: source(args.path),
+        contents: source(args.path.slice(SHIM_PREFIX.length)),
       }));
     },
   };
