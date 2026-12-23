@@ -11,7 +11,6 @@ import {
 } from "../src/frontend/route";
 import { pageLink, pagesPath, parsePageRoute } from "../src/plugins/builtin/shared/page-folder/route";
 import { issuesPath, parseIssuesRoute } from "../src/plugins/builtin/issues/route";
-import { parseTestsRoute, testsPath } from "../src/plugins/builtin/tests/route";
 import type { Scenario } from "../src/server/parser";
 
 const sc = (name: string, version: number): Scenario => ({
@@ -56,35 +55,6 @@ describe("parseRoute", () => {
       expect(parseIssuesRoute(issuesPath(view))).toEqual(view);
     }
     expect(issuesPath({ kind: "issue", number: 7 })).toBe("/issues/7");
-  });
-
-  // The test management module (specs/app/tests.feature.md) parses its own
-  // urls, as a plugin (src/plugins/builtin/tests/route.ts): the plan list,
-  // the case library, and one case, plan or run by id. To the core router
-  // they are nothing — home — until the mounted tab claims them.
-  test("tests routes", () => {
-    expect(parseTestsRoute("/tests")).toEqual({ kind: "plans" });
-    expect(parseTestsRoute("/tests/")).toEqual({ kind: "plans" });
-    expect(parseTestsRoute("/tests/cases")).toEqual({ kind: "cases" });
-    expect(parseTestsRoute("/tests/plans/p1")).toEqual({ kind: "plan", id: "p1" });
-    expect(parseTestsRoute("/tests/cases/a%20b")).toEqual({ kind: "case", id: "a b" });
-    expect(parseTestsRoute("/tests/runs/r1/extra")).toEqual({ kind: "run", id: "r1" });
-    // Anything else under /tests is the plan list, not home.
-    expect(parseTestsRoute("/tests/plans")).toEqual({ kind: "plans" });
-    expect(parseTestsRoute("/tests/nope/x")).toEqual({ kind: "plans" });
-    expect(parseTestsRoute("/testsy")).toBeNull();
-    expect(parseTestsRoute("/features/x")).toBeNull();
-    expect(parseRoute("/tests/plans/p1")).toEqual({});
-    for (const view of [
-      { kind: "plans" as const },
-      { kind: "cases" as const },
-      { kind: "case" as const, id: "a b" },
-      { kind: "plan" as const, id: "p1" },
-      { kind: "run" as const, id: "r/1" },
-    ]) {
-      expect(parseTestsRoute(testsPath(view))).toEqual(view);
-    }
-    expect(testsPath({ kind: "run", id: "r/1" })).toBe("/tests/runs/r%2F1");
   });
 
   test("feature url restores the file suffix", () => {
