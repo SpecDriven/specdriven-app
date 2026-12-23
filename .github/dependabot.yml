@@ -18,6 +18,16 @@ updates:
       minor-and-patch:
         update-types: ["minor", "patch"]
     open-pull-requests-limit: 5
+    ignore:
+      # Version 3 replaces the WebSocket sync protocol with another one
+      # (Subduction) and has no adapter for the old. Live sync would no longer
+      # reach older app releases or sync servers already running, so moving to
+      # it is a migration of the app and cloudflare/sync-server together, not a
+      # version bump. Remove these two when that is done.
+      - dependency-name: "@automerge/automerge-repo"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@automerge/automerge-repo-network-websocket"
+        update-types: ["version-update:semver-major"]
 
   # Keeps the SHA-pinned actions in .github/workflows current (the repository
   # requires SHA pinning, so a tag bump alone would not run).
