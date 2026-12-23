@@ -4,6 +4,14 @@ What changed in each release of SpecDriven, newest first. `bun run bump` writes
 each version's section from the pull requests merged since the version before
 it ([docs/releasing.md](docs/releasing.md)).
 
+## v0.1.343 — 2026-12-23
+
+- Settings saved at the same time are all kept, and two more tests stop waiting ([#610](https://github.com/SpecDriven/specdriven-app/pull/610))
+- A plugins-folder rescan no longer undoes the plugin list a folder was just given ([#609](https://github.com/SpecDriven/specdriven-app/pull/609))
+- The specs site does not show the Event Models ([#608](https://github.com/SpecDriven/specdriven-app/pull/608))
+- automerge-repo is on one version everywhere, and three tests no longer depend on timing or stale packages ([#607](https://github.com/SpecDriven/specdriven-app/pull/607))
+- The demo does not show the Event Models ([#606](https://github.com/SpecDriven/specdriven-app/pull/606))
+
 ## v0.1.342 — 2026-12-22
 
 - A plugin that takes React's default export loads again ([#605](https://github.com/SpecDriven/specdriven-app/pull/605))
