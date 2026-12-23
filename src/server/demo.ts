@@ -69,6 +69,9 @@ export const DEMO_MARKETPLACE_PLUGINS: readonly PreinstalledPlugin[] = [
   // qTest: a visitor who switches it on sees the link chips and fields; its
   // publishing offers nothing in the demo.
   { marketplace: "specdriven", name: "qtest", id: "qtest" },
+  // Excalidraw: seen like the others, but it switches itself on in every
+  // folder, so a visitor has the diagram button once it is in.
+  { marketplace: "specdriven", name: "excalidraw", id: "excalidraw" },
 ];
 
 const DEMO_SETTINGS: Partial<SpecDrivenState> = {

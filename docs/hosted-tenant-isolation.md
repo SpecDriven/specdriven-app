@@ -192,7 +192,15 @@ plugins in that folder and in no other.
   runs under the policy above, as a built-in's does. Row 10 is no wider: a
   worker under attack could already answer a plugin's url with its own script.
 
-The tests are in `tests/imagePlugins.test.ts`.
+- **What goes in is pinned.** The image carries one plugin, Excalidraw, which
+  every person had while it was built in. Building the image downloads its
+  release at a fixed commit of the plugins repository and compares the zip
+  with a checksum kept in this repository (`src/gateway/imagePlugins.ts`). A
+  zip that is not that release stops the build. A worker never updates a
+  plugin by itself.
+
+The tests are in `tests/imagePlugins.test.ts` and
+`tests/imagePluginRelease.test.ts`.
 
 ### How the policy on the app's pages was tried
 

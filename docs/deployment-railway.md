@@ -46,7 +46,12 @@ Browser ──HTTPS──▶ Railway edge ──▶ gateway (src/gateway, :$PORT
     carries: the folder `SPECDRIVEN_IMAGE_PLUGINS` names, one folder per
     plugin, each a release zip unpacked. It has to be a full path under
     `/app`, the one place a confined worker may read them. A plugin with a
-    server half is refused there, with the reason on the Plugins page;
+    server half is refused there, with the reason on the Plugins page.
+    `Dockerfile.hosted` puts Excalidraw there. To update it, change its
+    version, commit and checksum in `src/gateway/imagePlugins.ts`; the
+    checksum is in the plugins repository's
+    `plugins/excalidraw/release/releases.json`. Building the image downloads
+    the release from GitHub, and fails if it is not the one named;
   - the native folder chooser, IntelliJ, and the GitHub CLI engine;
   - local-path data repos (only `https://github.com/…` urls are accepted);
   - the websocket sync server;

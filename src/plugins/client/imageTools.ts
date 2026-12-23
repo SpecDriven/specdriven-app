@@ -4,8 +4,8 @@
 // the text, or both. The editor puts its button in the toolbar and on the
 // images it takes, opens its pane, and does the rest itself — uploading what
 // the pane hands back, putting it at the caret or over the image it came
-// from. Excalidraw's diagrams and image markup (src/plugins/builtin/
-// excalidraw) are the first two.
+// from. The `excalidraw` plugin of the SpecDriven/plugins index, with its
+// diagrams and its image markup, is the first to use it.
 
 import type { ComponentType } from "react";
 import { Registry } from "./tabs";

@@ -20,6 +20,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { retiredManifests } from "../src/plugins/builtin/manifests";
 import { autoInstalled, ensureRetiredPlugins, setAutoInstallDeps, type AutoInstallDeps } from "../src/plugins/host/autoInstall";
 import { pluginStates, rescanPlugins, stopWatching, syncPlugins } from "../src/plugins/host/loader";
 import { pluginsHome } from "../src/plugins/host/sources";
@@ -74,6 +75,9 @@ function fakes(over: { installed?: string[]; fail?: boolean; indexes?: AutoInsta
       },
       indexes: over.indexes ?? (async () => [{ entry: market, plugins: rows }]),
       log: () => {},
+      // Those installed where they were on; the ones for everyone have tests
+      // of their own below.
+      retired: retiredManifests.filter((m) => m.autoInstall !== "everyone"),
     },
   };
 }
@@ -215,6 +219,12 @@ test("one for everyone is installed whatever the profiles say, once", async () =
   const again = fakes({ indexes: listsDrawing });
   const second = await ensureRetiredPlugins(state, again.persist, { ...again.deps, retired: [drawing] });
   expect(second).toEqual({ installed: [], skipped: [{ name: "drawing", why: "removed by the user" }], errors: [] });
+});
+
+test("Excalidraw is for everyone, and the only one", async () => {
+  const listed: MarketplacePlugin[] = [...rows, { name: "excalidraw", source: "./plugins/excalidraw", description: "Diagrams" }];
+  const f = fakes({ indexes: async () => [{ entry: market, plugins: listed }] });
+  expect((await ensureRetiredPlugins({}, f.persist, { ...f.deps, retired: retiredManifests })).installed).toEqual(["excalidraw"]);
 });
 
 test("one for everyone that could not be reached is tried again next start", async () => {
