@@ -653,7 +653,7 @@ export function pluginStates(): PluginState[] {
         enabled: true,
         active: false,
         error: retired
-          ? "No longer built in: install it from the marketplace to bring its tab back."
+          ? "No longer built in: install it from the marketplace to bring it back."
           : "No installed plugin has this id; it is listed in the profile and ignored.",
       });
     }

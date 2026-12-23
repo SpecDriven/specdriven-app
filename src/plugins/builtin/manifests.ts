@@ -6,7 +6,6 @@
 import type { PluginManifest } from "../manifest";
 import type { ServiceMap } from "../requirements";
 import { manifest as ai } from "./ai/manifest";
-import { manifest as excalidraw } from "./excalidraw/manifest";
 import { manifest as importSpecs } from "./import-specs/manifest";
 import { manifest as issues } from "./issues/manifest";
 import { manifest as notebook } from "./notebook/manifest";
@@ -27,7 +26,6 @@ export const builtinManifests: readonly PluginManifest[] = [
   selfFix,
   project,
   importSpecs,
-  excalidraw,
 ];
 
 /**
@@ -48,7 +46,8 @@ export function builtinManifest(id: string): PluginManifest | undefined {
  * agents (specs/agents/agent-plugins.feature.md), which the app installs by
  * itself where it finds their commands, and qTest's publishing, Jira's
  * issue reading and Confluence's publishing and page reading, which the app
- * installs by itself where they were on (`autoInstall`). Kept for the
+ * installs by itself where they were on (`autoInstall`), and Excalidraw,
+ * which it installs for everyone. Kept for the
  * profile alone: a settings file from before plugins with the old switch on
  * (`models: true`, `qtestLinks: true`, `jiraEnabled: true`,
  * `confluenceEnabled: true`) still lists the plugin, a folder's list from
@@ -109,6 +108,23 @@ export const retiredManifests: readonly PluginManifest[] = [
     defaultEnabled: false,
     legacyKey: "confluenceEnabled",
     autoInstall: true,
+  },
+  // Excalidraw (specs/editor/excalidraw-support.feature.md, specs/image-editor
+  // -markup.feature.md): built in until 0.1.337 and on in every folder, now
+  // the `excalidraw` plugin of the SpecDriven/plugins index. The place its
+  // tools plug into (src/plugins/client/imageTools.ts) and the drawings, which
+  // are images like any other, stayed in the core. Everyone had it, so the app
+  // installs it for everyone, new installs included; off here, since the
+  // installed plugin's own manifest is what switches it on in a folder. The
+  // hosted image carries it instead (src/gateway/imagePlugins.ts).
+  {
+    id: "excalidraw",
+    api: "1",
+    displayName: "Excalidraw",
+    description:
+      "Diagrams drawn in Excalidraw from any Markdown editor's toolbar and kept as images in the data folder, and boxes and arrows drawn over an image already in the text",
+    defaultEnabled: false,
+    autoInstall: "everyone",
   },
   {
     id: "agent-claude",

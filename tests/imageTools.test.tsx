@@ -3,7 +3,7 @@
 // tool's button in the toolbar and on the images it takes, its files in the
 // image picker, its pane over the editor, and what the pane hands back put
 // in the text. Driven here with a stand-in tool; Excalidraw, the first
-// plugin to use the place, is tests/excalidrawPlugin.test.tsx.
+// plugin to use the place, is tested in the SpecDriven/plugins repo.
 //
 // React needs a DOM to run the handlers; this file borrows one from happy-dom
 // the way tests/commonEditor.test.tsx does.

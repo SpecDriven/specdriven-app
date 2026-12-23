@@ -34,9 +34,13 @@ COPY build/icon.svg ./build/icon.svg
 # The frontend, bundled once for every user: the gateway serves it, so the
 # per-user workers never bundle it themselves (src/gateway/appShell.ts).
 RUN bun build src/index.html --outdir dist/app --production --public-path /_app/
+# The plugins every workspace has, at a pinned version and checksum: a worker
+# installs none by itself (src/gateway/imagePlugins.ts).
+RUN bun src/gateway/imagePlugins.ts /app/plugins
 
 ENV NODE_ENV=production \
     SPECDRIVEN_DATA_DIR=/data \
+    SPECDRIVEN_IMAGE_PLUGINS=/app/plugins \
     SPECDRIVEN_LOG_FILE=0 \
     PORT=3000
 
