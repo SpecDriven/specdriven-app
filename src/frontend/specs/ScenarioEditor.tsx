@@ -19,9 +19,11 @@ import {
   X,
 } from "lucide-react";
 import { type CSSProperties } from "react";
-import type { TabApp } from "../../plugins/client/tabs";
+import { claimOnProgram, linkPrograms } from "../../plugins/client/linkPrograms";
+import { useRegistry, type TabApp } from "../../plugins/client/tabs";
 import { definitionsFor } from "../../server/customAttributes";
-import { scenarioNumbers, titleFromFileName } from "../../server/parser";
+import { QTEST_PROGRAM, scenarioNumbers, titleFromFileName } from "../../server/parser";
+import { linkOfProgram } from "../../server/programLinks";
 import { RESOURCE_LINK_KINDS, RESOURCE_LINK_TOOLS } from "../../server/resourceLinks";
 import { AttributesField } from "../AttributesField";
 import { Breadcrumbs } from "../Breadcrumbs";
@@ -45,6 +47,7 @@ import { BODY_HEIGHT_KEY, BODY_MIN, clampBodyHeight, storeEditorHeight } from ".
 import {
   setBodyHeight,
   setEditorMenuOpen,
+  setLinkFieldProblem,
   setResizingBody,
   setStatusMenuOpen,
   setTestDraft,
@@ -79,6 +82,8 @@ export function ScenarioEditor({ app, actions }: { app: TabApp; actions: SpecsAc
     linkError,
     qtestDraft,
     qtestError,
+    linkFieldProblems,
+    linkFieldBlocked,
   } = useEditorState();
   const {
     scenarioPolarity,
@@ -90,6 +95,8 @@ export function ScenarioEditor({ app, actions }: { app: TabApp; actions: SpecsAc
     featureFlags,
     resourceLinksOn,
   } = useSpecsSettings();
+  // The tools whose links are a plugin's, with the fields it brings for them.
+  const claims = useRegistry(linkPrograms);
   // The shell's: the trail's first crumb and "Copy link".
   const { repoCrumb, copied, copyLink } = app;
   // What App.tsx still owns (./host.ts SpecsActions).
@@ -101,6 +108,7 @@ export function ScenarioEditor({ app, actions }: { app: TabApp; actions: SpecsAc
     canAddAfter,
     cancelTestLookup,
     changeLinkDraft,
+    changeProgramLink,
     changeQtestDraft,
     cloneTreeScenario,
     commitTestEdit,
@@ -662,11 +670,28 @@ export function ScenarioEditor({ app, actions }: { app: TabApp; actions: SpecsAc
         {/* specs/external-links/qtest-test-cases.feature.md: the qTest
             test case covering this scenario. Editable on a published
             scenario too, like the ticket link. */}
-        {qtestLinks && (
+        {qtestLinks && !claimOnProgram(QTEST_PROGRAM, claims) && (
           <div className="link-field">
             <span className="field-label">qTest test case</span>
             <QtestLinkField draft={qtestDraft} onChange={changeQtestDraft} error={qtestError} />
           </div>
+        )}
+        {/* The fields plugins bring for the links they claim
+            (src/plugins/client/linkPrograms.ts). A field keeps what is
+            typed itself, so each scenario gets a fresh one. */}
+        {claims.map(({ id, program, label, ScenarioField }) =>
+          ScenarioField ? (
+            <div key={id} className="link-field">
+              <span className="field-label">{label}</span>
+              <ScenarioField
+                scenario={editing.scenario}
+                link={linkOfProgram(editing.scenario, program)}
+                onLink={(link) => changeProgramLink(program, link)}
+                onProblem={(problem) => setLinkFieldProblem(id, problem)}
+                error={linkFieldBlocked === id ? (linkFieldProblems[id] ?? null) : null}
+              />
+            </div>
+          ) : null,
         )}
         {/* specs/app/feature-flags.feature.md: the flags gating this
             scenario, saved with it. Editable on a published scenario

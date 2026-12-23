@@ -52,6 +52,13 @@ export type {
   FeatureDialogProps,
 } from "../client/featureActions";
 export type { ExternalLink, Feature, Scenario } from "../../server/parser";
+// A tool whose links are the plugin's: the chip and the field it brings for
+// them, and what reads, checks and writes such a link.
+export type { FeatureLinkChipProps, LinkProgram, ScenarioLinkFieldProps } from "../client/linkPrograms";
+export { featurePluginRecord, linkOfProgram, withLinkOfProgram } from "../../server/programLinks";
+export type { FeaturePluginRecord } from "../../server/programLinks";
+export { formatExternalLink, isExternalLink } from "../../server/parser";
+export { externalLinkLabel } from "../../frontend/externallinks";
 // The ⋯ menu of a folder in the Specs tree.
 export type {
   FolderAction,

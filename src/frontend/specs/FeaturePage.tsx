@@ -27,9 +27,11 @@ import {
 } from "lucide-react";
 import { type CSSProperties } from "react";
 import { featureActions, visibleFeatureActions } from "../../plugins/client/featureActions";
+import { claimOnProgram, linkPrograms } from "../../plugins/client/linkPrograms";
 import { useRegistry, type TabApp } from "../../plugins/client/tabs";
 import { definitionsFor } from "../../server/customAttributes";
-import { scenarioNumbers, titleFromFileName } from "../../server/parser";
+import { QTEST_PROGRAM, scenarioNumbers, titleFromFileName } from "../../server/parser";
+import { linkOfProgram } from "../../server/programLinks";
 import { RESOURCE_LINK_KINDS, RESOURCE_LINK_TOOLS, resourceChipLabel } from "../../server/resourceLinks";
 import { StartSessionIcon } from "../ActionIcons";
 import { AttributeChips, AttributesField } from "../AttributesField";
@@ -130,6 +132,8 @@ export function FeaturePage({ app, actions }: { app: TabApp; actions: SpecsActio
   } = useSpecsSettings();
   const { features } = useSpecsListing();
   const pluginActions = useRegistry(featureActions);
+  // The tools whose links are a plugin's, with the chips it brings for them.
+  const claims = useRegistry(linkPrograms);
   const { filter, scenarioDrag, scenarioDropAt } = useTreeState();
   // A card's checkbox follows what is checked for a session.
   useSpecSelection();
@@ -167,6 +171,7 @@ export function FeaturePage({ app, actions }: { app: TabApp; actions: SpecsActio
     saveAssigned,
     saveFeatureAttributes,
     saveFeatureFlags,
+    saveFeatureProgramLink,
     saveFeatureQtest,
     saveFeatureTickets,
     savePullRequests,
@@ -184,6 +189,8 @@ export function FeaturePage({ app, actions }: { app: TabApp; actions: SpecsActio
   const descOpen = descEdit !== null && descEdit.file === selected;
   const featureLinkOpen = featureTicketsOpen;
   const featureQtestOpen = featureQtestDraft !== null;
+  // The app's own qTest chip and card link, until a plugin brings its own.
+  const ownQtest = qtestLinks && !claimOnProgram(QTEST_PROGRAM, claims);
   const hasProposed = feature?.scenarios.some((s) => s.status === "proposed") ?? false;
   if (!selected || !feature) return null;
   return (
@@ -614,7 +621,7 @@ export function FeaturePage({ app, actions }: { app: TabApp; actions: SpecsActio
         )}
         {/* specs/external-links/qtest-test-cases.feature.md: the qTest
             test case covering the feature as a whole. */}
-        {qtestLinks && (
+        {ownQtest && (
           <span className="chip-anchor qtest-anchor">
             <button
               type="button"
@@ -694,6 +701,19 @@ export function FeaturePage({ app, actions }: { app: TabApp; actions: SpecsActio
               )}
             </Popover>
           </span>
+        )}
+        {/* What plugins show for the links they claim
+            (src/plugins/client/linkPrograms.ts). A fresh one per feature. */}
+        {claims.map(({ id, program, FeatureChip }) =>
+          FeatureChip ? (
+            <FeatureChip
+              key={`${id} ${selected}`}
+              file={selected}
+              feature={feature}
+              link={linkOfProgram(feature, program)}
+              saveLink={(link) => saveFeatureProgramLink(program, link)}
+            />
+          ) : null,
         )}
         {/* specs/external-links/confluence-wiki.feature.md: the page the
             feature was published to. Read-only — publishing sets it. */}
@@ -1087,7 +1107,7 @@ export function FeaturePage({ app, actions }: { app: TabApp; actions: SpecsActio
                 )}
                 {/* Its qTest test case (specs/external-links/qtest-test-
                     cases.feature.md), opening in a new tab. */}
-                {qtestLinks && s.qtest && (
+                {ownQtest && s.qtest && (
                   <a
                     className="ext-link"
                     href={s.qtest.url}
@@ -1098,6 +1118,15 @@ export function FeaturePage({ app, actions }: { app: TabApp; actions: SpecsActio
                     {externalLinkLabel(s.qtest)}
                   </a>
                 )}
+                {/* The links plugins claim, each opening in a new tab. */}
+                {claims.map(({ id, program }) => {
+                  const link = linkOfProgram(s, program);
+                  return link ? (
+                    <a key={id} className="ext-link" href={link.url} target="_blank" rel="noreferrer" title={link.url}>
+                      {externalLinkLabel(link)}
+                    </a>
+                  ) : null;
+                })}
                 {/* The flags gating it (specs/app/feature-flags.feature.md). */}
                 {featureFlags && <FeatureFlagChips flags={s.flags} />}
                 {/* Its polarity (specs/ui/scenario-polarity.feature.md),

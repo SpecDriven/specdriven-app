@@ -19,6 +19,7 @@ import {
   serializeFeature,
 } from "../../server/parser";
 import { RESOURCE_LINK_TOOLS, type ResourceLinkKind } from "../../server/resourceLinks";
+import { withLinkOfProgram } from "../../server/programLinks";
 import { type LinkDraft, externalLinkLabel, resolveLinkDraft, resolveQtestDraft } from "../externallinks";
 import { type ConfirmOptions } from "../ModalPrompts";
 import { toast } from "../Toasts";
@@ -82,6 +83,16 @@ export function useFeatureFields(deps: FeatureFieldsDeps) {
     if (resolved.error) return;
     const { qtest: _previous, ...rest } = editing.scenario;
     setEditing({ ...editing, scenario: resolved.link ? { ...rest, qtest: resolved.link } : rest });
+  };
+
+  /**
+   * The scenario's link under a tool a plugin claims
+   * (src/plugins/client/linkPrograms.ts), as the plugin's field makes it:
+   * the scenario follows, so autosave carries it.
+   */
+  const changeProgramLink = (program: string, link: TicketLink | null) => {
+    if (!editing) return;
+    setEditing({ ...editing, scenario: withLinkOfProgram(editing.scenario, program, link) });
   };
 
   /**
@@ -232,6 +243,35 @@ export function useFeatureFields(deps: FeatureFieldsDeps) {
       setFeatureQtestError("Could not save the test case link — is the server running?");
     } finally {
       setFeatureQtestSaving(false);
+    }
+  };
+
+  /**
+   * Save the feature's link under a tool a plugin claims, for the plugin's
+   * chip: the feature is saved like any edit, and the plugin shows the
+   * reason when it is not.
+   */
+  const saveFeatureProgramLink = async (program: string, link: TicketLink | null): Promise<string | null> => {
+    if (!feature || !selected) return "No feature is open.";
+    try {
+      const next = withLinkOfProgram(feature, program, link);
+      const res = await fetch(`/api/features/${encodeURIComponent(selected)}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ content: serializeFeature(next), save: true }),
+      });
+      const data = await res.json();
+      if (!res.ok) return data.error ?? "Could not save the link";
+      // The user may have opened another feature while the save was away.
+      if (selectedRef.current === selected) {
+        setFeature(featureFromResponse(data, selected));
+        setDirty(false);
+      }
+      toast.success(link ? `Linked ${externalLinkLabel(link)} — ${data.message}.` : `${program} link removed — ${data.message}.`);
+      markSaved();
+      return null;
+    } catch (e) {
+      return e instanceof TypeError ? "Could not save the link — is the server running?" : (e as Error).message;
     }
   };
 
@@ -454,10 +494,12 @@ export function useFeatureFields(deps: FeatureFieldsDeps) {
   return {
     assignableMembers,
     changeLinkDraft,
+    changeProgramLink,
     changeQtestDraft,
     saveAssigned,
     saveFeatureAttributes,
     saveFeatureFlags,
+    saveFeatureProgramLink,
     saveFeatureQtest,
     saveFeatureTickets,
     savePullRequests,

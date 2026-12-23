@@ -61,6 +61,11 @@ export interface EditorState {
       Save was blocked by them. */
   qtestDraft: LinkDraft;
   qtestError: string | null;
+  /** What the plugins' link fields hold that is no link yet, by the claim's id
+      (src/plugins/client/linkPrograms.ts), and the one the last Save was
+      blocked by. */
+  linkFieldProblems: Readonly<Record<string, string>>;
+  linkFieldBlocked: string | null;
   // The scenario body's height (specs/editor/spec-editor.feature.md "Spec
   // body resize"), dragged by the strip under it: null until a first drag or
   // a stored height, while the CSS default stands.
@@ -88,6 +93,8 @@ const store = createStore<EditorState>(() => ({
   linkError: null,
   qtestDraft: EMPTY_LINK_DRAFT,
   qtestError: null,
+  linkFieldProblems: {},
+  linkFieldBlocked: null,
   bodyHeight: readEditorHeight(BODY_HEIGHT_KEY, BODY_MIN),
   resizingBody: false,
 }));
@@ -111,6 +118,16 @@ export const setLinkDraft = store.field("linkDraft");
 export const setLinkError = store.field("linkError");
 export const setQtestDraft = store.field("qtestDraft");
 export const setQtestError = store.field("qtestError");
+export const setLinkFieldProblems = store.field("linkFieldProblems");
+export const setLinkFieldBlocked = store.field("linkFieldBlocked");
+/** One field's problem, or null for none; the others' stay. */
+export function setLinkFieldProblem(id: string, problem: string | null): void {
+  setLinkFieldProblems((prev) => {
+    if ((prev[id] ?? null) === problem) return prev;
+    const { [id]: _before, ...rest } = prev;
+    return problem === null ? rest : { ...rest, [id]: problem };
+  });
+}
 export const setBodyHeight = store.field("bodyHeight");
 export const setResizingBody = store.field("resizingBody");
 

@@ -309,6 +309,7 @@ import { bodyOf, json, type Handler, type Params } from "./http";
 import {
   externalManifests,
   importReaders,
+  linkClaims,
   notifyDocumentsChange,
   notifyPluginChange,
   pluginGate,
@@ -1921,6 +1922,10 @@ const putState: Handler = async (req) => {
         400,
       );
     }
+    // Nor a tool whose links a plugin here takes as its own
+    // (specs/app/plugins.feature.md "A plugin takes a tool's links as its own").
+    const claim = linkClaims.claimOn(tool, pluginGate());
+    if (claim) return json({ error: claim.refusal }, 400);
     if (tool === DEFAULT_PROJECT_MANAGEMENT_TOOL) delete state.projectManagementTool;
     else state.projectManagementTool = tool;
   }
@@ -2948,6 +2953,9 @@ const putTickets = withDataDir(async (dir, req, params) => {
     ticket: r.ticket.trim(),
     url: r.url.trim(),
   }));
+  const allow = pluginGate();
+  const claim = links.map((l) => linkClaims.claimOn(l.program, allow)).find((c) => c !== null);
+  if (claim) return json({ error: claim.refusal }, 400);
   try {
     return json(await saveFeatureTickets(dir, params.file!, links));
   } catch (e) {

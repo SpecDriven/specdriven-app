@@ -12,6 +12,8 @@ import { revealed, withOpenScenarios } from "../tree";
 import {
   setLinkDraft,
   setLinkError,
+  setLinkFieldBlocked,
+  setLinkFieldProblems,
   setQtestDraft,
   setQtestError,
   setTestDraft,
@@ -39,7 +41,7 @@ export interface EditorEffectsDeps {
 
 export function useEditorEffects(deps: EditorEffectsDeps) {
   const { editing, feature, paneRequest, selected, selectedScenario } = useOpenFeature();
-  const { linkDraft, qtestDraft, testDraft, testEdit, testEditDraft, testNameDraft } = useEditorState();
+  const { linkDraft, linkFieldProblems, qtestDraft, testDraft, testEdit, testEditDraft, testNameDraft } = useEditorState();
   const {
     autosaveInFlight,
     autosaved,
@@ -64,6 +66,9 @@ export function useEditorEffects(deps: EditorEffectsDeps) {
     // The ticket-link fields open showing the scenario's link, if any.
     setLinkDraft(linkDraftOf(editing?.scenario.link));
     setQtestDraft(linkDraftOf(editing?.scenario.qtest));
+    // A plugin's link field is new with each pane, and says itself what is
+    // wrong with it: only the pane's end clears that.
+    if (!editingOpen) setLinkFieldProblems({});
   }, [editingOpen]);
 
   // The tree reads the open feature's scenarios from its live state, every
@@ -164,6 +169,10 @@ export function useEditorEffects(deps: EditorEffectsDeps) {
   useEffect(() => {
     setQtestError(null);
   }, [editingOpen, qtestDraft]);
+
+  useEffect(() => {
+    setLinkFieldBlocked(null);
+  }, [editingOpen, linkFieldProblems]);
 
   // The highlighted card is scrolled into view.
   // Also re-run when the editor pane gives the feature page back: the cards

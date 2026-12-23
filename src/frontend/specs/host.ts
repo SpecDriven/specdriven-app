@@ -86,6 +86,8 @@ export interface SpecsActions {
   // The ticket and qTest link fields as typed.
   changeLinkDraft(draft: LinkDraft): void;
   changeQtestDraft(draft: LinkDraft): void;
+  /** The scenario's link under a plugin's tool, as its field makes it; null for none. */
+  changeProgramLink(program: string, link: TicketLink | null): void;
   // What a scenario (a target) or the feature (null) links to and carries.
   savePullRequests(target: ScenarioTarget | null, prs: PullRequestLink[]): Promise<void>;
   saveResourceLinks(target: ScenarioTarget | null, kind: ResourceLinkKind, links: ResourceLink[]): Promise<void>;
@@ -129,6 +131,8 @@ export interface SpecsActions {
   saveAssigned(name: string): Promise<void>;
   saveFeatureTickets(links: TicketLink[]): Promise<void>;
   saveFeatureQtest(): Promise<void>;
+  /** Save the feature's link under a plugin's tool: null once saved, or why it was not. */
+  saveFeatureProgramLink(program: string, link: TicketLink | null): Promise<string | null>;
   saveFeatureFlags(flags: FeatureFlag[]): Promise<void>;
   saveFeatureAttributes(attributes: SpecAttribute[]): Promise<void>;
   // A scenario card dragged among the cards, or onto another feature in the tree.
