@@ -4,6 +4,14 @@ What changed in each release of SpecDriven, newest first. `bun run bump` writes
 each version's section from the pull requests merged since the version before
 it ([docs/releasing.md](docs/releasing.md)).
 
+## v0.1.340 — 2026-12-22
+
+- Tasks is built on the plugin SDK alone, with its calendar switch in Settings → Tasks ([#601](https://github.com/SpecDriven/specdriven-app/pull/601))
+- Pin automerge-repo, and keep Dependabot off its experimental builds ([#598](https://github.com/SpecDriven/specdriven-app/pull/598))
+- The app's page folders are open to plugins; Roadmap is built on the plugin SDK alone ([#599](https://github.com/SpecDriven/specdriven-app/pull/599))
+- Tests is a marketplace plugin, and no longer part of the app ([#597](https://github.com/SpecDriven/specdriven-app/pull/597))
+- Dependabot leaves automerge-repo on version 2 ([#595](https://github.com/SpecDriven/specdriven-app/pull/595))
+
 ## v0.1.339 — 2026-12-22
 
 - Import specs is a marketplace plugin; Tests is built on the plugin SDK alone ([#594](https://github.com/SpecDriven/specdriven-app/pull/594))
