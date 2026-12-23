@@ -742,15 +742,16 @@ test("the hosted demo browses the marketplaces, never refreshed, and changes not
   }
 });
 
-test("the hosted demo installs the Event Models and qTest from the marketplace at start and lists them on", async () => {
+test("the hosted demo installs its plugins from the marketplace at start, and not the Event Models", async () => {
   const market = join(work, "market");
   await marketplaceRepo(
     market,
     [
       { name: "event-model", source: "./plugins/event-model", version: "1.0.0" },
       { name: "qtest", source: "./plugins/qtest", version: "1.0.0" },
+      { name: "tests", source: "./plugins/tests", version: "1.0.0" },
     ],
-    { "event-model": { version: "1.0.0" }, qtest: { version: "1.0.0" } },
+    { "event-model": { version: "1.0.0" }, qtest: { version: "1.0.0" }, tests: { version: "1.0.0" } },
   );
   process.env.DEMO_MODE = "1";
   await writeState(
@@ -759,21 +760,23 @@ test("the hosted demo installs the Event Models and qTest from the marketplace a
   );
   // Listed before the install lands: reported, not mounted.
   let state = await json(await api("GET", "/api/state"));
-  expect(state.body.plugins.find((p: any) => p.id === "event-model")).toMatchObject({ enabled: true, active: false });
+  expect(state.body.plugins.find((p: any) => p.id === "qtest")).toMatchObject({ enabled: true, active: false });
 
   await installDemoPlugins([{ name: "specdriven", source: market }]);
   state = await json(await api("GET", "/api/state"));
-  expect(state.body.plugins.find((p: any) => p.id === "event-model")).toMatchObject({
+  expect(state.body.plugins.find((p: any) => p.id === "qtest")).toMatchObject({
     enabled: true,
     active: true,
-    install: { marketplace: "specdriven", name: "event-model", version: "1.0.0" },
+    install: { marketplace: "specdriven", name: "qtest", version: "1.0.0" },
   });
-  expect((await json(await api("GET", "/api/event-model"))).body).toEqual({ version: "1.0.0" });
+  expect((await json(await api("GET", "/api/qtest"))).body).toEqual({ version: "1.0.0" });
+  // The marketplace has the Event Models, and the demo lists no such plugin.
+  expect(state.body.plugins.map((p: any) => p.id)).not.toContain("event-model");
 
-  // A restart finds it installed and fetches nothing.
+  // A restart finds them installed and fetches nothing.
   await rm(market, { recursive: true, force: true });
   await installDemoPlugins([{ name: "specdriven", source: market }]);
-  expect((await installedFolders()).sort()).toEqual(["event-model", "qtest"]);
+  expect((await installedFolders()).sort()).toEqual(["qtest", "tests"]);
 });
 
 test("the read-only site installs the Event Models from its marketplace at start", async () => {
