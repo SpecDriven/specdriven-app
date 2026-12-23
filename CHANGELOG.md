@@ -4,6 +4,11 @@ What changed in each release of SpecDriven, newest first. `bun run bump` writes
 each version's section from the pull requests merged since the version before
 it ([docs/releasing.md](docs/releasing.md)).
 
+## v0.1.338 — 2026-12-22
+
+- Excalidraw is a marketplace plugin, and no longer part of the app ([#592](https://github.com/SpecDriven/specdriven-app/pull/592))
+- A plugin can be installed for everyone, and the hosted image can carry one ([#591](https://github.com/SpecDriven/specdriven-app/pull/591))
+
 ## v0.1.337 — 2026-12-22
 
 - A plugin installed from a marketplace stays off the first time it is switched off ([#590](https://github.com/SpecDriven/specdriven-app/pull/590))
