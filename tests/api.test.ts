@@ -136,30 +136,6 @@ describe("matchApi", () => {
     expect(matchApi("GET", "/api/issues/12/comments")).toBeNull();
   });
 
-  test("test management routes match by method", async () => {
-    // The module is a plugin (specs/app/plugins.feature.md): its routes are
-    // there while the switch mounts it, and gone — 404 — when it does not.
-    await syncPlugins({ testing: false });
-    expect(matchApi("GET", "/api/tests")).toBeNull();
-    await syncPlugins({ testing: true });
-    expect(matchApi("GET", "/api/tests")).not.toBeNull();
-    expect(matchApi("POST", "/api/tests")).toBeNull();
-    expect(matchApi("GET", "/api/tests/cases")).toBeNull();
-    expect(matchApi("POST", "/api/tests/cases")).not.toBeNull();
-    expect(matchApi("PUT", "/api/tests/cases/c1")!.params).toEqual({ id: "c1" });
-    expect(matchApi("DELETE", "/api/tests/cases/c1")).not.toBeNull();
-    expect(matchApi("POST", "/api/tests/plans")).not.toBeNull();
-    expect(matchApi("PUT", "/api/tests/plans/p1")!.params).toEqual({ id: "p1" });
-    expect(matchApi("DELETE", "/api/tests/plans/p1")).not.toBeNull();
-    expect(matchApi("POST", "/api/tests/plans/p1/executions")!.params).toEqual({ id: "p1" });
-    expect(matchApi("GET", "/api/tests/plans/p1/executions")).toBeNull();
-    expect(matchApi("PUT", "/api/tests/executions/e1")!.params).toEqual({ id: "e1" });
-    expect(matchApi("DELETE", "/api/tests/executions/e1")).not.toBeNull();
-    const result = matchApi("PUT", "/api/tests/executions/e1/results/c%2F1");
-    expect(result!.params).toEqual({ id: "e1", caseId: "c/1" });
-    expect(matchApi("GET", "/api/tests/executions/e1/results/c1")).toBeNull();
-  });
-
   // Code gen session (specs/agents/claude.feature.md): the client posts the
   // session name and the selected specs.
   test("agent session route matches POST only", () => {

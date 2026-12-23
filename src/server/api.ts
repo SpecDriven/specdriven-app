@@ -4498,9 +4498,6 @@ const unlessDemoUpdate =
 const appUpdate = appUpdateHandlers();
 
 /** 403 in demo mode — the demo has no Claude to sign in. */
-// The test management module's routes live in its plugin
-// (src/plugins/builtin/tests/host.ts) and exist only while it is mounted.
-
 // GitHub issue tracking lives in its plugin (src/plugins/builtin/issues/host.ts).
 
 /**

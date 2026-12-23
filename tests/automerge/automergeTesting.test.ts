@@ -21,7 +21,6 @@ import {
 import type { TestingDoc } from "../../src/server/automerge/schema";
 import { setGitEngine } from "../../src/server/git";
 import { syncDataDir } from "../../src/server/reload";
-import { createCase, createPlan, readTesting } from "../../src/plugins/builtin/tests/server/testing";
 import { git, stopServers, twoClones } from "../helpers/fixtures";
 
 let root: string;
@@ -99,13 +98,28 @@ test("create/save/load round-trips under the testing kind", async () => {
 // are byte-identical.
 test("two clones that each start the module converge through the sync tick", async () => {
   const clones = await twoClones(root);
-  await createCase(clones.a, { title: "Quote totals" });
-  await createPlan(clones.b, { name: "Release 1" });
+  const at = { createdAt: "2026-01-01T00:00:00.000Z", updatedAt: "2026-01-01T00:00:00.000Z" };
+  await createTestingDoc(
+    clones.a,
+    A.change(newTestingDoc(), (d) => {
+      d.cases["c1"] = { id: "c1", title: "Quote totals", body: "", priority: "medium", refs: [], ...at };
+    }),
+  );
+  await createTestingDoc(
+    clones.b,
+    A.change(newTestingDoc(), (d) => {
+      d.plans["p1"] = { id: "p1", name: "Release 1", description: "", caseIds: [], ...at };
+    }),
+  );
   await syncDataDir(clones.a);
   await syncDataDir(clones.b);
   await syncDataDir(clones.a);
-  const a = await readTesting(clones.a);
-  const b = await readTesting(clones.b);
+  const read = async (dir: string) => {
+    const { doc } = (await loadTestingDoc(dir))!;
+    return { cases: Object.values(doc.cases), plans: Object.values(doc.plans) };
+  };
+  const a = await read(clones.a);
+  const b = await read(clones.b);
   expect(a.cases.map((c) => c.title)).toEqual(["Quote totals"]);
   expect(a.plans.map((p) => p.name)).toEqual(["Release 1"]);
   expect(b.cases.map((c) => c.title)).toEqual(["Quote totals"]);

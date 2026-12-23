@@ -3,7 +3,7 @@
 // folder's tab is called and can do, one listing store per folder read from
 // `GET /api/<folder>`, and the two settings a page's header reads beside its
 // own folder's switch. Module-level state read through useSyncExternalStore,
-// like the other modules' stores (src/plugins/builtin/tests/ui/store.ts), so App.tsx holds
+// like the other modules' stores (src/frontend/issues.ts), so App.tsx holds
 // nothing of it — the page editor (PagesPane.tsx) holds the open page.
 
 import { useMemo, useSyncExternalStore } from "react";

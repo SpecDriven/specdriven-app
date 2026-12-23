@@ -27,14 +27,14 @@ import { SPECS_PLUGIN } from "../src/plugins/profile";
 import { pageSettings } from "../src/frontend/pages/pages";
 
 afterEach(async () => {
-  await syncPlugins({ testing: false, issues: false, models: false, roadmap: false, tasks: false });
+  await syncPlugins({ issues: false, models: false, roadmap: false, tasks: false });
   await syncClientPlugins([]);
 });
 
-test("the Tests switch mounts the plugin's routes and unmounts them again", async () => {
-  await syncPlugins({ testing: false });
-  expect(matchApi("GET", "/api/tests")).toBeNull();
-  expect(await handleApi(new Request("http://x/api/tests"))).toBeNull();
+test("the Tasks switch mounts the plugin's routes and unmounts them again", async () => {
+  await syncPlugins({ tasks: false });
+  expect(matchApi("GET", "/api/tasks")).toBeNull();
+  expect(await handleApi(new Request("http://x/api/tasks"))).toBeNull();
   // The profile's entries first — Specs, a plugin like the others, and the
   // notebook, on unless switched off — then the built-ins it leaves off, in
   // load order.
@@ -60,7 +60,6 @@ test("the Tests switch mounts the plugin's routes and unmounts them again", asyn
     row("roadmap", false),
     row("tasks", false),
     row("issues", false),
-    row("tests", false),
     row("project", false),
   ]);
   expect(pluginStates().map((p) => [p.displayName, p.description])).toEqual([
@@ -70,25 +69,20 @@ test("the Tests switch mounts the plugin's routes and unmounts them again", asyn
     ["Roadmap", "Markdown roadmap pages on their own tab"],
     ["Tasks", "Tasks to assign, tick off and put on the calendar"],
     ["GitHub issues", "The code repo's GitHub issues on their own tab"],
-    ["Test management", "Test cases, plans and runs on their own tab"],
     ["Project", "The code repository's files on their own tab, opened in the code editor"],
   ]);
 
-  await syncPlugins({ testing: true });
-  expect(matchApi("GET", "/api/tests")).not.toBeNull();
-  expect(matchApi("PUT", "/api/tests/executions/e1/results/c%2F1")!.params).toEqual({
-    id: "e1",
-    caseId: "c/1",
-  });
-  expect(pluginStates().find((p) => p.id === "tests")!.enabled).toBe(true);
+  await syncPlugins({ tasks: true });
+  expect(matchApi("GET", "/api/tasks")).not.toBeNull();
+  expect(pluginStates().find((p) => p.id === "tasks")!.enabled).toBe(true);
   // Core routes still come first, and are untouched by the mount.
   expect(matchApi("GET", "/api/state")).not.toBeNull();
   expect(matchApi("POST", "/api/tests/open-in-idea")).not.toBeNull();
 
-  await syncPlugins({ testing: false });
-  expect(matchApi("GET", "/api/tests")).toBeNull();
+  await syncPlugins({ tasks: false });
+  expect(matchApi("GET", "/api/tasks")).toBeNull();
   expect(matchApi("POST", "/api/tests/open-in-idea")).not.toBeNull();
-  expect(pluginStates().find((p) => p.id === "tests")!.enabled).toBe(false);
+  expect(pluginStates().find((p) => p.id === "tasks")!.enabled).toBe(false);
 });
 
 // The profile (specs/app/plugins.feature.md "The profile lists enabled
@@ -99,80 +93,78 @@ test("a settings file from before plugins is read as the matching profile", () =
   expect(readProfile({}, builtinManifests)).toEqual({ enabled: ["specs"], migrated: false });
   // The legacy switches, in load order whatever order the file had them in.
   expect(
-    readProfile({ testing: true, notebook: false, roadmap: true, models: "yes" }, builtinManifests),
-  ).toEqual({ enabled: ["specs", "roadmap", "tests", "self-fix"], migrated: true });
+    readProfile({ tasks: true, notebook: false, roadmap: true, models: "yes" }, builtinManifests),
+  ).toEqual({ enabled: ["specs", "roadmap", "tasks", "self-fix"], migrated: true });
   // The list, once there, is the whole truth: order kept, legacy keys ignored,
   // an id nothing provides kept for Settings to report, junk dropped.
   const state: Record<string, unknown> = {
-    plugins: { enabled: ["tests", "notebook", "acme-jira", "tests", 7, ""] },
-    testing: false,
+    plugins: { enabled: ["tasks", "notebook", "acme-jira", "tasks", 7, ""] },
+    tasks: false,
     roadmap: true,
   };
   // It is from before Specs was a plugin, so Specs — always on then — is first.
   expect(readProfile(state, builtinManifests)).toEqual({
-    enabled: ["specs", "tests", "notebook", "acme-jira"],
+    enabled: ["specs", "tasks", "notebook", "acme-jira"],
     migrated: false,
   });
   // What `GET /api/state` still reports for one release.
-  expect(legacyFields(["tests", "notebook"], builtinManifests)).toEqual({
+  expect(legacyFields(["tasks", "notebook"], builtinManifests)).toEqual({
     roadmap: false,
-    tasks: false,
+    tasks: true,
     notebook: true,
     issues: false,
-    testing: true,
   });
   // Writing the profile stores it for the open folder, drops the legacy
   // switches and keeps the section's other keys; the file then says its
   // lists name Specs themselves, so this one has it off.
   const file: Record<string, unknown> = {
     dataRepo: "/x",
-    testing: true,
+    tasks: true,
     notebook: false,
     plugins: { sources: [{ path: "/dev/jira" }] },
   };
   expect(hasLegacyKeys(file, builtinManifests)).toBe(true);
   // Written off, the two that switch themselves on are recorded as having
   // been on, so the next start leaves them off.
-  writeProfile(file, ["tests", "roadmap"], builtinManifests);
+  writeProfile(file, ["tasks", "roadmap"], builtinManifests);
   expect(file).toEqual({
     dataRepo: "/x",
-    plugins: { sources: [{ path: "/dev/jira" }], repos: { "/x": { enabled: ["tests", "roadmap"] } }, format: 2 },
+    plugins: { sources: [{ path: "/dev/jira" }], repos: { "/x": { enabled: ["tasks", "roadmap"] } }, format: 2 },
   });
-  expect(readProfile(file, builtinManifests).enabled).toEqual(["tests", "roadmap"]);
+  expect(readProfile(file, builtinManifests).enabled).toEqual(["tasks", "roadmap"]);
   expect(hasLegacyKeys(file, builtinManifests)).toBe(false);
   // A switch edits the list: on appends, off removes, either is idempotent.
-  expect(withPlugin(["notebook"], "tests", true)).toEqual(["notebook", "tests"]);
-  expect(withPlugin(["notebook", "tests"], "tests", true)).toEqual(["notebook", "tests"]);
-  expect(withPlugin(["notebook", "tests"], "notebook", false)).toEqual(["tests"]);
+  expect(withPlugin(["notebook"], "tasks", true)).toEqual(["notebook", "tasks"]);
+  expect(withPlugin(["notebook", "tasks"], "tasks", true)).toEqual(["notebook", "tasks"]);
+  expect(withPlugin(["notebook", "tasks"], "notebook", false)).toEqual(["tasks"]);
 });
 
 test("Specs, while it is on, is always first in the list", () => {
-  expect(specsFirst(["notebook", "specs", "tests"])).toEqual(["specs", "notebook", "tests"]);
-  expect(specsFirst(["notebook", "tests"])).toEqual(["notebook", "tests"]);
+  expect(specsFirst(["notebook", "specs", "tasks"])).toEqual(["specs", "notebook", "tasks"]);
+  expect(specsFirst(["notebook", "tasks"])).toEqual(["notebook", "tasks"]);
   // Switched on after others, it still goes first.
-  expect(withPlugin(["notebook", "tests"], "specs", true)).toEqual(["specs", "notebook", "tests"]);
+  expect(withPlugin(["notebook", "tasks"], "specs", true)).toEqual(["specs", "notebook", "tasks"]);
   // A stored list that puts it later reads, and is written, with it first.
-  const file: Record<string, unknown> = { dataRepo: "/x", plugins: { format: 2, repos: { "/x": { enabled: ["tests", "specs"] } } } };
-  expect(readProfile(file, builtinManifests).enabled).toEqual(["specs", "tests"]);
+  const file: Record<string, unknown> = { dataRepo: "/x", plugins: { format: 2, repos: { "/x": { enabled: ["tasks", "specs"] } } } };
+  expect(readProfile(file, builtinManifests).enabled).toEqual(["specs", "tasks"]);
   writeProfile(file, ["notebook", "specs"], builtinManifests);
   expect(file.plugins).toEqual({ format: 2, repos: { "/x": { enabled: ["specs", "notebook"] } } });
 });
 
 test("the profile's order is the tab order, and an id nothing provides is reported", async () => {
-  await syncPlugins({ plugins: { format: 2, enabled: ["tests", "acme-jira", "notebook"] } });
+  await syncPlugins({ plugins: { format: 2, enabled: ["tasks", "acme-jira", "notebook"] } });
   expect(pluginStates().map((p) => [p.id, p.enabled, p.active, p.installed])).toEqual([
-    ["tests", true, true, true],
+    ["tasks", true, true, true],
     ["acme-jira", true, false, false],
     ["notebook", true, true, true],
     ["specs", false, false, true],
     ["roadmap", false, false, true],
-    ["tasks", false, false, true],
     ["issues", false, false, true],
     ["self-fix", false, false, true],
     ["project", false, false, true],
   ]);
   expect(pluginStates()[1]!.error).toMatch(/No installed plugin has this id/);
-  expect(matchApi("GET", "/api/tests")).not.toBeNull();
+  expect(matchApi("GET", "/api/tasks")).not.toBeNull();
   expect(matchApi("GET", "/api/notebook")).not.toBeNull();
 
   // The browser follows the same order for the tabs, and a reorder alone —
@@ -183,15 +175,15 @@ test("the profile's order is the tab order, and an id nothing provides is report
   console.error = () => {};
   try {
     await syncClientPlugins(pluginStates());
-    expect(tabs.list().map((t) => t.id)).toEqual(["tests", "notebook"]);
-    await syncPlugins({ plugins: { format: 2, enabled: ["notebook", "tests"] } });
+    expect(tabs.list().map((t) => t.id)).toEqual(["tasks", "notebook"]);
+    await syncPlugins({ plugins: { format: 2, enabled: ["notebook", "tasks"] } });
     await syncClientPlugins(pluginStates());
-    expect(tabs.list().map((t) => t.id)).toEqual(["notebook", "tests"]);
+    expect(tabs.list().map((t) => t.id)).toEqual(["notebook", "tasks"]);
     // Specs is a tab among them, always the first while it is on — and gone
     // when the list leaves it out ("Specs is a built-in plugin").
-    await syncPlugins({ plugins: { format: 2, enabled: ["notebook", "specs", "tests"] } });
+    await syncPlugins({ plugins: { format: 2, enabled: ["notebook", "specs", "tasks"] } });
     await syncClientPlugins(pluginStates());
-    expect(tabs.list().map((t) => t.id)).toEqual(["specs", "notebook", "tests"]);
+    expect(tabs.list().map((t) => t.id)).toEqual(["specs", "notebook", "tasks"]);
     // The tab registered is the plugin's own, under the plugin's id — what
     // the profile lists is what App looks the tab up by.
     expect(tabs.get(SPECS_TAB)).toBe(specsTab as TabPlugin);
@@ -206,10 +198,10 @@ test("the profile's order is the tab order, and an id nothing provides is report
 });
 
 test("the plugin's urls serve the app shell whether it is on or off", () => {
-  expect(shell.prefixes()).toContain("/tests");
-  expect(shell.matches("/tests")).toBe(true);
-  expect(shell.matches("/tests/plans/p1")).toBe(true);
-  expect(shell.matches("/testsy")).toBe(false);
+  expect(shell.prefixes()).toContain("/tasks");
+  expect(shell.matches("/tasks")).toBe(true);
+  expect(shell.matches("/tasks/ship")).toBe(true);
+  expect(shell.matches("/tasksy")).toBe(false);
   expect(shell.matches("/features/x")).toBe(false);
 });
 
@@ -231,16 +223,16 @@ test("the browser loader registers the tab while the server says it is on", asyn
   const quiet = console.error;
   console.error = () => {};
   try {
-    await syncClientPlugins([{ id: "tests", enabled: false }]);
+    await syncClientPlugins([{ id: "tasks", enabled: false }]);
     expect(tabs.list()).toEqual([]);
-    expect(matchPluginRoute("/tests/cases")).toBeNull();
+    expect(matchPluginRoute("/tasks/ship")).toBeNull();
 
-    await syncClientPlugins([{ id: "tests", enabled: true }]);
-    expect(tabs.list().map((t) => t.id)).toEqual(["tests"]);
-    const hit = matchPluginRoute("/tests/cases/c1");
-    expect(hit?.tab.id).toBe("tests");
-    expect(hit?.view).toEqual({ kind: "case", id: "c1" });
-    expect(hit && hit.tab.route.path(hit.view)).toBe("/tests/cases/c1");
+    await syncClientPlugins([{ id: "tasks", enabled: true }]);
+    expect(tabs.list().map((t) => t.id)).toEqual(["tasks"]);
+    const hit = matchPluginRoute("/tasks/ship");
+    expect(hit?.tab.id).toBe("tasks");
+    expect(hit?.view).toEqual({ fileName: "tasks/ship.md" });
+    expect(hit && hit.tab.route.path(hit.view)).toBe("/tasks/ship");
     expect(matchPluginRoute("/features/x")).toBeNull();
 
     await syncClientPlugins([]);
@@ -295,16 +287,16 @@ test("each data folder keeps its own profile; a new one shows Specs alone", () =
   writeProfile(file, ["specs", "roadmap", "tasks"], builtinManifests);
   file.dataRepo = "/b";
   expect(readProfile(file, builtinManifests).enabled).toEqual(["specs"]);
-  writeProfile(file, ["tests"], builtinManifests);
+  writeProfile(file, ["issues"], builtinManifests);
   file.dataRepo = "/a";
   expect(readProfile(file, builtinManifests).enabled).toEqual(["specs", "roadmap", "tasks"]);
   expect(file.plugins).toEqual({
     seen: ["hello"],
-    repos: { "/a": { enabled: ["specs", "roadmap", "tasks"] }, "/b": { enabled: ["tests"] } },
+    repos: { "/a": { enabled: ["specs", "roadmap", "tasks"] }, "/b": { enabled: ["issues"] } },
     format: 2,
   });
   // An uninstalled plugin leaves every folder's list.
-  dropPlugin(file, "tests", builtinManifests);
+  dropPlugin(file, "issues", builtinManifests);
   expect((file.plugins as { repos: unknown }).repos).toEqual({
     "/a": { enabled: ["specs", "roadmap", "tasks"] },
     "/b": { enabled: [] },
@@ -323,29 +315,29 @@ test("an older device-wide list is copied to the folders the file knows", () => 
       { path: "/code", kind: "code" },
       { path: "/b", kind: "spec" },
     ],
-    plugins: { enabled: ["tests", "roadmap"], repos: { "/b": { enabled: ["issues"] } }, seen: [] },
+    plugins: { enabled: ["tasks", "roadmap"], repos: { "/b": { enabled: ["issues"] } }, seen: [] },
   };
   expect(migrateProfile(file, builtinManifests)).toBe(true);
   // Every list is from before Specs was a plugin: each gets it, first, and
   // the file is marked as naming it.
   expect(file.plugins).toEqual({
     seen: [],
-    repos: { "/a": { enabled: ["specs", "tests", "roadmap"] }, "/b": { enabled: ["specs", "issues"] } },
+    repos: { "/a": { enabled: ["specs", "tasks", "roadmap"] }, "/b": { enabled: ["specs", "issues"] } },
     format: 2,
   });
   expect(migrateProfile(file, builtinManifests)).toBe(false);
   file.dataRepo = "/c";
   expect(readProfile(file, builtinManifests).enabled).toEqual(["specs"]);
 
-  const legacy: Record<string, unknown> = { dataRepo: "/a", recentDataRepos: ["/b"], testing: true };
+  const legacy: Record<string, unknown> = { dataRepo: "/a", recentDataRepos: ["/b"], tasks: true };
   expect(migrateProfile(legacy, builtinManifests)).toBe(true);
   expect(legacy).toEqual({
     dataRepo: "/a",
     recentDataRepos: ["/b"],
     plugins: {
       repos: {
-        "/a": { enabled: ["specs", "notebook", "tests", "self-fix"] },
-        "/b": { enabled: ["specs", "notebook", "tests", "self-fix"] },
+        "/a": { enabled: ["specs", "tasks", "notebook", "self-fix"] },
+        "/b": { enabled: ["specs", "tasks", "notebook", "self-fix"] },
       },
       format: 2,
     },

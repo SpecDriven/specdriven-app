@@ -13,7 +13,6 @@ import { manifest as roadmap } from "./roadmap/manifest";
 import { manifest as selfFix } from "./self-fix/manifest";
 import { manifest as specs } from "./specs/manifest";
 import { manifest as tasks } from "./tasks/manifest";
-import { manifest as tests } from "./tests/manifest";
 
 export const builtinManifests: readonly PluginManifest[] = [
   specs,
@@ -21,7 +20,6 @@ export const builtinManifests: readonly PluginManifest[] = [
   tasks,
   notebook,
   issues,
-  tests,
   selfFix,
   project,
 ];
@@ -43,12 +41,12 @@ export function builtinManifest(id: string): PluginManifest | undefined {
  * the `event-model` plugin of the SpecDriven/plugins index, the three coding
  * agents (specs/agents/agent-plugins.feature.md), which the app installs by
  * itself where it finds their commands, and qTest's publishing, Jira's
- * issue reading, Confluence's publishing and page reading and the import of
- * specs, which the app installs by itself where they were on (`autoInstall`),
+ * issue reading, Confluence's publishing and page reading, the import of
+ * specs and test management, which the app installs by itself where they were on (`autoInstall`),
  * and Excalidraw, which it installs for everyone. Kept for the
  * profile alone: a settings file from before plugins with the old switch on
  * (`models: true`, `qtestLinks: true`, `jiraEnabled: true`,
- * `confluenceEnabled: true`) still lists the plugin, a folder's list from
+ * `confluenceEnabled: true`, `testing: true`) still lists the plugin, a folder's list from
  * when the agents, Jira or Confluence were built in still names them, and
  * Settings → Plugins names each and offers to install it rather than
  * reporting an unknown id.
@@ -140,6 +138,22 @@ export const retiredManifests: readonly PluginManifest[] = [
     description:
       "Features made from what a team already wrote: Jira issues and Confluence pages proposed as scenarios by a model, and Aha! features read with their requirements",
     defaultEnabled: false,
+    autoInstall: true,
+  },
+  // Test management (specs/app/tests.feature.md): built in until 0.1.339, now
+  // the `tests` plugin of the SpecDriven/plugins index, tagged experimental
+  // there. The app installs it where it was on all the same: the tag keeps a
+  // plugin from being offered, not from staying with who had it. The document
+  // its cases, plans and runs are in stayed in the core, which syncs it. The
+  // hosted app has no Tests: a worker runs no plugin's server half
+  // (src/gateway/imagePlugins.ts). `testing` was its switch before plugins.
+  {
+    id: "tests",
+    api: "1",
+    displayName: "Test management",
+    description: "Test cases, plans and runs on their own tab",
+    defaultEnabled: false,
+    legacyKey: "testing",
     autoInstall: true,
   },
   {

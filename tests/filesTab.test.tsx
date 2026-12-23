@@ -295,18 +295,18 @@ test("an open code repository mounts the Files tab and none of the specification
   const quiet = console.error;
   console.error = () => {};
   try {
-    await syncClientPlugins([{ id: "tests", enabled: true }], { demo: false, codeRepo: "/code" });
+    await syncClientPlugins([{ id: "tasks", enabled: true }], { demo: false, codeRepo: "/code" });
     expect(tabs.list().map((t) => t.id)).toEqual(["files"]);
     expect(matchPluginRoute("/files/src/x.ts")).toEqual({ tab: tabs.get("files")!, view: { path: "src/x.ts" } });
     // The state payload names it as well as the config.
-    await syncClientPlugins([{ id: "tests", enabled: true }], {
+    await syncClientPlugins([{ id: "tasks", enabled: true }], {
       demo: false,
       settings: { codeRepoMode: true, codeRepoDir: "/code" },
     });
     expect(tabs.list().map((t) => t.id)).toEqual(["files"]);
     // A specifications folder: the modules come back, the Files tab goes.
-    await syncClientPlugins([{ id: "tests", enabled: true }], { demo: false, settings: { codeRepoMode: false } });
-    expect(tabs.list().map((t) => t.id)).toEqual(["tests"]);
+    await syncClientPlugins([{ id: "tasks", enabled: true }], { demo: false, settings: { codeRepoMode: false } });
+    expect(tabs.list().map((t) => t.id)).toEqual(["tasks"]);
   } finally {
     globalThis.fetch = realFetch;
     console.error = quiet;

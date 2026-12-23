@@ -17,8 +17,6 @@ import selfFix from "./self-fix/client";
 import { manifest as selfFixManifest } from "./self-fix/manifest";
 import tasks from "./tasks/client";
 import { manifest as tasksManifest } from "./tasks/manifest";
-import tests from "./tests/client";
-import { manifest as testsManifest } from "./tests/manifest";
 
 export interface ClientPlugin {
   manifest: PluginManifest;
@@ -32,7 +30,6 @@ export const builtinClientPlugins: ClientPlugin[] = [
   { manifest: tasksManifest, plugin: tasks as Plugin<Context> },
   { manifest: notebookManifest, plugin: notebook as Plugin<Context> },
   { manifest: issuesManifest, plugin: issues },
-  { manifest: testsManifest, plugin: tests },
   { manifest: selfFixManifest, plugin: selfFix },
   // The folder's code repository, shown the way a code repository opened
   // directly is (src/frontend/files/).
