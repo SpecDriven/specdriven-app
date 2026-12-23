@@ -111,6 +111,24 @@ test("only the worker's uid is answered, and anyone else on the other end is hun
   expect((await stat(path)).mode & 0o777).toBe(0o660);
 });
 
+test("a gateway that hangs up before the request is sent gives no token either, and that is what is said", async () => {
+  // A process of its own, so that it can hang up while this one is held.
+  const code = `Bun.listen({ unix: ${JSON.stringify(`${dir}/hangs-up.sock`)}, socket: { open(s) { setTimeout(() => s.end(), 0); }, data() {} } }); console.log("up");`;
+  const gateway = Bun.spawn([process.execPath, "-e", code], { stdout: "pipe", stderr: "inherit" });
+  try {
+    await gateway.stdout.getReader().read();
+    const asking = askGateway(join(dir, "hangs-up.sock"), "acme/specs", 0).then(
+      () => "a token",
+      (e: Error) => e.message,
+    );
+    // The connection is made and ended before this side gets to write: the system's word for it is a reset or a broken pipe.
+    Bun.sleepSync(200);
+    expect(await asking).toBe("The gateway gave no token");
+  } finally {
+    gateway.kill();
+  }
+});
+
 test("the socket goes with the worker, and one that is not there yet is waited for a moment", async () => {
   await listen();
   server!.close();
@@ -245,9 +263,7 @@ test.skipIf(!isolated)("the gateway's uid listens in a folder only that worker c
   const data = await mkdtemp(join(tmpdir(), "sdk-"));
   await chmod(data, 0o711);
   // A worker that does nothing, started as a real one is: the spawner makes the folders.
-  const entry = join(data, "idle.ts");
-  await writeFile(entry, "setInterval(() => {}, 1000);\n");
-  await chmod(entry, 0o644);
+  const entry = join(import.meta.dir, "fixtures", "idleWorker.ts");
   const spawner = new Spawner({ dataDir: data, entry, gatewayGid: GATEWAY_UID, gatewayUid: GATEWAY_UID, sandbox: false, stdio: "ignore" });
   const dirs = userDirs(data, A);
   let gateway: ReturnType<typeof Bun.spawn> | null = null;
@@ -257,7 +273,8 @@ test.skipIf(!isolated)("the gateway's uid listens in a folder only that worker c
       env: { PATH: SYSTEM_PATH, [TOKEN_SOCKET_ENV]: dirs.tokenSocket, HOME: "/tmp" },
       stdin: Buffer.from("protocol=https\nhost=github.com\npath=acme/specs.git\n"),
     });
-    return { out: res.stdout.toString(), err: res.stderr.toString() };
+    // Ended by a signal it says nothing at all: name the signal instead.
+    return { out: res.stdout.toString(), err: res.stderr.toString() + (res.signalCode ?? "") };
   };
   try {
     await spawner.start({ userId: A, uid: UID_A, instance: "one", env: { PATH: SYSTEM_PATH }, limits: { processes: 64, openFiles: 256 }, egressPort: null });
@@ -277,7 +294,9 @@ test.skipIf(!isolated)("the gateway's uid listens in a folder only that worker c
     expect([socket.uid, socket.gid, socket.mode & 0o777]).toEqual([GATEWAY_UID, UID_A, 0o660]);
 
     // The worker's own uid: its token.
-    expect(ask(UID_A).out).toContain("password=token-for-acme/specs");
+    const mine = ask(UID_A);
+    expect(mine.err).toBe("");
+    expect(mine.out).toContain("password=token-for-acme/specs");
     // Another worker's uid cannot so much as reach the socket.
     const other = ask(UID_B);
     expect(other.out).toBe("");
@@ -290,6 +309,8 @@ test.skipIf(!isolated)("the gateway's uid listens in a folder only that worker c
     const meddle = Bun.spawnSync([...asUser(UID_A), "/bin/sh", "-c", `rm -f ${dirs.tokenSocket} || exit 3; touch ${dirs.gate}/x`]);
     expect(meddle.exitCode).not.toBe(0);
     expect(existsSync(dirs.tokenSocket)).toBe(true);
+    // The worker was up all along: when one goes, everything of its uid is ended, a helper that is asking too.
+    expect((await spawner.report({ userId: A, uid: UID_A })).running).toBe(true);
   } finally {
     gateway?.kill("SIGKILL");
     await spawner.stopAll();
