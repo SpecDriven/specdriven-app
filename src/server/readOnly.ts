@@ -217,8 +217,9 @@ export function readOnlyMarketplaces(env: Record<string, string | undefined> = p
 /**
  * Install the plugins READ_ONLY_MARKETPLACE_PLUGINS names into the site's
  * home (src/plugins/host/preinstall.ts), from readOnlyMarketplaces().
- * Started after setupReadOnly without being awaited: Specs and the roadmap
- * answer meanwhile, and the Event Models tab shows once it has loaded. The
+ * Started after setupReadOnly without being awaited: Specs answer
+ * meanwhile, and the Roadmap and Event Models tabs show once they have
+ * loaded. The
  * operator's choice, from the marketplace — never a plugin the shown repos
  * carry, so a file in a repo still runs no code.
  */

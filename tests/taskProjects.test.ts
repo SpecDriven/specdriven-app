@@ -30,7 +30,6 @@ import { parsePage, serializePage } from "../src/server/parser";
 import { writeState } from "../src/server/state";
 import { syncPlugins } from "../src/plugins/host/loader";
 import { createPagesStore, isProjectPageOf } from "../src/frontend/pages/pages";
-import { ROADMAP_TAB } from "../src/plugins/builtin/roadmap/tab";
 import { TASKS_TAB } from "../src/plugins/builtin/tasks/tab";
 import type { PageListing, ProjectListing } from "../src/server/pages";
 import { git, stopServers, twoClones } from "./helpers/fixtures";
@@ -62,7 +61,7 @@ test("only a subfolder's project.md is a project's page", () => {
   expect(isProjectPage(TASKS, "tasks/launch/plan.md")).toBe(false);
   expect(isProjectPage(ROADMAP, "roadmap/launch/project.md")).toBe(false);
   expect(isProjectPageOf(TASKS_TAB, "tasks/launch/project.md")).toBe(true);
-  expect(isProjectPageOf(ROADMAP_TAB, "roadmap/launch/project.md")).toBe(false);
+  expect(isProjectPageOf({ ...TASKS_TAB, folder: "roadmap", projects: undefined }, "roadmap/launch/project.md")).toBe(false);
 });
 
 test("a new project starts with its page, which is not listed as a task", async () => {

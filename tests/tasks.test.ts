@@ -79,14 +79,14 @@ test("ensurePageFolder creates the tasks folder once", async () => {
 // The switch is under test, not git, so the tick runs on a fake one.
 test("a sync tick creates the tasks folder only when the setting is on", async () => {
   const fakeGit = installFakeGit();
-  await syncPlugins({ roadmap: true, tasks: false });
+  await syncPlugins({ tasks: false });
   try {
     await syncDataDir(root);
     expect(await exists(join(root, TASKS_FOLDER))).toBe(false);
-    await syncPlugins({ roadmap: false, tasks: true });
+    await syncPlugins({ tasks: true });
     await syncDataDir(root);
   } finally {
-    await syncPlugins({ roadmap: false, tasks: false });
+    await syncPlugins({ tasks: false });
     fakeGit.restore();
   }
   expect(await exists(join(root, TASKS_FOLDER))).toBe(true);

@@ -12,15 +12,13 @@ import notebook from "./notebook/host";
 import { manifest as notebookManifest } from "./notebook/manifest";
 import project from "./project/host";
 import { manifest as projectManifest } from "./project/manifest";
-import roadmap from "./roadmap/host";
-import { manifest as roadmapManifest } from "./roadmap/manifest";
 import selfFix from "./self-fix/host";
 import { manifest as selfFixManifest } from "./self-fix/manifest";
 import specs, { hasSpecs } from "./specs/host";
 import { manifest as specsManifest } from "./specs/manifest";
 import tasks from "./tasks/host";
 import { manifest as tasksManifest } from "./tasks/manifest";
-import { NOTEBOOK, ROADMAP, TASKS, pageFiles, type PageFolder } from "../../server/pages";
+import { NOTEBOOK, TASKS, pageFiles, type PageFolder } from "../../server/pages";
 
 export interface HostPlugin {
   manifest: PluginManifest;
@@ -44,7 +42,6 @@ export const builtinHostPlugins: HostPlugin[] = [
   // Specs: the tab's switch; its routes are the core's.
   { manifest: specsManifest, plugin: specs, hasData: hasSpecs },
   // The special folders, each from the shared page-folder route groups.
-  { manifest: roadmapManifest, plugin: roadmap, hasData: hasPages(ROADMAP) },
   { manifest: tasksManifest, plugin: tasks, hasData: hasPages(TASKS) },
   { manifest: notebookManifest, plugin: notebook, hasData: hasPages(NOTEBOOK) },
   { manifest: issuesManifest, plugin: issues },

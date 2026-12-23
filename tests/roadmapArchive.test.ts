@@ -29,6 +29,7 @@ import {
 import { writeState } from "../src/server/state";
 import { syncPlugins } from "../src/plugins/host/loader";
 import { git, stopServers, twoClones } from "./helpers/fixtures";
+import { withPageFolder } from "./helpers/pageFolder";
 
 let root: string;
 
@@ -203,31 +204,33 @@ test("the roadmap routes archive, list, restore and delete a page", async () => 
   };
   const file = (name: string) => encodeURIComponent(`roadmap/${name}.md`);
   try {
-    await writeState({ dataRepo: data, roadmap: true, tasks: true }, root);
-    await syncPlugins({ roadmap: true, tasks: true });
-    await mkdir(join(data, "roadmap"), { recursive: true });
-    await writeFile(join(data, "roadmap/pricing.md"), "# Pricing\n");
-    await writeFile(join(data, "roadmap/launch.md"), "# Launch\n");
+    await writeState({ dataRepo: data, tasks: true }, root);
+    await syncPlugins({ tasks: true });
+    await withPageFolder("roadmap", async () => {
+      await mkdir(join(data, "roadmap"), { recursive: true });
+      await writeFile(join(data, "roadmap/pricing.md"), "# Pricing\n");
+      await writeFile(join(data, "roadmap/launch.md"), "# Launch\n");
 
-    expect((await call("POST", `/api/roadmap/${file("pricing")}/archive`)).status).toBe(200);
-    expect((await call("POST", `/api/roadmap/${file("launch")}/archive`)).status).toBe(200);
-    const listed = await call("GET", "/api/roadmap-archive");
-    expect((listed.body.pages as { name: string }[]).map((p) => p.name).sort()).toEqual(["Launch", "Pricing"]);
-    expect((await call("GET", "/api/roadmap")).body.pages).toEqual([]);
+      expect((await call("POST", `/api/roadmap/${file("pricing")}/archive`)).status).toBe(200);
+      expect((await call("POST", `/api/roadmap/${file("launch")}/archive`)).status).toBe(200);
+      const listed = await call("GET", "/api/roadmap-archive");
+      expect((listed.body.pages as { name: string }[]).map((p) => p.name).sort()).toEqual(["Launch", "Pricing"]);
+      expect((await call("GET", "/api/roadmap")).body.pages).toEqual([]);
 
-    const restored = await call("POST", `/api/roadmap-archive/${file("pricing")}/restore`);
-    expect(restored.body.fileName).toBe("roadmap/pricing.md");
-    expect((await call("DELETE", `/api/roadmap-archive/${file("launch")}`)).status).toBe(200);
-    expect((await call("GET", "/api/roadmap-archive")).body.pages).toEqual([]);
-    expect(((await call("GET", "/api/roadmap")).body.pages as { name: string }[]).map((p) => p.name)).toEqual([
-      "Pricing",
-    ]);
-    // A page that is not there, and a folder whose pages are not archived.
-    expect((await call("POST", `/api/roadmap/${file("nope")}/archive`)).status).toBe(400);
-    expect((await call("GET", "/api/tasks-archive")).status).toBe(404);
+      const restored = await call("POST", `/api/roadmap-archive/${file("pricing")}/restore`);
+      expect(restored.body.fileName).toBe("roadmap/pricing.md");
+      expect((await call("DELETE", `/api/roadmap-archive/${file("launch")}`)).status).toBe(200);
+      expect((await call("GET", "/api/roadmap-archive")).body.pages).toEqual([]);
+      expect(((await call("GET", "/api/roadmap")).body.pages as { name: string }[]).map((p) => p.name)).toEqual([
+        "Pricing",
+      ]);
+      // A page that is not there, and a folder whose pages are not archived.
+      expect((await call("POST", `/api/roadmap/${file("nope")}/archive`)).status).toBe(400);
+      expect((await call("GET", "/api/tasks-archive")).status).toBe(404);
+    });
   } finally {
     reloader.stop();
-    await syncPlugins({ roadmap: false, tasks: false });
+    await syncPlugins({ tasks: false });
     await rm(home, { recursive: true, force: true });
     for (const [name, value] of [
       ["SPECDRIVEN_ROOT", realRoot],

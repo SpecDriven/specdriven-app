@@ -121,7 +121,7 @@ const origin = join(work, "origin");
 /** The site's second project, named "other" in the list. */
 const second = join(work, "second");
 const root = join(work, "root");
-/** The marketplace the site installs the Event Models from: a stand-in for SpecDriven's. */
+/** The marketplace the site installs its plugins from: a stand-in for SpecDriven's. */
 const marketplace = join(work, "marketplace");
 let proc: ReturnType<typeof Bun.spawn> | undefined;
 let base = "";
@@ -156,7 +156,10 @@ async function eventModelMarketplace() {
     JSON.stringify({
       name: "specdriven",
       owner: { name: "Fixture", url: "https://example.com" },
-      plugins: [{ name: "event-model", source: `./${dir}`, version: "2.0.1" }],
+      plugins: [
+        { name: "event-model", source: `./${dir}`, version: "2.0.1" },
+        { name: "roadmap", source: "./plugins/roadmap", version: "1.0.0" },
+      ],
     }),
   );
   await mkdir(join(marketplace, dir, "dist"), { recursive: true });
@@ -193,6 +196,37 @@ async function eventModelMarketplace() {
   );
 }
 
+/** The roadmap beside it, as the real one is: the app's own page folder, taken from the SDK. */
+async function roadmapPlugin() {
+  const dir = "plugins/roadmap";
+  await mkdir(join(marketplace, dir, "dist"), { recursive: true });
+  await writeFile(join(marketplace, dir, "dist", "client.js"), `export default { name: "roadmap", apply() {} };`);
+  await writeFile(
+    join(marketplace, dir, "dist", "host.js"),
+    `export default globalThis.__specdriven.modules["@specdriven/host"].pageFolderHost("roadmap");`,
+  );
+  await commit(
+    `${dir}/package.json`,
+    JSON.stringify({
+      name: "roadmap",
+      version: "1.0.0",
+      type: "module",
+      specdriven: {
+        id: "roadmap",
+        api: "1",
+        displayName: "Roadmap",
+        description: "Roadmap pages",
+        host: "./dist/host.js",
+        client: "./dist/client.js",
+        paths: ["/roadmap"],
+        permissions: ["data:read"],
+      },
+    }),
+    "roadmap 1.0.0",
+    marketplace,
+  );
+}
+
 beforeAll(async () => {
   for (const repo of [origin, second]) {
     await mkdir(repo);
@@ -202,6 +236,7 @@ beforeAll(async () => {
   await commit("roadmap/next.md", "# Next\n\nWhat comes next.\n", "roadmap");
   await commit("specs/library/loans.feature.md", "# Loans\n", "loans", second);
   await eventModelMarketplace();
+  await roadmapPlugin();
   const port = 20000 + Math.floor(Math.random() * 20000);
   base = `http://127.0.0.1:${port}`;
   proc = Bun.spawn([process.execPath, "src/index.ts"], {
@@ -213,7 +248,7 @@ beforeAll(async () => {
       SPECDRIVEN_ROOT: root,
       SPECDRIVEN_LOG_FILE: "0",
       SPECDRIVEN_NO_AUTO_INSTALL: "1",
-      // The Event Models come from the stand-in marketplace, offline.
+      // The roadmap and the Event Models come from the stand-in marketplace, offline.
       SPECDRIVEN_READONLY_MARKETPLACE: marketplace,
       SPECDRIVEN_HOST: "127.0.0.1",
       PORT: String(port),
@@ -292,10 +327,16 @@ test("features and the roadmap are served", async () => {
   expect(listing.features.map((f) => f.fileName)).toContain("specs/shop/checkout.feature.md");
   const feature = await fetch(`${base}/api/features/${encodeURIComponent("specs/shop/checkout.feature.md")}`);
   expect(feature.status).toBe(200);
-  const roadmap = (await (await fetch(`${base}/api/roadmap`)).json()) as { pages: { fileName: string }[] };
+  // The roadmap is installed from the marketplace, in the background.
+  let answer = await fetch(`${base}/api/roadmap`);
+  for (let i = 0; i < 300 && !answer.ok; i++) {
+    await Bun.sleep(100);
+    answer = await fetch(`${base}/api/roadmap`);
+  }
+  const roadmap = (await answer.json()) as { pages: { fileName: string }[] };
   expect(roadmap.pages.map((p) => p.fileName)).toEqual(["roadmap/next.md"]);
   expect((await fetch(`${base}/features/shop/checkout`)).status).toBe(200);
-});
+}, 40_000);
 
 const listing = async (cookie?: string) => {
   const res = await fetch(`${base}/api/features`, cookie ? { headers: { cookie } } : {});

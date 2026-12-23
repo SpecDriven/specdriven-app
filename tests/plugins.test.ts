@@ -27,7 +27,7 @@ import { SPECS_PLUGIN } from "../src/plugins/profile";
 import { pageSettings } from "../src/frontend/pages/pages";
 
 afterEach(async () => {
-  await syncPlugins({ issues: false, models: false, roadmap: false, tasks: false });
+  await syncPlugins({ issues: false, models: false, tasks: false });
   await syncClientPlugins([]);
 });
 
@@ -57,7 +57,6 @@ test("the Tasks switch mounts the plugin's routes and unmounts them again", asyn
     row("specs", true),
     row("notebook", true),
     row("self-fix", true),
-    row("roadmap", false),
     row("tasks", false),
     row("issues", false),
     row("project", false),
@@ -66,7 +65,6 @@ test("the Tasks switch mounts the plugin's routes and unmounts them again", asyn
     ["Specs", "Features and their scenarios, in the folder tree"],
     ["Engineering notebook", "A shared, dated log of observations and decisions"],
     ["Fix this app", "Describe a bug; a coding agent fixes the app's own source, and the app rebuilds and restarts into the fix"],
-    ["Roadmap", "Markdown roadmap pages on their own tab"],
     ["Tasks", "Tasks to assign, tick off and put on the calendar"],
     ["GitHub issues", "The code repo's GitHub issues on their own tab"],
     ["Project", "The code repository's files on their own tab, opened in the code editor"],
@@ -93,14 +91,14 @@ test("a settings file from before plugins is read as the matching profile", () =
   expect(readProfile({}, builtinManifests)).toEqual({ enabled: ["specs"], migrated: false });
   // The legacy switches, in load order whatever order the file had them in.
   expect(
-    readProfile({ tasks: true, notebook: false, roadmap: true, models: "yes" }, builtinManifests),
-  ).toEqual({ enabled: ["specs", "roadmap", "tasks", "self-fix"], migrated: true });
+    readProfile({ issues: true, notebook: false, tasks: true, models: "yes" }, builtinManifests),
+  ).toEqual({ enabled: ["specs", "tasks", "issues", "self-fix"], migrated: true });
   // The list, once there, is the whole truth: order kept, legacy keys ignored,
   // an id nothing provides kept for Settings to report, junk dropped.
   const state: Record<string, unknown> = {
     plugins: { enabled: ["tasks", "notebook", "acme-jira", "tasks", 7, ""] },
     tasks: false,
-    roadmap: true,
+    issues: true,
   };
   // It is from before Specs was a plugin, so Specs — always on then — is first.
   expect(readProfile(state, builtinManifests)).toEqual({
@@ -109,7 +107,6 @@ test("a settings file from before plugins is read as the matching profile", () =
   });
   // What `GET /api/state` still reports for one release.
   expect(legacyFields(["tasks", "notebook"], builtinManifests)).toEqual({
-    roadmap: false,
     tasks: true,
     notebook: true,
     issues: false,
@@ -158,7 +155,6 @@ test("the profile's order is the tab order, and an id nothing provides is report
     ["acme-jira", true, false, false],
     ["notebook", true, true, true],
     ["specs", false, false, true],
-    ["roadmap", false, false, true],
     ["issues", false, false, true],
     ["self-fix", false, false, true],
     ["project", false, false, true],
@@ -343,9 +339,9 @@ test("an older device-wide list is copied to the folders the file knows", () => 
     },
   });
   // No folder known yet: the list stays device-wide, the switches still go.
-  const early: Record<string, unknown> = { roadmap: true };
+  const early: Record<string, unknown> = { tasks: true };
   expect(migrateProfile(early, builtinManifests)).toBe(true);
-  expect(early).toEqual({ plugins: { enabled: ["specs", "roadmap", "notebook", "self-fix"], format: 2 } });
+  expect(early).toEqual({ plugins: { enabled: ["specs", "tasks", "notebook", "self-fix"], format: 2 } });
 });
 
 // An older file naming folders but holding no list and none of the switches
@@ -443,19 +439,18 @@ test("a plugin's search scope, session part and migration hooks come and go with
   expect(sessionParts.entries().map(([id]) => id)).not.toContain("fixture");
 });
 
-// The special folders (src/plugins/builtin/roadmap, tasks, notebook): three
-// plugins sharing src/plugins/builtin/shared/page-folder, each with its own switch
+// The special folders built in (src/plugins/builtin/tasks, notebook): plugins
+// sharing src/plugins/builtin/shared/page-folder, each with its own switch
 // — the notebook's on unless turned off — and its own routes.
 test("each special folder's switch mounts its own routes", async () => {
-  await syncPlugins({ roadmap: false, tasks: false, notebook: false });
-  for (const folder of ["roadmap", "tasks", "notebook"]) {
+  await syncPlugins({ tasks: false, notebook: false });
+  for (const folder of ["tasks", "notebook"]) {
     expect(matchApi("GET", `/api/${folder}`)).toBeNull();
     expect(shell.matches(`/${folder}/x`)).toBe(true);
   }
   expect(matchApi("POST", "/api/tasks/tasks%2Fship.md/estimate")).toBeNull();
 
   await syncPlugins({ tasks: true });
-  expect(matchApi("GET", "/api/roadmap")).toBeNull();
   expect(matchApi("GET", "/api/tasks/tasks%2Fship.md")!.params).toEqual({ file: "tasks/ship.md" });
   expect(matchApi("POST", "/api/tasks/tasks%2Fship.md/estimate")).not.toBeNull();
   // An absent notebook key means on.
@@ -465,8 +460,11 @@ test("each special folder's switch mounts its own routes", async () => {
   expect(matchApi("PUT", "/api/tasks/tasks%2Fa.md/kind")).toBeNull();
   expect(matchApi("POST", "/api/notebook/notebook%2Fa.md/estimate")).toBeNull();
 
-  await syncPlugins({ roadmap: true, tasks: false, notebook: false });
-  expect(matchApi("DELETE", "/api/roadmap/roadmap%2Fpricing.md")).not.toBeNull();
+  await syncPlugins({ tasks: false, notebook: true });
+  expect(matchApi("DELETE", "/api/notebook/notebook%2Fa.md")).not.toBeNull();
+  expect(matchApi("GET", "/api/tasks")).toBeNull();
+
+  await syncPlugins({ tasks: false, notebook: false });
   expect(matchApi("GET", "/api/tasks")).toBeNull();
   expect(matchApi("GET", "/api/notebook")).toBeNull();
 });
