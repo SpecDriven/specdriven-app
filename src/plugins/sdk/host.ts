@@ -130,6 +130,8 @@ export type {
   DataAccess,
   ImportReader,
   ImportReaders,
+  LinkClaims,
+  LinkProgramClaim,
   RouteRegistry,
   SearchScopes,
   SessionContributor,
@@ -143,6 +145,12 @@ export type { SearchSource } from "../../server/search";
 // Confluence's anchors and escaping, a Jira issue's key, what a failed call
 // to a site answered, and the per-site token stores.
 export { readFeatureView, saveFeature, saveQtestModule } from "../../server/features";
+// The link a feature or a scenario holds under a tool's name, and the record
+// a plugin keeps on a feature: read and written through these, so a plugin
+// does not know which field of the document they are in.
+export { featurePluginRecord, linkOfProgram, withLinkOfProgram } from "../../server/programLinks";
+export type { FeaturePluginRecord } from "../../server/programLinks";
+export { saveFeaturePluginRecord } from "../../server/features";
 // What an import of specifications needs of the app (the import-specs
 // plugin): the readers a window's folder may reach, names fit for headings,
 // the Jira issues a feature names as its tickets, the Aha! records it links

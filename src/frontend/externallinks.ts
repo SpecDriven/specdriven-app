@@ -15,6 +15,7 @@ import {
 } from "../server/parser";
 import { cleanLine } from "../server/text";
 import type { ExternalLink } from "../server/parser";
+import { claimOnProgram } from "../plugins/client/linkPrograms";
 
 /** The three fields as typed, before they make a link. */
 export interface LinkDraft {
@@ -51,6 +52,10 @@ export interface ResolvedLink {
  * rather than being dropped or written half-done.
  */
 export function resolveLinkDraft(draft: LinkDraft): ResolvedLink {
+  // A tool whose links a plugin takes as its own (specs/app/plugins
+  // .feature.md "A plugin takes a tool's links as its own").
+  const claim = claimOnProgram(draft.program);
+  if (claim) return { link: null, error: claim.refusal };
   // `qTest` is the test case's program (resolveQtestDraft): a ticket under
   // it would read back as the test case.
   if (isQtestLink({ program: draft.program, ticket: "", url: "" })) {

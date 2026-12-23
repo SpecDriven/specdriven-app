@@ -1,15 +1,16 @@
 // The host half's extension points (roadmap/plugin-architecture.md
 // "Extension points"): the route table, the shell paths, the sync tick's
-// drift hook, data-repo access, the search scopes and a code gen session's
-// prompt sections, each a service on the kernel context and each
-// registration a disposer. api.ts registers the core rows first, so core
-// routes match before a plugin's.
+// drift hook, data-repo access, the search scopes, the tools whose links are
+// a plugin's and a code gen session's prompt sections, each a service on the
+// kernel context and each registration a disposer. api.ts registers the core
+// rows first, so core routes match before a plugin's.
 
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { Disposer } from "../kernel";
 import type { SessionSection } from "../../server/agent";
 import type { Handler, Params } from "../../server/http";
 import type { SearchSource } from "../../server/search";
+import { sameLinkProgram } from "../../server/programLinks";
 
 export interface ApiMatch {
   handler: Handler;
@@ -135,6 +136,26 @@ export interface ImportReaders {
   kinds(allow?: PluginGate): string[];
 }
 
+/**
+ * A tool whose link lines (`[Tool:ID](url)`) are the plugin's and not
+ * tickets (specs/app/plugins.feature.md "A plugin takes a tool's links as
+ * its own"). The browser half registers what is shown for them
+ * (src/plugins/client/linkPrograms.ts); this half's claim is what the server
+ * refuses by: the tool is neither the project management tool nor a ticket's.
+ */
+export interface LinkProgramClaim {
+  /** The tool as its link lines name it, `qTest`; case aside when compared. */
+  program: string;
+  /** The sentence a ticket under that name is refused with. */
+  refusal: string;
+}
+
+export interface LinkClaims {
+  add(claim: LinkProgramClaim): Disposer;
+  /** The claim on a tool's name — of a plugin `allow` lets through — or null. */
+  claimOn(program: string, allow?: PluginGate): LinkProgramClaim | null;
+}
+
 export interface DataAccess {
   /** Wrap a handler so it runs against the resolved data dir, or answers
       409 / 502 the way every core route does. */
@@ -154,6 +175,7 @@ declare module "../kernel" {
     search: SearchScopes;
     sessions: SessionParts;
     importReaders: ImportReaders;
+    linkClaims: LinkClaims;
   }
 }
 
@@ -312,6 +334,20 @@ export function createImportReaders(): ImportReaders {
     },
     kinds(allow) {
       return [...new Set(open(allow).map((row) => row.kind))];
+    },
+  };
+}
+
+export function createLinkClaims(): LinkClaims {
+  const rows: { claim: LinkProgramClaim; plugin: string | null }[] = [];
+  return {
+    add(claim) {
+      const row = { claim, plugin: owner() };
+      rows.push(row);
+      return () => drop(rows, row);
+    },
+    claimOn(program, allow) {
+      return rows.find((row) => allowed(row.plugin, allow) && sameLinkProgram(row.claim.program, program))?.claim ?? null;
     },
   };
 }

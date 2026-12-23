@@ -76,6 +76,7 @@ import type {
 } from "./parser";
 import { RESOURCE_LINK_TOOLS } from "./resourceLinks";
 import type { ResourceLinkKind } from "./resourceLinks";
+import { recordedModule, type FeaturePluginRecord } from "./programLinks";
 import { moduleIdFromUrl } from "./qtestUrl";
 import { cleanLine } from "./text";
 import { currentAuthor } from "./user";
@@ -1271,6 +1272,21 @@ export async function saveQtestModule(dataDir: string, fileName: string, module:
   const next = setQtestModule(loaded.doc, module);
   if (next !== loaded.doc) await saveFeatureDoc(dataDir, name, next, loaded.heads);
   return featureView(dataDir, name, content);
+}
+
+/**
+ * Save what a plugin keeps on a feature (./programLinks.ts
+ * featurePluginRecord), document-only like the qTest module it stands for
+ * today: what the SDK offers, so a plugin does not name the field. Throws
+ * for a plugin the document has no place for.
+ */
+export async function saveFeaturePluginRecord(
+  dataDir: string,
+  fileName: string,
+  plugin: string,
+  record: FeaturePluginRecord,
+): Promise<FeatureView> {
+  return saveQtestModule(dataDir, fileName, recordedModule(plugin, record));
 }
 
 /**

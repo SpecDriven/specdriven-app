@@ -48,6 +48,7 @@ import { safeId as secretSafeId } from "./sources";
 import {
   asPlugin,
   createImportReaders,
+  createLinkClaims,
   createRouteRegistry,
   createSessionParts,
   createShellPaths,
@@ -73,12 +74,14 @@ export const shell = createShellPaths();
 export const sync = createSyncHooks();
 export const sessionParts = createSessionParts();
 export const importReaders = createImportReaders();
+export const linkClaims = createLinkClaims();
 host.provide("routes", routes);
 host.provide("shell", shell);
 host.provide("sync", sync);
 host.provide("search", { add: addSearchScope });
 host.provide("sessions", sessionParts);
 host.provide("importReaders", importReaders);
+host.provide("linkClaims", linkClaims);
 host.provide("agents", agents);
 host.provide("ai", ai);
 // The AI service's routes (src/plugins/builtin/ai, specs/agents/ai-service
