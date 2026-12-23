@@ -160,3 +160,10 @@ export type {
 export { pageFolderClient } from "../builtin/shared/page-folder/client";
 export type { PageFolderClientOptions } from "../builtin/shared/page-folder/client";
 export type { PageTab as PageFolderTab } from "../../frontend/pages/pages";
+// What the `tasks` plugin adds to its pages: a chip in a page's header, the
+// page's markdown read and written with its metadata lines, and how an
+// estimate of a page's time is written on it.
+export type { PageChipProps } from "../../frontend/pages/PagesPane";
+export { parsePage as parseFolderPage, serializePage as serializeFolderPage } from "../../server/parser";
+export type { MarkdownPage as FolderPage } from "../../server/parser";
+export { formatEstimate, parseEstimate } from "../../server/estimate";

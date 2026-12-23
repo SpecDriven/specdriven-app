@@ -1320,10 +1320,6 @@ export function App() {
   const activeTab = pluginView ? (barTabs.find((t) => t.id === pluginView.tab) ?? null) : null;
   /** Ticks with the tabs' stores, so titles read through them stay current. */
   const tabsTick = useTabStores(barTabs);
-  // Google Calendar (specs/app/tasks.feature.md "Add task to Google
-  // Calendar"): the Settings switch behind every task's calendar chip, as
-  // the Settings dialog's row shows it; the tasks plugin reads it too.
-  const [googleCalendarOn, setGoogleCalendarOn] = useState(false);
   /** Which sidebar tab is open — Specs or a plugin's; remembered. */
   const [sidebarTab, setSidebarTab] = useState<SidebarTab | null>(readSidebarTab);
   /**
@@ -1371,7 +1367,6 @@ export function App() {
   const [settingsFeatureFlagsDraft, setSettingsFeatureFlagsDraft] = useState(false);
   const [settingsScenarioPolarityDraft, setSettingsScenarioPolarityDraft] = useState(false);
   const [settingsGithubAccountDraft, setSettingsGithubAccountDraft] = useState(false);
-  const [settingsGoogleCalendarDraft, setSettingsGoogleCalendarDraft] = useState(false);
   const [settingsSyncDraft, setSettingsSyncDraft] = useState(DEFAULT_SYNC_SERVER_URL);
   /** The Settings switch: off saves an empty url, which turns live sync off. */
   const [settingsSyncOnDraft, setSettingsSyncOnDraft] = useState(false);
@@ -1540,9 +1535,6 @@ export function App() {
         setPlugins(Array.isArray(state.plugins) ? state.plugins : []);
         setPluginSources(Array.isArray(state.pluginSources) ? state.pluginSources : []);
         setPluginMarketplaces(Array.isArray(state.pluginMarketplaces) ? state.pluginMarketplaces : []);
-        if (typeof state.googleCalendar === "boolean") {
-          setGoogleCalendarOn(state.googleCalendar);
-        }
         setSyncServerUrl(typeof state.syncServerUrl === "string" ? state.syncServerUrl : null);
         setCanChooseFolder(Boolean(state.canChooseFolder));
         setCanOpenWindows(Boolean(state.canOpenWindows));
@@ -3318,7 +3310,6 @@ export function App() {
     setSettingsFeatureFlagsDraft(featureFlags);
     setSettingsScenarioPolarityDraft(scenarioPolarity);
     setSettingsGithubAccountDraft(githubAccount);
-    setSettingsGoogleCalendarDraft(googleCalendarOn);
     setSettingsSyncDraft(syncServerUrl ?? DEFAULT_SYNC_SERVER_URL);
     setSettingsSyncOnDraft(syncServerUrl !== null);
     setSettingsError(null);
@@ -3530,10 +3521,8 @@ export function App() {
     agentChat.applyState(data);
     await syncClientPlugins(data.plugins, { demo: Boolean(data.demo), settings: data });
     setSettingsPayload(data);
-    // The mounted ones follow the other switches they read — the tasks'
-    // calendar chip follows Google Calendar's, say.
+    // The mounted ones follow the other settings they read.
     client.emit("settings/changed", data);
-    setGoogleCalendarOn(data.googleCalendar === true);
     setSyncServerUrl(typeof data.syncServerUrl === "string" ? data.syncServerUrl : null);
     setGitAccess(typeof data.gitAccess === "string" ? data.gitAccess : null);
     setCliGitAvailable(Boolean(data.cliGitAvailable));
@@ -3794,19 +3783,6 @@ export function App() {
     next.splice(i, 1);
     next.splice(j, 0, id);
     return setProfile(next);
-  };
-
-  // Google Calendar (specs/app/tasks.feature.md "Add task to Google
-  // Calendar"): switched on, every task's header carries the calendar chip;
-  // off, the chip goes and nothing else changes — the estimates already on
-  // tasks stay in their files.
-  const toggleGoogleCalendar = async (on: boolean) => {
-    setSettingsGoogleCalendarDraft(on);
-    if (!(await patchSettings({ googleCalendar: on }))) {
-      setSettingsGoogleCalendarDraft(!on);
-      return;
-    }
-    setGoogleCalendarOn(on);
   };
 
   /** The Git access the radios show; the account sign-in only while its switch is on. */
@@ -5844,28 +5820,6 @@ export function App() {
               role="switch"
               checked={settingsAssignmentsDraft}
               onChange={(e) => void toggleAssignments(e.target.checked)}
-            />
-            <span className="switch-track" aria-hidden="true" />
-          </span>
-        </label>
-        {/* Google Calendar (specs/app/tasks.feature.md "Add task to
-            Google Calendar"): opt-in — a calendar chip on every task
-            that estimates it and opens a prefilled event. */}
-        <label className="settings-row">
-          <span className="settings-row-label">
-            Google Calendar
-            <span className="settings-row-hint">
-              {settingsGoogleCalendarDraft
-                ? "An Add to calendar button on every task: an estimate of the time it takes, proposed by Claude when the CLI is on PATH, and a prefilled Google Calendar event. Nothing is sent to Google until you confirm the event there."
-                : "Tasks have no calendar button."}
-            </span>
-          </span>
-          <span className="switch">
-            <input
-              type="checkbox"
-              role="switch"
-              checked={settingsGoogleCalendarDraft}
-              onChange={(e) => void toggleGoogleCalendar(e.target.checked)}
             />
             <span className="switch-track" aria-hidden="true" />
           </span>

@@ -96,7 +96,7 @@ Settings → AI keeps, and a change is kept there.
 | [jiraWikiImport.ts](../../src/server/jiraWikiImport.ts) | `import.propose` |
 | [intentExtraction.ts](../../src/server/intentExtraction.ts) | `extract.draft`, and `extract.link` for linking the tests |
 | [intentRefine.ts](../../src/server/intentRefine.ts) | `extract.refine` |
-| [estimate.ts](../../src/server/estimate.ts) | `tasks.estimate`, no longer Claude only |
+| [estimate.ts](../../src/plugins/builtin/tasks/server/estimate.ts) | `tasks.estimate`, no longer Claude only |
 
 `canEstimate` in [api.ts](../../src/server/api.ts) asks the service. The
 dialogs [ImportFromJiraWikiDialog.tsx](../../src/frontend/ImportFromJiraWikiDialog.tsx)

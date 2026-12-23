@@ -28,7 +28,6 @@ import {
   normalizeProjectManagement,
   normalizeProjectManagementTool,
   normalizePublishExternalLinks,
-  normalizeGoogleCalendar,
   normalizeScenarioPreviewLines,
   normalizeOpenTestsInIdea,
   normalizeGhostty,
@@ -225,7 +224,6 @@ import {
   PERMISSION_MODES,
 } from "./agentTypes";
 import { agents } from "../plugins/host/agents";
-import { canEstimate } from "./estimate";
 import { directoryExists, fileExists } from "./fsx";
 import { FilesError, readFileText } from "./files";
 import { filesErrorResponse, filesHandlers, type RepoHandler } from "./filesRoutes";
@@ -1272,8 +1270,6 @@ async function stateFields(state: SpecDrivenState) {
     // the cached indexes (src/plugins/host/autoInstall.ts); the pane
     // offers them. None for a hosted worker or the demo.
     agentOffers: isHostedMode() || isDemoMode() ? [] : await agentOffers(state as Record<string, unknown>, agentIds()),
-    // Whether some agent answers one no-tools turn (src/server/estimate.ts).
-    canEstimate: await canEstimate(),
     // The models each agent offers (src/server/agentModels.ts), keyed by
     // agent id, from the data repo's .specdriven/<agent>-models.json files — what
     // the model dropdowns choose from. A hosted worker runs no agents.
@@ -1298,7 +1294,6 @@ async function stateFields(state: SpecDrivenState) {
     // git repository with an index"): the git urls Settings → Plugins lists.
     pluginMarketplaces: marketplaceEntries(profileSection(state)),
     ...legacyFields(readProfile(state as Record<string, unknown>, profileManifests).enabled, profileManifests),
-    googleCalendar: normalizeGoogleCalendar(state.googleCalendar),
     syncServerUrl: state.syncServerUrl ?? null,
     // Recent folder list (specs/ui/ui.feature.md "Recent folder list"):
     // most recent first, the current folder included, at most 10.
@@ -1436,7 +1431,6 @@ function readOnlyFields() {
     canOpenGhostty: false,
     canOpenClaudeDesktop: false,
     canChooseFolder: false,
-    canEstimate: false,
     codeGen: false,
     agents: [],
     agentOffers: [],
@@ -1565,7 +1559,6 @@ const putState: Handler = async (req) => {
     models?: boolean;
     testing?: boolean;
     issues?: boolean;
-    googleCalendar?: boolean;
     syncServerUrl?: string | null;
   };
   if (
@@ -1604,14 +1597,13 @@ const putState: Handler = async (req) => {
     body.tasks === undefined &&
     body.models === undefined &&
     body.testing === undefined &&
-    body.googleCalendar === undefined &&
     body.issues === undefined &&
     body.syncServerUrl === undefined
   ) {
     return json(
       {
         error:
-          "dataRepo, openCodeRepo, forgetCodeRepo, reloadFrequencySeconds, scenarioPreviewLines, autosaveIntervalSeconds, gitEngine, gitAccess, signedCommitRepos, showTestLinks, openTestsInIdea, ghostty, specsMcp, projectManagement, projectManagementTool, publishExternalLinks, ahaLinks, figmaLinks, qtestLinks, jiraEnabled, confluenceEnabled, codeGen, codeGenTarget, deletePublished, assignments, featureFlags, scenarioPolarity, githubAccount, plugins, pluginSettings, roadmap, tasks, notebook, models, testing, googleCalendar, issues or syncServerUrl is required",
+          "dataRepo, openCodeRepo, forgetCodeRepo, reloadFrequencySeconds, scenarioPreviewLines, autosaveIntervalSeconds, gitEngine, gitAccess, signedCommitRepos, showTestLinks, openTestsInIdea, ghostty, specsMcp, projectManagement, projectManagementTool, publishExternalLinks, ahaLinks, figmaLinks, qtestLinks, jiraEnabled, confluenceEnabled, codeGen, codeGenTarget, deletePublished, assignments, featureFlags, scenarioPolarity, githubAccount, plugins, pluginSettings, roadmap, tasks, notebook, models, testing, issues or syncServerUrl is required",
       },
       400,
     );
@@ -2102,16 +2094,6 @@ const putState: Handler = async (req) => {
   const nowOn = (id: string) => enabled.includes(id) && !before.includes(id);
   if (nowOn("roadmap")) turnedOn.push(ROADMAP);
   if (nowOn("tasks")) turnedOn.push(TASKS);
-  // Google Calendar (specs/app/tasks.feature.md "Add task to Google
-  // Calendar"): opt-in — an absent key when off. Nothing to make: the
-  // estimate lands on the task's own page, and the event on Google's side.
-  if (body.googleCalendar !== undefined) {
-    if (typeof body.googleCalendar !== "boolean") {
-      return json({ error: "googleCalendar must be a boolean" }, 400);
-    }
-    if (body.googleCalendar) state.googleCalendar = true;
-    else delete state.googleCalendar;
-  }
   // Websocket document sync (specs/datastore/automerge-store.feature.md):
   // opt-in, empty or null turns it off — the default, stored as an absent key.
   let syncServerChanged = false;

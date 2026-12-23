@@ -11,8 +11,8 @@ import { handleApi, reloader } from "../src/server/api";
 import { agents } from "../src/plugins/host/agents";
 import type { OneShotRequest, OneShotResult } from "../src/plugins/host/agents";
 import type { Disposer } from "../src/plugins/kernel";
-import { estimatePrompt, minutesFromResult } from "../src/server/estimate";
-import { writeState } from "../src/server/state";
+import { estimatePrompt, minutesFromResult } from "../src/plugins/builtin/tasks/server/estimate";
+import { readState, writeState } from "../src/server/state";
 import { syncPlugins } from "../src/plugins/host/loader";
 import { fakeProvider } from "./helpers/fakeAgent";
 
@@ -212,4 +212,40 @@ test("an agent exiting without an answer is 502, and the prompt asks for minutes
   expect(((await res.json()) as { error: string }).error).toContain("without an answer");
   expect(estimatePrompt({ name: "Ship v2", body: "" })).toContain("(no further description)");
   expect(estimatePrompt({ name: "", body: "x" })).toContain("Task: (untitled)");
+});
+
+/** The tasks' own switches, as Settings → Tasks reads and sets them. */
+async function switches(body?: unknown): Promise<{ status: number; data: Record<string, unknown> }> {
+  const res = (await handleApi(
+    new Request("http://localhost/api/tasks-settings", {
+      ...(body === undefined ? {} : { method: "PUT", body: JSON.stringify(body) }),
+    }),
+  ))!;
+  return { status: res.status, data: (await res.json()) as Record<string, unknown> };
+}
+
+test("the Google Calendar switch the app kept is taken over once, and stays off when switched off", async () => {
+  // `googleCalendar: true` is where the app kept it before the plugin did.
+  expect((await switches()).data).toEqual({ googleCalendar: true });
+  expect((await readState(root)).pluginSettings?.tasks).toEqual({ googleCalendar: true });
+
+  expect((await switches({ googleCalendar: false })).data).toEqual({ googleCalendar: false });
+  // The app's own key is still in the file, and no longer counts.
+  expect((await readState(root)).googleCalendar).toBe(true);
+  expect((await switches()).data).toEqual({ googleCalendar: false });
+  expect((await estimate()).status).toBe(404);
+
+  expect((await switches({ googleCalendar: true })).status).toBe(200);
+  expect((await estimate()).status).toBe(200);
+});
+
+test("the Google Calendar setting is off unless explicitly turned on", async () => {
+  await writeState({ dataRepo: data, tasks: true }, root);
+  expect((await switches()).data).toEqual({ googleCalendar: false });
+  for (const body of [{ googleCalendar: "true" }, {}, null]) {
+    expect((await switches(body)).status).toBe(400);
+  }
+  expect((await switches()).data).toEqual({ googleCalendar: false });
+  await writeState({ dataRepo: data, tasks: true, googleCalendar: "true" as unknown as boolean }, root);
+  expect((await switches()).data).toEqual({ googleCalendar: false });
 });

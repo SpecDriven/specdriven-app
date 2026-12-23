@@ -1,20 +1,19 @@
 // A special folder's pane and sidebar (specs/app/roadmap.feature.md, specs
 // /app/tasks.feature.md, specs/app/engineering-notebook.feature.md): the open
 // page's markdown, edited and autosaved like the README, with the header its
-// folder gives it — the "Assigned" chip a feature has, a task's Done button
-// and calendar chip, a notebook entry's kind, supersession, author and date —
-// and the folder's page list with its New button and per-row menu. Rendered
+// folder gives it — the "Assigned" chip a feature has, a task's Done button,
+// a notebook entry's kind, supersession, author and date, and the chips a
+// plugin adds — and the folder's page list with its New button and per-row menu. Rendered
 // by the roadmap, tasks and notebook plugins through their shared factory
 // (src/plugins/builtin/shared/page-folder/client.tsx); App.tsx knows
 // none of it.
 
-import { useEffect, useRef, useState, type MouseEvent } from "react";
+import { useEffect, useRef, useState, type ComponentType, type MouseEvent } from "react";
 import {
   Archive,
   ArchiveRestore,
   ArrowDown,
   ArrowUp,
-  CalendarPlus,
   Check,
   CheckCircle2,
   ChevronRight,
@@ -34,22 +33,12 @@ import {
 import type { ArchivedListing, PageListing, ProjectListing } from "../../server/pages";
 import type { ProjectMember } from "../../server/members";
 import { parsePage, serializePage } from "../../server/parser";
-import {
-  formatEstimate,
-  fromLocalInput,
-  googleCalendarUrl,
-  localInputValue,
-  nextQuarterHour,
-  parseEstimate,
-} from "../../server/calendar";
 import type { Navigate, PromptWithChoice, TabApp } from "../../plugins/client/tabs";
 import { pageLink, type PageRoute } from "../../plugins/builtin/shared/page-folder/route";
-import { AddToCalendarForm, type EstimateProposal } from "../AddToCalendarForm";
 import { Breadcrumbs } from "../Breadcrumbs";
 import { MarkdownEditor } from "../MarkdownEditor";
 import { Menu } from "../Menu";
 import { NewFolderIcon } from "../ActionIcons";
-import { Popover } from "../Popover";
 import { PageSkeleton } from "../Skeleton";
 import { SaveIndicator, toast } from "../Toasts";
 import { pushHint, useSyncProblem } from "../syncProblem";
@@ -111,6 +100,21 @@ export interface OpenPageHandle {
   reload(): Promise<void>;
 }
 
+/** What a chip a plugin adds to a page's header is given (PageFolderClientOptions.chips). */
+export interface PageChipProps {
+  /** The page as the header shows it: its name, its assignment, its estimate. */
+  page: PageListing;
+  /** The page's markdown as the editor holds it, unsaved edits included. */
+  text: string;
+  /** The page's own path in the app, without the site it is served from. */
+  link: string;
+  /**
+   * Write the page's markdown, in turn with the autosave, and show what was
+   * stored. `what` names the change when it could not be saved. Whether it was.
+   */
+  save(text: string, what: string): Promise<boolean>;
+}
+
 /**
  * The open page's editor. Keyed by the file name where it is rendered, so
  * another page starts afresh: its own autosave baseline, and a save of the
@@ -125,6 +129,7 @@ export function PagePane({
   reloadKey,
   navigate,
   onHandle,
+  Chips,
 }: {
   tab: PageTab;
   store: PagesStore;
@@ -136,9 +141,11 @@ export function PagePane({
   reloadKey: number;
   navigate: Navigate<PageRoute>;
   onHandle: (handle: OpenPageHandle | null) => void;
+  /** The plugin's own chips in the header; not on a project's page. */
+  Chips?: ComponentType<PageChipProps>;
 }) {
   const { pages: folderPages, supersededBy } = usePages(store);
-  const { googleCalendar, canEstimate, readOnly } = usePageSettings();
+  const { readOnly } = usePageSettings();
   const syncProblem = useSyncProblem();
   const link = pageLink(fileName);
   /** The page's listing (name, assignment, …) and what its editor holds. */
@@ -172,14 +179,6 @@ export function PagePane({
   const [entryKindSaving, setEntryKindSaving] = useState(false);
   const [entryKindMenuOpen, setEntryKindMenuOpen] = useState(false);
   const [entrySupersedesMenuOpen, setEntrySupersedesMenuOpen] = useState(false);
-  /** A task's calendar chip (specs/app/tasks.feature.md): the popover, the
-      estimate as typed, where it came from, and the start. */
-  const [calendarOpen, setCalendarOpen] = useState(false);
-  const [estimateText, setEstimateText] = useState("");
-  const [estimateProposal, setEstimateProposal] = useState<EstimateProposal>("manual");
-  const [startLocal, setStartLocal] = useState("");
-  const estimateAbort = useRef<AbortController | null>(null);
-
   /** Read the page into the editor, dropping what it held. */
   const load = async (): Promise<void> => {
     const res = await fetch(`/api/${tab.folder}/${encodeURIComponent(fileName)}`).catch(() => null);
@@ -398,104 +397,6 @@ export function PagePane({
   };
 
   /**
-   * Write the task's estimate (specs/app/tasks.feature.md "Add task to
-   * Google Calendar"): the page's `**Estimate:** 1h 30m` line, written the
-   * same way the assignment and the Done marker are, so the chip and the
-   * next visit to the calendar start from it.
-   */
-  const saveEstimate = async (minutes: number) => {
-    if (!page || text === null) return;
-    if ((page.estimate ?? 0) === minutes) return;
-    const { estimate: _was, ...rest } = parsePage(text);
-    const next = serializePage({ ...rest, estimate: minutes });
-    if (await saveMeta(next, "estimate")) {
-      toast.success(`Estimated at ${formatEstimate(minutes)} — saved locally.`);
-    }
-  };
-
-  /**
-   * Open the calendar chip's form: the estimate already on the task, else
-   * one proposed by Claude when the CLI is there, else an empty field with
-   * the presets; and the next quarter hour as the start.
-   */
-  const openCalendar = () => {
-    if (!page) return;
-    estimateAbort.current?.abort();
-    setStartLocal(localInputValue(nextQuarterHour(new Date())));
-    setCalendarOpen(true);
-    if (page.estimate) {
-      setEstimateText(formatEstimate(page.estimate));
-      setEstimateProposal("stored");
-      return;
-    }
-    setEstimateText("");
-    if (!canEstimate) {
-      setEstimateProposal("manual");
-      return;
-    }
-    setEstimateProposal("loading");
-    const abort = new AbortController();
-    estimateAbort.current = abort;
-    void (async () => {
-      try {
-        const res = await fetch(`/api/tasks/${encodeURIComponent(page.fileName)}/estimate`, {
-          method: "POST",
-          signal: abort.signal,
-        });
-        const data = (await res.json().catch(() => ({}))) as { minutes?: unknown; error?: string };
-        if (abort.signal.aborted) return;
-        if (res.ok && typeof data.minutes === "number") {
-          setEstimateText(formatEstimate(data.minutes));
-          setEstimateProposal("claude");
-          return;
-        }
-        if (data.error) toast.error(data.error);
-        setEstimateProposal("manual");
-      } catch (e) {
-        if (abort.signal.aborted) return;
-        toast.error(`Could not ask Claude for an estimate: ${(e as Error).message}`);
-        setEstimateProposal("manual");
-      }
-    })();
-  };
-
-  const closeCalendar = () => {
-    estimateAbort.current?.abort();
-    estimateAbort.current = null;
-    setCalendarOpen(false);
-  };
-
-  // The Google Calendar switch turned off takes the open form with it.
-  useEffect(() => {
-    if (!googleCalendar) closeCalendar();
-  }, [googleCalendar]);
-  useEffect(() => () => estimateAbort.current?.abort(), []);
-
-  /** The link was followed: keep the estimate on the task, and close. */
-  const submitCalendar = () => {
-    const minutes = parseEstimate(estimateText);
-    if (minutes !== null) void saveEstimate(minutes);
-    closeCalendar();
-  };
-
-  /** The prefilled event for the task, or null until the form makes one. */
-  const calendarUrl = (): string | null => {
-    if (!page || text === null) return null;
-    const minutes = parseEstimate(estimateText);
-    const start = fromLocalInput(startLocal);
-    if (minutes === null || start === null) return null;
-    const shared = shareUrl(link);
-    const body = parsePage(text).body.trim();
-    const excerpt = body.length > 300 ? `${body.slice(0, 300)}…` : body;
-    return googleCalendarUrl({
-      title: page.name,
-      start,
-      minutes,
-      details: excerpt ? `${excerpt}\n\n${shared}` : shared,
-    });
-  };
-
-  /**
    * An entry's kind chip (specs/app/engineering-notebook.feature.md): the
    * header changes it, never a hand edit of the metadata line. Saved through
    * the page's document like the Done marker, so the editor's text and the
@@ -609,7 +510,7 @@ export function PagePane({
           )}
         </div>
       </header>
-      {!readOnly && (app.assignments || tab.done || tab.dated) && (
+      {!readOnly && (app.assignments || tab.done || tab.dated || (Chips && !project)) && (
         <div className="props">
           {project && (
             <span className="chip muted project-progress">
@@ -743,44 +644,8 @@ export function PagePane({
               {page.done ? "Done" : "Mark done"}
             </button>
           )}
-          {/* The calendar chip (specs/app/tasks.feature.md "Add task to
-              Google Calendar"): the task's estimate, or the invitation to
-              make one and put the task on the calendar. Tasks only, and only
-              with the Google Calendar switch on. */}
-          {tab.calendar && googleCalendar && !project && (
-            <span className="chip-anchor calendar-anchor">
-              <button
-                type="button"
-                className={`chip page-estimate${page.estimate ? " has-estimate" : " muted"}`}
-                aria-haspopup="dialog"
-                aria-expanded={calendarOpen}
-                onClick={() => (calendarOpen ? closeCalendar() : openCalendar())}
-              >
-                <CalendarPlus size={14} aria-hidden="true" />
-                {page.estimate ? formatEstimate(page.estimate) : "Add to calendar"}
-              </button>
-              <Popover
-                open={calendarOpen}
-                onClose={closeCalendar}
-                label="Add this task to Google Calendar"
-                className="chip-popover"
-                containerSelector=".calendar-anchor"
-              >
-                {calendarOpen && (
-                  <AddToCalendarForm
-                    estimateText={estimateText}
-                    onEstimateChange={setEstimateText}
-                    startLocal={startLocal}
-                    onStartChange={setStartLocal}
-                    proposal={estimateProposal}
-                    url={calendarUrl()}
-                    onSubmit={submitCalendar}
-                    onCancel={closeCalendar}
-                  />
-                )}
-              </Popover>
-            </span>
-          )}
+          {/* The plugin's own: a task's calendar chip. */}
+          {Chips && !project && <Chips page={page} text={text} link={link} save={saveMeta} />}
           {app.assignments && !tab.dated && (
             <span className="chip-anchor page-assignee-anchor">
               <button
@@ -870,9 +735,7 @@ export async function newPageFlow(
         : `Use folder/name to create inside a subfolder of ${tab.folder}.`,
     placeholder: tab.dated
       ? "A spec change lands before the code"
-      : tab.folder === "tasks"
-        ? "Ship v2"
-        : "Pricing",
+      : (tab.placeholder ?? "Pricing"),
     confirmLabel: tab.dated ? "Create entry" : `Create ${tab.noun}`,
     ...(tab.dated
       ? {
@@ -1471,6 +1334,7 @@ export function PagesSidebar({
                   : "";
               return (
                 <SidebarRow
+                  key={page.fileName}
                   href={pageLink(page.fileName)}
                   active={here}
                   level={dir ? 2 : 1}

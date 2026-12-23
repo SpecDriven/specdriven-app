@@ -483,7 +483,7 @@ test("a special folder's tab opens its first page, and is a list to pick from", 
         { id: "tasks", enabled: true },
         { id: "notebook", enabled: true },
       ],
-      { demo: false, settings: { googleCalendar: true, canEstimate: false } },
+      { demo: false, settings: {} },
     );
     expect(tabs.list().map((t) => [t.id, t.shortcut])).toEqual([
       ["tasks", "g t"],
@@ -521,10 +521,10 @@ test("a special folder's tab opens its first page, and is a list to pick from", 
     ]);
     expect(tasksTab.palette!.commands).toBeUndefined();
 
-    // The Google Calendar switch reaches the tasks' header as it flips.
-    expect(pageSettings.get().googleCalendar).toBe(true);
-    client.emit("settings/changed", { googleCalendar: false });
-    expect(pageSettings.get().googleCalendar).toBe(false);
+    // The read-only switch reaches the pages as it flips.
+    client.emit("settings/changed", { readOnly: true });
+    expect(pageSettings.get().readOnly).toBe(true);
+    client.emit("settings/changed", {});
 
     await syncClientPlugins([]);
     expect(tabs.list()).toEqual([]);

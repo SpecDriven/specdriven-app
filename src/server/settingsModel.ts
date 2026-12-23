@@ -283,10 +283,9 @@ export interface SpecDrivenState {
   /** @deprecated See `roadmap`. */
   testing?: boolean;
   /**
-   * Google Calendar (specs/app/tasks.feature.md "Add task to Google
-   * Calendar"): an "Add to calendar" button on every task that estimates the
-   * task and opens a prefilled Google Calendar event; absent means OFF. Off,
-   * no task carries the button and the estimate route is closed.
+   * The tasks' Google Calendar switch, from before the tasks plugin kept it
+   * in its own settings (`pluginSettings.tasks.googleCalendar`, copied from
+   * here once); nothing else reads it.
    */
   googleCalendar?: boolean;
   /** @deprecated See `roadmap`. */
@@ -463,12 +462,6 @@ export function normalizeScenarioPolarity(value: unknown): boolean {
 /** Effective GitHub-account setting: OFF unless explicitly turned on
     (specs/app/user-info-settings.feature.md). */
 export function normalizeGithubAccount(value: unknown): boolean {
-  return value === true;
-}
-
-/** Effective Google Calendar setting: OFF unless explicitly turned on —
-    opt-in like the other modules (specs/app/tasks.feature.md). */
-export function normalizeGoogleCalendar(value: unknown): boolean {
   return value === true;
 }
 

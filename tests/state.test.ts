@@ -1,3 +1,4 @@
+// The settings file, and what each of its settings is when the file does not say.
 import { test, expect, beforeEach, afterEach } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -9,7 +10,6 @@ import {
   needsDataRepo,
   normalizeCodeGen,
   normalizeCodeGenTarget,
-  normalizeGoogleCalendar,
   normalizeScenarioPreviewLines,
   settingsDirectory,
   DEFAULT_SCENARIO_PREVIEW_LINES,
@@ -272,14 +272,4 @@ test("another project's package.json does not count as the app's checkout", asyn
   expect(await isAppCheckout(dir)).toBe(false);
   await Bun.write(join(dir, "package.json"), "not json");
   expect(await isAppCheckout(dir)).toBe(false);
-});
-
-// The Google Calendar switch (specs/app/tasks.feature.md "Add task to Google
-// Calendar"): opt-in like the tasks folder, so a settings file that never
-// mentions it means off.
-test("the Google Calendar setting is off unless explicitly turned on", () => {
-  expect(normalizeGoogleCalendar(undefined)).toBe(false);
-  expect(normalizeGoogleCalendar("true")).toBe(false);
-  expect(normalizeGoogleCalendar(false)).toBe(false);
-  expect(normalizeGoogleCalendar(true)).toBe(true);
 });
