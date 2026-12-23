@@ -20,9 +20,6 @@ import specs, { hasSpecs } from "./specs/host";
 import { manifest as specsManifest } from "./specs/manifest";
 import tasks from "./tasks/host";
 import { manifest as tasksManifest } from "./tasks/manifest";
-import tests from "./tests/host";
-import { manifest as testsManifest } from "./tests/manifest";
-import { readTesting } from "./tests/server/testing";
 import { NOTEBOOK, ROADMAP, TASKS, pageFiles, type PageFolder } from "../../server/pages";
 
 export interface HostPlugin {
@@ -43,12 +40,6 @@ export interface HostPlugin {
 const hasPages = (kind: PageFolder) => async (dataDir: string) =>
   (await pageFiles(dataDir, kind.folder)).length > 0;
 
-/** Whether the test management module holds a case or a plan. */
-async function hasTests(dataDir: string): Promise<boolean> {
-  const { cases, plans } = await readTesting(dataDir);
-  return cases.length > 0 || plans.length > 0;
-}
-
 export const builtinHostPlugins: HostPlugin[] = [
   // Specs: the tab's switch; its routes are the core's.
   { manifest: specsManifest, plugin: specs, hasData: hasSpecs },
@@ -57,7 +48,6 @@ export const builtinHostPlugins: HostPlugin[] = [
   { manifest: tasksManifest, plugin: tasks, hasData: hasPages(TASKS) },
   { manifest: notebookManifest, plugin: notebook, hasData: hasPages(NOTEBOOK) },
   { manifest: issuesManifest, plugin: issues },
-  { manifest: testsManifest, plugin: tests, hasData: hasTests },
   { manifest: selfFixManifest, plugin: selfFix },
   // The folder's code repository: nothing of its own in the data folder.
   { manifest: projectManifest, plugin: project },

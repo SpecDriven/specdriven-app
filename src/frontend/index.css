@@ -10009,8 +10009,8 @@ button.agent-ref-offer:hover {
 }
 
 /* ---- Tables of a tab's pane: the GitHub issues, "Fix this app", and the
-   Tests plugin's plans and cases, which first had them (its other styles are
-   its own: src/plugins/builtin/tests/ui/styles.ts) ---- */
+   Tests plugin's plans and cases, which first had them (a marketplace plugin,
+   it brings its other styles) ---- */
 .tests-body {
   display: flex;
   flex-direction: column;
