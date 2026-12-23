@@ -4,6 +4,12 @@ What changed in each release of SpecDriven, newest first. `bun run bump` writes
 each version's section from the pull requests merged since the version before
 it ([docs/releasing.md](docs/releasing.md)).
 
+## v0.1.342 — 2026-12-22
+
+- A plugin that takes React's default export loads again ([#605](https://github.com/SpecDriven/specdriven-app/pull/605))
+- Roadmap is a marketplace plugin, and no longer part of the app ([#604](https://github.com/SpecDriven/specdriven-app/pull/604))
+- The token socket test's worker stays up, and an early hang-up reads as no token ([#603](https://github.com/SpecDriven/specdriven-app/pull/603))
+
 ## v0.1.341 — 2026-12-22
 
 - The hosted app runs the server half of chosen plugins ([#602](https://github.com/SpecDriven/specdriven-app/pull/602))
