@@ -153,3 +153,10 @@ export type {
   TestPlan,
   TestPlanExecution,
 } from "../../server/automerge/schema";
+// The tab of a plugin that shows one of the app's folders of markdown pages
+// (the `roadmap` plugin): the page list, the editor, the palette's search and
+// the store behind them, from what the tab is called and what its pages can
+// do. The other half is `pageFolderHost` of `@specdriven/host`.
+export { pageFolderClient } from "../builtin/shared/page-folder/client";
+export type { PageFolderClientOptions } from "../builtin/shared/page-folder/client";
+export type { PageTab as PageFolderTab } from "../../frontend/pages/pages";

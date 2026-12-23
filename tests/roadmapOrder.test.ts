@@ -1,7 +1,6 @@
 // specs/app/roadmap.feature.md "Reorder roadmap pages": the roadmap keeps its
-// pages in an order of its own, as the tasks do (tests/taskOrder.test.ts has
-// the order file, merging and folders) — Move up and Move down step a page
-// one place, the next-to-last page down to the bottom included.
+// pages in an order of its own, as the tasks do (tests/taskOrder.test.ts has the
+// order file, merging and folders), stepped by Move up and Move down.
 
 import { test, expect, beforeEach, afterEach } from "bun:test";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -12,7 +11,8 @@ import { PAGE_ORDER_FILE, parseOrder } from "../src/server/pageOrder";
 import { ROADMAP, listPages, movePage } from "../src/server/pages";
 import { writeState } from "../src/server/state";
 import { syncPlugins } from "../src/plugins/host/loader";
-import { ROADMAP_TAB, stepPlacement } from "../src/frontend/pages/pages";
+import { stepPlacement } from "../src/frontend/pages/pages";
+import { ROADMAP_TAB } from "../src/plugins/builtin/roadmap/tab";
 import { stopServers } from "./helpers/fixtures";
 
 let root: string;
