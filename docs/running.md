@@ -26,7 +26,7 @@ bun run start          # no hot reload
 bun run dev:electron   # desktop shell; expects `bun run dev` in another terminal
 bun run demo           # public self-resetting demo, see deployment-modes.md
 bun run dev:hosted     # multi-user gateway, see deployment-modes.md
-bun test               # the test suite
+bun run test           # the test suite, on half the cores
 bun run typecheck      # tsc --noEmit
 ```
 
@@ -139,9 +139,29 @@ Logs, tracing and the in-app log viewer are described in
 ## Tests
 
 ```sh
-bun test                      # whole suite
+bun run test                  # whole suite, the files spread over half the cores
 bun test tests/parser.test.ts # one file
+bun test                      # whole suite in one process, one file after another
 ```
+
+`bun run test` ([scripts/test.ts](../scripts/test.ts)) is
+`bun test --parallel=<half the cores> --timeout=20000`: the test files go to
+worker processes, and every file runs in a fresh global, so a file never sees
+what an earlier one left behind. Arguments go through to `bun test`
+(`bun run test tests/sync --bail`). On a 12-core Mac the suite takes about a
+minute and a half that way and close to five in one process.
+
+- Half the cores, so that two suites can run at once, as two sessions in two
+  worktrees do: on every core each, a few tests that wait on the clock ran
+  out of time. On CI (`CI` set) every core is used.
+- 20 s a test: beside the others a test that works outside the process (git,
+  a spawned server) takes about three times as long as alone, and which ones
+  pass Bun's 5 s limit changes from run to run. A timeout written on a test
+  still wins, and `bun test <file>` keeps 5 s.
+
+A server a test starts listens on 127.0.0.1
+([tests/helpers/preload.ts](../tests/helpers/preload.ts)): one that listens on
+every address can be given a port another worker's server holds.
 
 Tests live under [tests/](../tests) and run against the server and frontend
 modules directly — no browser. The git tests do start a server: a loopback

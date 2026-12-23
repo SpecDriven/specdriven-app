@@ -26,7 +26,9 @@ Default to using Bun instead of Node.js.
 
 ## Testing
 
-Use `bun test` to run tests.
+Use `bun run test` to run the whole suite: the test files run in worker
+processes on half the cores, each file in a fresh global (scripts/test.ts).
+Use `bun test <file>` for one file.
 
 ```ts#index.test.ts
 import { test, expect } from "bun:test";

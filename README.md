@@ -54,7 +54,7 @@ hand are in [docs/installation.md](docs/installation.md).
 
 ```sh
 bun install
-bun test               # run the test suite
+bun run test           # run the test suite
 bun run dev            # web app at http://localhost:3000, hot reload
 bun run dev:electron   # (run in a separate shell instance) Electron-based desktop shell on top of the running dev server
 

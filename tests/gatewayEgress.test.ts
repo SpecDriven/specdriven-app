@@ -135,6 +135,10 @@ test("the proxy holds a limited number of connections at once, and closes one it
       const socket = net.connect(proxy.port, "127.0.0.1");
       held.push(socket);
       results.push(opened(socket));
+      // A hundred at a time: the system queues only so many connections the
+      // proxy has not accepted yet (128 on macOS) and drops the rest, which a
+      // busy machine showed as 129 let in.
+      if (i % 100 === 99) await Promise.all(results.slice(-100));
     }
     const letIn = (await Promise.all(results)).filter(Boolean).length;
     expect(letIn).toBeGreaterThan(200);

@@ -27,7 +27,7 @@
     "test:desktop": "bun scripts/crash-test-desktop.ts",
     "bump": "bun scripts/bump-version.ts",
     "prune-branches": "bun scripts/prune-branches.ts",
-    "test": "bun test",
+    "test": "bun scripts/test.ts",
     "typecheck": "tsc --noEmit -p ."
   },
   "devDependencies": {
