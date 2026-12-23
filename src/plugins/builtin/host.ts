@@ -6,8 +6,6 @@
 import type { Context, Plugin } from "../kernel";
 import type { PluginManifest } from "../manifest";
 import type { HostConfig } from "../host/loader";
-import importSpecs from "./import-specs/host";
-import { manifest as importSpecsManifest } from "./import-specs/manifest";
 import issues from "./issues/host";
 import { manifest as issuesManifest } from "./issues/manifest";
 import notebook from "./notebook/host";
@@ -24,8 +22,8 @@ import tasks from "./tasks/host";
 import { manifest as tasksManifest } from "./tasks/manifest";
 import tests from "./tests/host";
 import { manifest as testsManifest } from "./tests/manifest";
+import { readTesting } from "./tests/server/testing";
 import { NOTEBOOK, ROADMAP, TASKS, pageFiles, type PageFolder } from "../../server/pages";
-import { readTesting } from "../../server/testing";
 
 export interface HostPlugin {
   manifest: PluginManifest;
@@ -63,9 +61,6 @@ export const builtinHostPlugins: HostPlugin[] = [
   { manifest: selfFixManifest, plugin: selfFix },
   // The folder's code repository: nothing of its own in the data folder.
   { manifest: projectManifest, plugin: project },
-  // Importing specifications from Jira, Confluence and Aha!: no tab, nothing
-  // of its own in the data folder.
-  { manifest: importSpecsManifest, plugin: importSpecs },
   // The coding agents are marketplace plugins (specs/agents/agent-plugins
   // .feature.md): the app installs them where it finds their commands
   // (src/plugins/host/autoInstall.ts).

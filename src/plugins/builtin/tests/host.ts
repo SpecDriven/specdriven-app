@@ -1,13 +1,20 @@
 // The test management module's host half (specs/app/tests.feature.md): the
 // module's cases, plans and executions, all in one Automerge document
-// (src/server/testing.ts), on routes that exist only while the plugin is
+// (./server/testing.ts), on routes that exist only while the plugin is
 // mounted — so "the server refuses the module's requests while the switch
 // is off" needs no per-route check. One read returns the whole module; each
 // write returns the entity it touched, for the client to merge in.
 
-import type { Context, Plugin } from "../../kernel";
-import type { DataAccess } from "../../host/services";
-import { bodyOf, json, type Handler, type Params } from "../../../server/http";
+import {
+  getCurrentUser,
+  json,
+  requestBody,
+  type Context,
+  type DataAccess,
+  type Handler,
+  type Params,
+  type Plugin,
+} from "../../sdk/host";
 import {
   NotFoundError,
   createCase,
@@ -21,9 +28,8 @@ import {
   updateCase,
   updateExecution,
   updatePlan,
-} from "../../../server/testing";
-import { getCurrentUser } from "../../../server/user";
-import { manifest } from "./manifest";
+} from "./server/testing";
+import { PLUGIN_ID } from "./ids";
 
 type DirHandler = (dir: string, req: Request, params: Params) => Response | Promise<Response>;
 
@@ -41,7 +47,7 @@ const guarded =
     });
 
 const plugin: Plugin<Context> = {
-  name: manifest.id,
+  name: PLUGIN_ID,
   inject: ["routes", "data"],
   apply(ctx) {
     const routes = ctx.need("routes");
@@ -52,10 +58,10 @@ const plugin: Plugin<Context> = {
     add("GET", "/api/tests", async (dir) => json(await readTesting(dir)));
 
     add("POST", "/api/tests/cases", async (dir, req) =>
-      json({ case: await createCase(dir, await bodyOf(req)) }, 201),
+      json({ case: await createCase(dir, await requestBody(req)) }, 201),
     );
     add("PUT", "/api/tests/cases/:id", async (dir, req, params) =>
-      json({ case: await updateCase(dir, params.id ?? "", await bodyOf(req)) }),
+      json({ case: await updateCase(dir, params.id ?? "", await requestBody(req)) }),
     );
     add("DELETE", "/api/tests/cases/:id", async (dir, _req, params) => {
       await deleteCase(dir, params.id ?? "");
@@ -63,10 +69,10 @@ const plugin: Plugin<Context> = {
     });
 
     add("POST", "/api/tests/plans", async (dir, req) =>
-      json({ plan: await createPlan(dir, await bodyOf(req)) }, 201),
+      json({ plan: await createPlan(dir, await requestBody(req)) }, 201),
     );
     add("PUT", "/api/tests/plans/:id", async (dir, req, params) =>
-      json({ plan: await updatePlan(dir, params.id ?? "", await bodyOf(req)) }),
+      json({ plan: await updatePlan(dir, params.id ?? "", await requestBody(req)) }),
     );
     add("DELETE", "/api/tests/plans/:id", async (dir, _req, params) => {
       await deletePlan(dir, params.id ?? "");
@@ -78,10 +84,10 @@ const plugin: Plugin<Context> = {
       return json({ execution: await startExecution(dir, params.id ?? "", body) }, 201);
     });
     add("PUT", "/api/tests/executions/:id", async (dir, req, params) =>
-      json({ execution: await updateExecution(dir, params.id ?? "", await bodyOf(req)) }),
+      json({ execution: await updateExecution(dir, params.id ?? "", await requestBody(req)) }),
     );
     add("PUT", "/api/tests/executions/:id/results/:caseId", async (dir, req, params) => {
-      const body = await bodyOf(req);
+      const body = await requestBody(req);
       // Who recorded it: the git author when known, else the signed-in login,
       // else the OS user (specs/user-info-settings.feature.md).
       const user = await getCurrentUser();

@@ -8,21 +8,23 @@
 // — take the snapshot as an argument, so they test without a DOM or a server.
 
 import { useSyncExternalStore } from "react";
-import type { FeatureListing } from "../server/features";
-import type { ProjectMember } from "../server/members";
-import type {
-  CasePriority,
-  CaseResult,
-  ResultStatus,
-  SpecRef,
-  TestCase,
-  TestPlan,
-  TestPlanExecution,
-} from "../server/automerge/schema";
+import {
+  SPECS_FOLDER,
+  featurePath,
+  scenarioPath,
+  toast,
+  type CasePriority,
+  type CaseResult,
+  type FeatureListing,
+  type ProjectMember,
+  type ResultStatus,
+  type SpecRef,
+  type TestCase,
+  type TestPlan,
+  type TestPlanExecution,
+} from "../../../sdk/client";
+import { testsPath, type TestsRoute } from "../route";
 import type { TestingView } from "../server/testing";
-import { toast } from "./Toasts";
-import { SPECS_FOLDER, featurePath, scenarioPath } from "./route";
-import { testsPath, type TestsRoute } from "../plugins/builtin/tests/route";
 
 export type {
   CasePriority,
@@ -231,7 +233,7 @@ const byCreated = (a: { createdAt: string }, b: { createdAt: string }) =>
 
 /**
  * The store with one entity replaced or added, in the server's order: cases
- * and plans oldest first, executions newest first (src/server/testing.ts).
+ * and plans oldest first, executions newest first (../server/testing.ts).
  */
 export function applyEntity(
   store: TestingStore,
@@ -409,19 +411,6 @@ export function refKeyOf(ref: SpecRef): string {
 export function assignableMembers(members: ProjectMember[], assigned?: string): ProjectMember[] {
   if (!assigned || members.some((m) => m.name === assigned)) return members;
   return [...members, { name: assigned }];
-}
-
-/** "Sep 5, 14:02" — for run rows and result cells. */
-export function formatWhen(iso: string | undefined): string {
-  if (!iso) return "";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleString(undefined, {
-    month: "short",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
 }
 
 /** The window title's tail for a view, or "" for the lists. */

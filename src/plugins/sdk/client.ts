@@ -127,3 +127,29 @@ export type { AhaRecordKind, AhaRecordRef } from "../../server/ahaUrl";
 // The pause between a plugin's calls to a site: what a Settings field saves
 // for what was typed, held to the range a pause may be.
 export { MAX_PAUSE_SECONDS, pauseSecondsFromDraft } from "../../server/callPause";
+// A tab with a list, an editor and a pane of its own (the `tests` plugin):
+// the Markdown editor, the sidebar's sections and rows, a popover, the status
+// glyphs, how typed text is saved, a link to share, and the urls of a feature
+// and its scenarios.
+export { MarkdownEditor } from "../../frontend/MarkdownEditor";
+export { Popover } from "../../frontend/Popover";
+export { ProgressRing, StatusIcon } from "../../frontend/StatusIcon";
+export { SectionAction, SidebarSection } from "../../frontend/SidebarSection";
+export { SidebarRow } from "../../frontend/SidebarRow";
+export { listKeyDown, useRevealActive } from "../../frontend/sidebarList";
+export { isTypingTarget } from "../../frontend/shortcuts";
+export { shareUrl } from "../../frontend/shareLink";
+export { useSpellCheck } from "../../frontend/spellCheckPref";
+export { pushHint, useSyncProblem } from "../../frontend/syncProblem";
+export { formatWhen } from "../../frontend/formatWhen";
+export { SPECS_FOLDER, scenarioPath } from "../../frontend/route";
+export { cleanLine, cleanText } from "../../server/text";
+export type {
+  CasePriority,
+  CaseResult,
+  ResultStatus,
+  SpecRef,
+  TestCase,
+  TestPlan,
+  TestPlanExecution,
+} from "../../server/automerge/schema";

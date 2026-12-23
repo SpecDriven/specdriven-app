@@ -21,7 +21,7 @@ import {
 import type { TestingDoc } from "../../src/server/automerge/schema";
 import { setGitEngine } from "../../src/server/git";
 import { syncDataDir } from "../../src/server/reload";
-import { createCase, createPlan, readTesting } from "../../src/server/testing";
+import { createCase, createPlan, readTesting } from "../../src/plugins/builtin/tests/server/testing";
 import { git, stopServers, twoClones } from "../helpers/fixtures";
 
 let root: string;

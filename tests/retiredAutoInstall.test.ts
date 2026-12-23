@@ -4,7 +4,7 @@
 // specs/jira-integration/jira-plugin.feature.md "An app that had Jira on
 // installs it from the marketplace", specs/external-links/confluence-wiki
 // .feature.md "An app that had Confluence on installs it from the
-// marketplace"): qTest, Jira and Confluence left the app for the
+// marketplace"): qTest, Jira, Confluence and Import specs left the app for the
 // marketplace, so an app that finds one on in a profile — a folder's list,
 // or `qtestLinks: true` / `jiraEnabled: true` / `confluenceEnabled: true`
 // from before plugins — and not installed installs it at start, once,
@@ -195,6 +195,19 @@ test("Confluence on from when it was built in — by its old switch, or on a fol
   const both = fakes();
   const pair = await ensureRetiredPlugins({ jiraEnabled: true, confluenceEnabled: true }, both.persist, both.deps);
   expect([...pair.installed].sort()).toEqual(["confluence", "jira"]);
+});
+
+test("Import specs is installed where a folder's list names it, not where it was switched off or never was", async () => {
+  const listed: MarketplacePlugin[] = [...rows, { name: "import-specs", source: "./plugins/import-specs", description: "Import specs" }];
+  const start = async (repos: Record<string, unknown>) => {
+    const f = fakes({ indexes: async () => [{ entry: market, plugins: listed }] });
+    const result = await ensureRetiredPlugins({ dataRepo: "/a", plugins: { format: 2, repos } }, f.persist, f.deps);
+    return result.installed;
+  };
+  // As 0.1.334 to 0.1.338 left the list: it had switched itself on.
+  expect(await start({ "/a": { enabled: ["specs", "import-specs"], autoEnabled: ["import-specs"] } })).toEqual(["import-specs"]);
+  expect(await start({ "/a": { enabled: ["specs"], autoEnabled: ["import-specs"] } })).toEqual([]);
+  expect(await start({ "/a": { enabled: ["specs"] } })).toEqual([]);
 });
 
 /** A built-in everyone had, gone to the marketplace. */

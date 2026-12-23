@@ -260,11 +260,9 @@ test("the state says read-only, names the repo and no one signed in", async () =
     plugins: { format: number; repos: Record<string, { enabled: string[]; checked?: boolean; autoEnabled?: string[] }> };
   };
   expect(stored.plugins.format).toBe(PROFILE_FORMAT);
-  // Import specs, which switches itself on in a folder, is marked as done
-  // there, so it stays off.
   expect(stored.plugins.repos[stored.dataRepo]).toEqual({
     enabled: ["specs", "roadmap", "event-model"],
-    autoEnabled: ["import-specs"],
+    autoEnabled: [],
   });
 });
 

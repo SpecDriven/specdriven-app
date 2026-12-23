@@ -5,15 +5,15 @@
 // dispose. App.tsx knows none of this; it renders the registered tab.
 
 import { FlaskConical } from "lucide-react";
-import type { Context, Plugin } from "../../kernel";
-import type { TabPlugin } from "../../client/tabs";
-import { TestsPane, TestsSidebar, newCaseFlow, newPlanFlow } from "../../../frontend/TestsPane";
-import { searchTests, testing, testingState, testsKey, testsTitle } from "../../../frontend/testing";
-import { manifest } from "./manifest";
+import type { Context, Plugin, TabPlugin } from "../../sdk/client";
+import { PLUGIN_ID } from "./ids";
 import { parseTestsRoute, testsPath, type TestsRoute } from "./route";
+import { TestsPane, TestsSidebar, newCaseFlow, newPlanFlow } from "./ui/TestsPane";
+import { searchTests, testing, testingState, testsKey, testsTitle } from "./ui/store";
+import { TESTS_CSS } from "./ui/styles";
 
 const tab: TabPlugin<TestsRoute> = {
-  id: manifest.id,
+  id: PLUGIN_ID,
   title: "Tests",
   icon: FlaskConical,
   order: 60,
@@ -49,7 +49,7 @@ const tab: TabPlugin<TestsRoute> = {
   palette: {
     group: "Tests",
     // The Tests tab searches the module's own store: the server's full-text
-    // index knows only markdown (src/frontend/testing.ts searchTests).
+    // index knows only markdown (./ui/store.ts searchTests).
     search: (query) =>
       searchTests(query, testingState()).map((hit) => ({
         id: `tests:${hit.kind}:${hit.id}`,
@@ -81,10 +81,19 @@ const tab: TabPlugin<TestsRoute> = {
 };
 
 const plugin: Plugin<Context> = {
-  name: manifest.id,
+  name: PLUGIN_ID,
   inject: ["tabs"],
   async apply(ctx) {
     ctx.effect(() => ctx.need("tabs").add(tab as TabPlugin));
+    if (typeof document !== "undefined") {
+      ctx.effect(() => {
+        const style = document.createElement("style");
+        style.dataset.plugin = PLUGIN_ID;
+        style.textContent = TESTS_CSS;
+        document.head.appendChild(style);
+        return () => style.remove();
+      });
+    }
     // Switched off, or the data folder gone: forget everything.
     ctx.effect(() => () => testing.reset());
     ctx.on("data/changed", async () => {

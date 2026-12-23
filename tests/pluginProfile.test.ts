@@ -73,7 +73,7 @@ test("a settings file with the old switches is rewritten as the profile on start
   await applyStartupState();
 
   const file = await settingsFile();
-  expect(file.plugins).toEqual({ enabled: ["specs", "roadmap", "tests", "self-fix", "import-specs"], format: 2 });
+  expect(file.plugins).toEqual({ enabled: ["specs", "roadmap", "tests", "self-fix"], format: 2 });
   for (const key of ["testing", "roadmap", "notebook", "tasks", "models", "issues"]) {
     expect(key in file).toBe(false);
   }
@@ -87,7 +87,6 @@ test("a settings file with the old switches is rewritten as the profile on start
     ["roadmap", true],
     ["tests", true],
     ["self-fix", true],
-    ["import-specs", true],
     ["tasks", false],
     ["notebook", false],
     ["issues", false],
@@ -108,7 +107,6 @@ test("a fresh install shows Specs alone without a settings write", async () => {
     ["tests", false],
     ["self-fix", false],
     ["project", false],
-    ["import-specs", false],
   ]);
 });
 
@@ -132,19 +130,17 @@ test("each data folder keeps its own plugins, and a new one shows Specs alone", 
   ]);
   expect(matchApi("GET", "/api/tests")).not.toBeNull();
 
-  // A new folder, with nothing in it: Specs alone, recorded as looked at —
-  // and the import, which switches itself on in every folder.
+  // A new folder, with nothing in it: Specs alone, recorded as looked at.
   res = await put({ dataRepo: b });
   expect(((await res.json()) as StateBody).plugins.filter((p) => p.enabled).map((p) => p.id)).toEqual([
     "specs",
-    "import-specs",
   ]);
   expect(matchApi("GET", "/api/tests")).toBeNull();
   expect((await settingsFile()).plugins).toEqual({
     format: 2,
     repos: {
-      [a]: { enabled: ["specs", "tests", "issues"], checked: true, autoEnabled: ["import-specs"] },
-      [b]: { enabled: ["specs", "import-specs"], checked: true, autoEnabled: ["import-specs"] },
+      [a]: { enabled: ["specs", "tests", "issues"], checked: true },
+      [b]: { enabled: ["specs"], checked: true },
     },
   });
   await put({ testing: true });
@@ -160,8 +156,8 @@ test("each data folder keeps its own plugins, and a new one shows Specs alone", 
   expect((await settingsFile()).plugins).toEqual({
     format: 2,
     repos: {
-      [a]: { enabled: ["specs", "tests", "issues"], checked: true, autoEnabled: ["import-specs"] },
-      [b]: { enabled: ["specs", "import-specs", "tests"], checked: true, autoEnabled: ["import-specs"] },
+      [a]: { enabled: ["specs", "tests", "issues"], checked: true },
+      [b]: { enabled: ["specs", "tests"], checked: true },
     },
   });
 });
@@ -173,12 +169,11 @@ test("an older device-wide list carries over to the folder that is open", async 
   await applyStartupState();
   // The list is from before Specs was a plugin, when every folder had it:
   // it goes first, and the file says its lists name it from here on.
-  // The import switches itself on beside it, once.
-  const auto = { enabled: ["specs", "roadmap", "import-specs"], autoEnabled: ["import-specs"] };
+  const auto = { enabled: ["specs", "roadmap"] };
   expect((await settingsFile()).plugins).toEqual({ format: 2, repos: { [a]: auto } });
   expect(
     (await state()).plugins.filter((p) => p.enabled).map((p) => p.id),
-  ).toEqual(["specs", "roadmap", "import-specs"]);
+  ).toEqual(["specs", "roadmap"]);
   // The page asking for its state is the folder being opened: looked at, once.
   expect((await settingsFile()).plugins).toEqual({
     format: 2,
@@ -196,11 +191,11 @@ test("an older file with a folder but no plugin list keeps the Notebook on in th
   await applyStartupState();
   expect((await settingsFile()).plugins).toEqual({
     format: 2,
-    repos: { [a]: { enabled: ["specs", "notebook", "self-fix", "import-specs"] } },
+    repos: { [a]: { enabled: ["specs", "notebook", "self-fix"] } },
   });
   expect(
     (await state()).plugins.filter((p) => p.enabled).map((p) => p.id),
-  ).toEqual(["specs", "notebook", "self-fix", "import-specs"]);
+  ).toEqual(["specs", "notebook", "self-fix"]);
 });
 
 // The list carried over names the plugins that switch themselves on already,
@@ -211,19 +206,15 @@ test("a self-enabling plugin an older file's list carried over stays off once sw
   await mkdir(a);
   await writeState({ reloadFrequencySeconds: 0, dataRepo: a }, root);
   await applyStartupState();
-  const kept = ["specs", "notebook", "self-fix", "import-specs"];
+  const kept = ["specs", "notebook", "self-fix"];
   const res = await put({ plugins: { enabled: kept } });
   expect(((await res.json()) as StateBody).plugins.filter((p) => p.enabled).map((p) => p.id)).toEqual(kept);
   await applyStartupState();
   expect(await enabledIds()).toEqual(kept);
 });
 
-// Installed, it is on by its manifest's default before anything switches it
-// on for itself, so nothing is recorded until it goes off: that has to be
-// recorded for it as for a built-in, or the next start turns it back on.
-test("an installed self-enabling plugin stays off once switched off", async () => {
-  const a = join(root, "repo-a");
-  await mkdir(a);
+/** An installed plugin that switches itself on in every folder. */
+async function installPal(): Promise<void> {
   const pal = join(home, "plugins", "pal");
   await mkdir(join(pal, "dist"), { recursive: true });
   await writeFile(
@@ -236,6 +227,15 @@ test("an installed self-enabling plugin stays off once switched off", async () =
     }),
   );
   await writeFile(join(pal, "dist", "client.js"), `export default { name: "pal", apply() {} };`);
+}
+
+// Installed, it is on by its manifest's default before anything switches it
+// on for itself, so nothing is recorded until it goes off: that has to be
+// recorded for it as for a built-in, or the next start turns it back on.
+test("an installed self-enabling plugin stays off once switched off", async () => {
+  const a = join(root, "repo-a");
+  await mkdir(a);
+  await installPal();
   await writeState({ reloadFrequencySeconds: 0, dataRepo: a }, root);
   await applyStartupState();
   const on = await enabledIds();
@@ -245,6 +245,26 @@ test("an installed self-enabling plugin stays off once switched off", async () =
   expect((await put({ plugins: { enabled: kept } })).status).toBe(200);
   await applyStartupState();
   expect(await enabledIds()).toEqual(kept);
+});
+
+// Its list was made before the plugin was there: the plugin goes on once, and
+// the folder remembers it, so switched off it stays off.
+test("a folder whose list is from before an installed self-enabling plugin gets it on, and a later switch-off holds", async () => {
+  const a = join(root, "repo-a");
+  await mkdir(a);
+  await writeState(
+    { reloadFrequencySeconds: 0, dataRepo: a, plugins: { format: 2, repos: { [a]: { enabled: ["specs", "tests"], checked: true } } } },
+    root,
+  );
+  await applyStartupState();
+  expect(await enabledIds()).toEqual(["specs", "tests"]);
+  await installPal();
+  await applyStartupState();
+  expect(await enabledIds()).toEqual(["specs", "tests", "pal"]);
+
+  expect((await put({ plugins: { enabled: ["specs", "tests"] } })).status).toBe(200);
+  await applyStartupState();
+  expect(await enabledIds()).toEqual(["specs", "tests"]);
 });
 
 // The file this app writes when it records a folder says it keeps
@@ -257,11 +277,11 @@ test("a folder picked in this app still shows Specs alone after a restart", asyn
   expect((await put({ dataRepo: a })).status).toBe(200);
   const stored = {
     format: 2,
-    repos: { [a]: { enabled: ["specs", "import-specs"], checked: true, autoEnabled: ["import-specs"] } },
+    repos: { [a]: { enabled: ["specs"], checked: true } },
   };
   expect((await settingsFile()).plugins).toEqual(stored);
   await applyStartupState();
-  expect((await state()).plugins.filter((p) => p.enabled).map((p) => p.id)).toEqual(["specs", "import-specs"]);
+  expect((await state()).plugins.filter((p) => p.enabled).map((p) => p.id)).toEqual(["specs"]);
   expect((await settingsFile()).plugins).toEqual(stored);
 });
 
@@ -323,7 +343,7 @@ test("Specs is listed first as a built-in plugin, and switching it off holds acr
   expect(rows.find((p) => p.id === "specs")).toMatchObject({ enabled: false, active: false });
   expect((await settingsFile()).plugins).toEqual({
     format: 2,
-    repos: { [a]: { enabled: ["notebook"], checked: true, autoEnabled: ["import-specs"] } },
+    repos: { [a]: { enabled: ["notebook"], checked: true } },
   });
   // The spec routes are the core's: they answer with the tab hidden.
   expect(matchApi("GET", "/api/features")).not.toBeNull();
@@ -410,7 +430,6 @@ test("a folder of notebook entries opens on the Notebook alone, and one with spe
   expect(res.status).toBe(200);
   expect(((await res.json()) as StateBody).plugins.filter((p) => p.enabled).map((p) => p.id)).toEqual([
     "notebook",
-    "import-specs",
   ]);
   expect(matchApi("GET", "/api/notebook")).not.toBeNull();
 
@@ -418,7 +437,6 @@ test("a folder of notebook entries opens on the Notebook alone, and one with spe
   expect(((await res.json()) as StateBody).plugins.filter((p) => p.enabled).map((p) => p.id)).toEqual([
     "specs",
     "notebook",
-    "import-specs",
   ]);
 
   // The choice is made once: Specs switched on by hand in the first folder
@@ -440,9 +458,9 @@ test("a folder used before the check is looked at once, its tasks go on and its 
   // A list from before Specs was a plugin, with Tasks switched off by hand.
   await writeState({ reloadFrequencySeconds: 0, dataRepo: a, plugins: { repos: { [a]: { enabled: ["self-fix"] } } } }, root);
   await applyStartupState();
-  expect(await enabledIds()).toEqual(["self-fix", "import-specs", "tasks"]);
+  expect(await enabledIds()).toEqual(["self-fix", "tasks"]);
   expect((await settingsFile()).plugins).toEqual({
     format: 2,
-    repos: { [a]: { enabled: ["self-fix", "import-specs", "tasks"], checked: true, autoEnabled: ["import-specs"] } },
+    repos: { [a]: { enabled: ["self-fix", "tasks"], checked: true } },
   });
 });

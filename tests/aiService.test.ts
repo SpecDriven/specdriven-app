@@ -401,26 +401,26 @@ test("the routes read the picks and keep them in the settings file", async () =>
   expect(before.default).toBeNull();
   // The app's own features are declared: each a row of Settings → AI.
   expect(before.uses.map((u) => u.id)).toEqual(
-    expect.arrayContaining(["tasks.estimate", "import.propose", "extract.draft", "extract.link", "extract.refine"]),
+    expect.arrayContaining(["tasks.estimate", "extract.draft", "extract.link", "extract.refine"]),
   );
   expect(before.uses.find((u) => u.id === "tasks.estimate")?.resolved).toEqual({ connection: "agent:claude", label: "Claude" });
 
   const put = await api("PUT", {
     default: { connection: "agent:codex" },
-    uses: { "import.propose": { connection: "agent:claude", model: "claude-sonnet-5-5" } },
+    uses: { "extract.draft": { connection: "agent:claude", model: "claude-sonnet-5-5" } },
   });
   expect(put.status).toBe(200);
   const after = (await put.json()) as AiDescription;
   expect(after.default).toEqual({ connection: "agent:codex" });
   expect(after.uses.find((u) => u.id === "tasks.estimate")?.resolved).toEqual({ connection: "agent:codex", label: "Codex" });
-  expect(after.uses.find((u) => u.id === "import.propose")?.override).toEqual({
+  expect(after.uses.find((u) => u.id === "extract.draft")?.override).toEqual({
     connection: "agent:claude",
     model: "claude-sonnet-5-5",
   });
   const state = (await readState(root)) as Record<string, unknown>;
   expect((state.pluginSettings as Record<string, unknown>).ai).toEqual({
     default: { connection: "agent:codex" },
-    uses: { "import.propose": { connection: "agent:claude", model: "claude-sonnet-5-5" } },
+    uses: { "extract.draft": { connection: "agent:claude", model: "claude-sonnet-5-5" } },
   });
 
   const bad = await api("PUT", { default: { connection: "agent:pi" } });

@@ -8,7 +8,7 @@ import { afterEach, beforeAll, expect, test } from "bun:test";
 import { folderActions, visibleFolderActions, type FolderActionContext } from "../src/plugins/client/folderActions";
 import { client, syncClientPlugins } from "../src/plugins/client/loader";
 // Built-in plugins another test file mounted stay mounted in this process
-// (Import specs adds folder items, a feature dialog and commands); start
+// (one may add folder items, a feature dialog and commands); start
 // from none, so the registries hold only this file's fixtures.
 beforeAll(() => syncClientPlugins([]));
 
