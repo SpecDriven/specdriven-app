@@ -2,7 +2,10 @@
 # A deterministic PATH for every test file: git, but never the machine's own
 # gh — it must not authenticate anything or answer for a test's stub gh
 # (git-operations.md: the GitHub CLI is a Git access the user picks).
-preload = ["./tests/helpers/preload.ts"]
+# First of all, before anything of the app is imported, the nested package
+# copies the lockfile does not name are removed from node_modules
+# (tests/helpers/staleModules.ts).
+preload = ["./tests/helpers/preloadModules.ts", "./tests/helpers/preload.ts"]
 # Only the app's own tests: a desktop crash test (bun run test:desktop) leaves
 # the plugins it auto-installs, their .ts tests included, under dist/.
 root = "tests"

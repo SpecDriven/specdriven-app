@@ -50,9 +50,24 @@ export interface GatewayToken {
 const SOCKET_WAIT_MS = 5_000;
 const ANSWER_TIMEOUT_MS = 40_000;
 
-function askOnce(socketPath: string, repo: string): Promise<GatewayToken> {
+/** What asking needs of a socket: node's, or a test's that is never opened. */
+export interface GatewaySocket {
+  setEncoding(encoding: "utf8"): unknown;
+  setTimeout(ms: number, onTimeout: () => void): unknown;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- node's own listeners take what their event brings
+  on(event: string, listener: (...args: any[]) => void): unknown;
+  write(text: string): unknown;
+  destroy(): unknown;
+}
+
+/** Opens the socket at a path. */
+export type GatewayConnect = (socketPath: string) => GatewaySocket;
+
+const connectSocket: GatewayConnect = (socketPath) => net.connect(socketPath);
+
+function askOnce(socketPath: string, repo: string, connect: GatewayConnect): Promise<GatewayToken> {
   return new Promise((resolve, reject) => {
-    const socket = net.connect(socketPath);
+    const socket = connect(socketPath);
     let text = "";
     const fail = (e: Error) => {
       socket.destroy();
@@ -85,11 +100,16 @@ function askOnce(socketPath: string, repo: string): Promise<GatewayToken> {
 }
 
 /** A token for `repo` (`owner/name`) from the gateway, or a thrown reason there is none. */
-export async function askGateway(socketPath: string, repo: string, waitMs = SOCKET_WAIT_MS): Promise<GatewayToken> {
+export async function askGateway(
+  socketPath: string,
+  repo: string,
+  waitMs = SOCKET_WAIT_MS,
+  connect: GatewayConnect = connectSocket,
+): Promise<GatewayToken> {
   const deadline = Date.now() + waitMs;
   for (;;) {
     try {
-      return await askOnce(socketPath, repo);
+      return await askOnce(socketPath, repo, connect);
     } catch (e) {
       const code = (e as NodeJS.ErrnoException).code;
       if ((code !== "ENOENT" && code !== "ECONNREFUSED") || Date.now() >= deadline) throw e;

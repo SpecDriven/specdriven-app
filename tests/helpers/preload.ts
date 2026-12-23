@@ -1,6 +1,7 @@
 // Runs before every test file (bunfig.toml). Pins PATH so the developer's
 // own gh installation cannot change which git engine the suite runs on
-// (tests/helpers/binPath.ts).
+// (tests/helpers/binPath.ts). Stale package copies are cleared before this
+// file's imports load anything (tests/helpers/preloadModules.ts).
 
 import { beforeEach } from "bun:test";
 import { mkdtempSync, writeFileSync } from "node:fs";
