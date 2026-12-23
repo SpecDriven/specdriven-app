@@ -13,10 +13,10 @@
 // dialog offers no choice and nothing can reach a real CLI.
 //
 // Plugins from the marketplace load too (specs/app/plugins.feature.md): at
-// start the demo installs the ones DEMO_MARKETPLACE_PLUGINS names — the
-// Event Models — from the SpecDriven marketplace into its own home, the way
-// Install does, and the profile lists them after the built-ins. Visitors
-// browse the marketplace but cannot install, update or remove anything.
+// start the demo installs the ones DEMO_MARKETPLACE_PLUGINS names from the
+// SpecDriven marketplace into its own home, the way Install does, and the
+// profile lists them after the built-ins. Visitors browse the marketplace
+// but cannot install, update or remove anything.
 
 import { cp, mkdir, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
@@ -48,11 +48,7 @@ function demoSource(): string {
  * Every optional module is on. A visitor has no reason to guess which
  * switches hide the rest of the app, and the demo dataset ships content for
  * each: roadmap and tasks pages, test cases, assignable members in
- * demo-data/project-settings.yaml, and the app repo's issues — and an
- * Event Model of the water damage claim (demo-data/models/claims/
- * home-claims/) for the Models plugin, which is not built in any more: the
- * demo installs it from the marketplace at start (installDemoPlugins) and
- * lists it here, so its tab shows as soon as it has loaded. The
+ * demo-data/project-settings.yaml, and the app repo's issues. The
  * exceptions are "Open test links in IntelliJ IDEA" (openTestsInIdea) and
  * "Open worktrees in Ghostty" (ghostty): each starts an app on the visitor's
  * own machine, which a hosted demo has no business doing and no server-side
@@ -62,10 +58,10 @@ function demoSource(): string {
  */
 /**
  * The marketplace plugins the demo installs at start, by the index row's
- * name in the marketplace and the id its manifest declares.
+ * name in the marketplace and the id its manifest declares. The Event Models
+ * are left out on purpose: the demo does not show them.
  */
 export const DEMO_MARKETPLACE_PLUGINS: readonly PreinstalledPlugin[] = [
-  { marketplace: "specdriven", name: "event-model", id: "event-model" },
   // qTest: a visitor who switches it on sees the link chips and fields; its
   // publishing offers nothing in the demo.
   { marketplace: "specdriven", name: "qtest", id: "qtest" },
