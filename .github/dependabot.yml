@@ -13,6 +13,14 @@ updates:
     cooldown:
       default-days: 7
     groups:
+      # The adapter depends on one exact automerge-repo version, so a bump of
+      # either alone installs a second copy and fails the type check. They
+      # move together; a group listed first takes its packages before the
+      # catch-all below. package.json pins both without a caret, and so does
+      # cloudflare/sync-server, which these pull requests do not reach: move
+      # it to the same version in the same pull request.
+      automerge-repo:
+        patterns: ["@automerge/automerge-repo*"]
       # One pull request a week for the routine bumps; majors stay separate
       # so a breaking change is reviewed on its own.
       minor-and-patch:
@@ -23,11 +31,20 @@ updates:
       # (Subduction) and has no adapter for the old. Live sync would no longer
       # reach older app releases or sync servers already running, so moving to
       # it is a migration of the app and cloudflare/sync-server together, not a
-      # version bump. Remove these two when that is done.
+      # version bump.
+      #
+      # Experimental builds of that work are published under 2.x numbers
+      # (2.6.0-subduction.49, 2.7.0-authors.1). Prerelease tags sort by name,
+      # so they look newer than 2.6.0-alpha.*, and they are not major updates.
+      # The ranges drop every prerelease from "authors" up to the release, and
+      # leave alpha builds and releases. Remove these two entries when the
+      # migration is done.
       - dependency-name: "@automerge/automerge-repo"
         update-types: ["version-update:semver-major"]
+        versions: [">= 2.6.0-authors, < 2.6.0", ">= 2.7.0-authors, < 2.7.0"]
       - dependency-name: "@automerge/automerge-repo-network-websocket"
         update-types: ["version-update:semver-major"]
+        versions: [">= 2.6.0-authors, < 2.6.0", ">= 2.7.0-authors, < 2.7.0"]
 
   # Keeps the SHA-pinned actions in .github/workflows current (the repository
   # requires SHA pinning, so a tag bump alone would not run).
