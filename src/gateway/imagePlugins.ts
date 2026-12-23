@@ -9,11 +9,17 @@
 // here. To update one, copy its new release's version and sha256 from
 // `plugins/<id>/release/releases.json` in SpecDriven/plugins, and a commit
 // there that holds the zip.
+//
+// A plugin with a server half needs `serverHalf: true` as well: that code runs
+// in every person's worker, with what a worker may do, so the row says that
+// this release's was read for it. The ids go into the folder's own list
+// (SERVER_HALVES_FILE), and a worker runs no other server half.
 
 import { createHash } from "node:crypto";
+import { mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { version as appVersion } from "../../package.json";
-import { readPluginFolder } from "../plugins/host/sources";
+import { SERVER_HALVES_FILE, readPluginFolder } from "../plugins/host/sources";
 import { unzipInto } from "../plugins/host/zip";
 
 export interface ImagePlugin {
@@ -22,6 +28,8 @@ export interface ImagePlugin {
   /** The commit of SpecDriven/plugins the zip is taken at. */
   commit: string;
   sha256: string;
+  /** This release has a server half, and it was reviewed to run in a worker. */
+  serverHalf?: true;
 }
 
 export const IMAGE_PLUGINS: readonly ImagePlugin[] = [
@@ -48,6 +56,7 @@ export async function installImagePlugins(
   plugins: readonly ImagePlugin[] = IMAGE_PLUGINS,
   get: (url: string) => Promise<Response> = (url) => fetch(url),
 ): Promise<void> {
+  const serverHalves: string[] = [];
   for (const plugin of plugins) {
     const name = `${plugin.id} ${plugin.version}`;
     const url = releaseUrl(plugin);
@@ -64,9 +73,19 @@ export async function installImagePlugins(
     if (manifest!.id !== plugin.id || manifest!.version !== plugin.version) {
       throw new Error(`${name} says it is ${manifest!.id} ${manifest!.version ?? "with no version"}`);
     }
-    if (manifest!.host || manifest!.src?.host) throw new Error(`${name} has a server half, which a hosted worker does not run`);
-    console.log(`${name} is in ${target}`);
+    const hasServerHalf = !!(manifest!.host || manifest!.src?.host);
+    if (hasServerHalf && !plugin.serverHalf) {
+      throw new Error(`${name} has a server half, and its row does not say serverHalf: a worker would refuse it`);
+    }
+    if (plugin.serverHalf) {
+      if (!manifest!.host) throw new Error(`${name} has no built server half, and its row says serverHalf`);
+      serverHalves.push(plugin.id);
+    }
+    console.log(`${name} is in ${target}${plugin.serverHalf ? ", its server half allowed" : ""}`);
   }
+  // Written even when it names none, and last: a build that failed allows nothing.
+  await mkdir(dir, { recursive: true });
+  await writeFile(join(dir, SERVER_HALVES_FILE), `${JSON.stringify(serverHalves)}\n`);
 }
 
 if (import.meta.main) {

@@ -5,8 +5,9 @@
 // data repo's `.specdriven/plugins`, which travels with a team's repo and is
 // trusted before its first load, and the paths the profile's `sources` name,
 // the vibe-coded plugin under development. A hosted worker reads one folder
-// and none of those: the one its image names (imagePluginsHome). Discovery reads each folder's
-// package.json and nothing else; the loader builds and mounts.
+// and none of those: the one its image names (imagePluginsHome). Discovery
+// reads each folder's package.json, and the image's list of server halves;
+// the loader builds and mounts.
 
 import { homedir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
@@ -27,6 +28,8 @@ export interface DiscoveredPlugin {
   install?: InstallRecord;
   /** Why the folder cannot load: no manifest, one the app refuses, a duplicate id. */
   error?: string;
+  /** The image's own list lets a hosted worker run this plugin's server half (imageServerHalves). */
+  serverHalfAllowed?: boolean;
 }
 
 /** `~/.specdriven`, or SPECDRIVEN_HOME (the tests' sandbox, the demo's root). */
@@ -48,6 +51,24 @@ export function pluginsHome(): string {
 export function imagePluginsHome(): string | null {
   const dir = process.env.SPECDRIVEN_IMAGE_PLUGINS?.trim();
   return dir && isAbsolute(dir) ? dir : null;
+}
+
+/**
+ * The file in the image's folder that names the plugins whose server half a
+ * hosted worker may run: a JSON list of ids, written as the image is built
+ * from the reviewed list in src/gateway/imagePlugins.ts. It lies beside the
+ * code it vouches for, which root owns and no worker can change.
+ */
+export const SERVER_HALVES_FILE = "server-halves.json";
+
+/** The ids SERVER_HALVES_FILE names; none when it is missing or is not a list. */
+async function imageServerHalves(image: string): Promise<Set<string>> {
+  try {
+    const ids: unknown = JSON.parse(await readFile(join(image, SERVER_HALVES_FILE), "utf8"));
+    return new Set(Array.isArray(ids) ? ids.filter((id): id is string => typeof id === "string") : []);
+  } catch {
+    return new Set();
+  }
 }
 
 /** Where the app keeps the halves it built, by plugin and revision. */
@@ -110,6 +131,10 @@ export async function discoverPlugins(opts: DiscoveryOptions): Promise<Discovere
       (await readPluginFolder(dir, "path", opts.appVersion)) ??
       ({ id: folderName(dir), dir, source: "path", error: `No package.json in ${dir}` } as const);
     found.push(plugin);
+  }
+  if (opts.image) {
+    const allowed = await imageServerHalves(opts.image);
+    for (const plugin of found) if (allowed.has(plugin.id)) plugin.serverHalfAllowed = true;
   }
   const seen = new Map<string, DiscoveredPlugin>();
   for (const plugin of found) {

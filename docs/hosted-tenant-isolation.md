@@ -177,8 +177,8 @@ the platform and are in force only where it is there.
 
 ### Plugins the image carries
 
-A worker runs no plugin's code. It can serve some, to the browser: the image
-may name a folder of its own in `SPECDRIVEN_IMAGE_PLUGINS`
+A worker loads no plugin a person or a repository brings. It loads the ones
+the image carries: the image may name a folder of its own in `SPECDRIVEN_IMAGE_PLUGINS`
 (`imagePluginsHome` in `src/plugins/host/sources.ts`), and a worker reads the
 plugins in that folder and in no other.
 
@@ -186,8 +186,15 @@ plugins in that folder and in no other.
   and outside every person's home. A worker can read it, as it reads the
   app's own code, and cannot change it. The plugin folders a person or a
   repository could write to are still never read.
-- **Browser halves only.** A plugin whose manifest names a server half is
-  refused, whatever else it holds, so nothing in the folder runs in a worker.
+- **A server half runs only where the image says so.** A plugin's server half
+  runs in the worker, with everything the worker may do: the person's files,
+  their git access, the proxy. So it needs the review a built-in's code gets.
+  A row in `src/gateway/imagePlugins.ts` says so with `serverHalf: true`, for
+  one release at one checksum, and building the image writes those ids into
+  `server-halves.json` in the plugins' folder. A plugin that is not in that
+  file is refused if its manifest names a server half, and its code is not
+  run. The worker's own limits (uid, Landlock, seccomp, the proxy) are around
+  the plugin as they are around the app. No plugin is named there yet.
 - **The page treats them as before.** Their script comes from this host and
   runs under the policy above, as a built-in's does. Row 10 is no wider: a
   worker under attack could already answer a plugin's url with its own script.
