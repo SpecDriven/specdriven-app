@@ -6,8 +6,8 @@
 import type { Context, Plugin } from "../kernel";
 import type { PluginManifest } from "../manifest";
 import type { HostConfig } from "../host/loader";
-import issues from "./issues/host";
-import { manifest as issuesManifest } from "./issues/manifest";
+import issues from "./github-issues/host";
+import { manifest as issuesManifest } from "./github-issues/manifest";
 import notebook from "./notebook/host";
 import { manifest as notebookManifest } from "./notebook/manifest";
 import project from "./project/host";

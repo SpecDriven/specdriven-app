@@ -8,9 +8,9 @@
 // snapshot as an argument, so they test without a DOM or a server.
 
 import { useSyncExternalStore } from "react";
+import { toast } from "../../../sdk/client";
+import { issuesPath, type IssuesRoute } from "../route";
 import type { GitHubRepo, Issue, IssueComment, IssueState } from "../server/issues";
-import { toast } from "./Toasts";
-import { issuesPath, type IssuesRoute } from "../plugins/builtin/issues/route";
 
 export type { GitHubRepo, Issue, IssueComment, IssueState };
 
@@ -183,7 +183,7 @@ export const issues = {
     }
   },
 
-  /** POST a new issue. A failure leaves the form's draft (src/frontend/issueDraft.ts) in place, and says so. */
+  /** POST a new issue. A failure leaves the form's draft (./issueDraft.ts) in place, and says so. */
   create(input: { title: string; body?: string }) {
     return attempt(async () => {
       const { issue } = await call<{ issue: Issue }>("/api/issues", {

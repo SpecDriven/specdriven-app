@@ -6,7 +6,7 @@
 import { compareVersions, type PluginManifest } from "../manifest";
 import type { ServiceMap } from "../requirements";
 import { manifest as ai } from "./ai/manifest";
-import { manifest as issues } from "./issues/manifest";
+import { manifest as issues } from "./github-issues/manifest";
 import { manifest as notebook } from "./notebook/manifest";
 import { manifest as project } from "./project/manifest";
 import { manifest as selfFix } from "./self-fix/manifest";

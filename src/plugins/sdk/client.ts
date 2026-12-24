@@ -172,3 +172,7 @@ export type { PageChipProps } from "../../frontend/pages/PagesPane";
 export { parsePage as parseFolderPage, serializePage as serializeFolderPage } from "../../server/parser";
 export type { MarkdownPage as FolderPage } from "../../server/parser";
 export { formatEstimate, parseEstimate } from "../../server/estimate";
+// What the Issues plugin adds to the above: markdown rendered as the preview
+// renders it, and the repository its issues are of.
+export { renderMarkdown } from "../../frontend/markdown";
+export type { GitHubRepo } from "../../server/repo";

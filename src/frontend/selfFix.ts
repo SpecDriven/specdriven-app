@@ -2,7 +2,7 @@
 // GET /api/self-fix says of the machine — whether a fix can start, and
 // which bundle the desktop booted — plus each fix as the pane opens it.
 // Module-level state read through useSyncExternalStore, like the issues
-// store (src/frontend/issues.ts). The pure helpers at the bottom — titles,
+// store (src/plugins/builtin/github-issues/ui/issues.ts). The pure helpers at the bottom — titles,
 // keys, the hints and banners — take the snapshot, so they test without a
 // DOM or a server.
 

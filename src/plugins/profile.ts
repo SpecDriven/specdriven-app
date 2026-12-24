@@ -78,10 +78,19 @@ function repoLists(state: State): Record<string, unknown> {
   return repos && typeof repos === "object" ? (repos as Record<string, unknown>) : {};
 }
 
+/** Plugins that changed their id: a list stored under the old one reads as naming the new one. */
+const RENAMED_PLUGINS = new Map([["issues", "github-issues"]]);
+
+/** A stored plugin id as the plugin is called now. */
+export function currentPluginId(id: string): string {
+  return RENAMED_PLUGINS.get(id) ?? id;
+}
+
 /** A stored list cleaned up: ids only, each once, in order; null for none. */
 function idList(value: unknown): string[] | null {
   if (!Array.isArray(value)) return null;
-  return dedupe(value.filter((id): id is string => typeof id === "string" && id.length > 0));
+  const ids = value.filter((id): id is string => typeof id === "string" && id.length > 0);
+  return dedupe(ids.map(currentPluginId));
 }
 
 /** The list a settings object stores for a data folder, or null for none. */

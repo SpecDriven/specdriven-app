@@ -3,8 +3,8 @@
 
 import type { Context, Plugin } from "../kernel";
 import type { PluginManifest } from "../manifest";
-import issues from "./issues/client";
-import { manifest as issuesManifest } from "./issues/manifest";
+import issues from "./github-issues/client";
+import { manifest as issuesManifest } from "./github-issues/manifest";
 import notebook from "./notebook/client";
 import { manifest as notebookManifest } from "./notebook/manifest";
 import project from "./project/client";

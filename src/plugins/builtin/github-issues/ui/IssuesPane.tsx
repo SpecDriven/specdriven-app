@@ -2,14 +2,13 @@
 // main column while the Issues tab is open — the issue list with its
 // open/closed filter, the new-issue form, and one issue with its comments,
 // where the title and body are edited, the issue closed or reopened, and a
-// comment added. Reads the module store (src/frontend/issues.ts) and
+// comment added. Reads the module store (./issues.ts) and
 // navigates through App's `onNavigate`, so App.tsx holds only which view is
 // open. The sidebar's Issues panel (IssuesSidebar) lives here too, since it
 // lists the same issues. Small presentational pieces are exported for the
 // static-markup tests (tests/issuesPane.test.tsx).
 
 import { useEffect, useState, type MouseEvent, type ReactNode } from "react";
-import { useSpellCheck } from "./spellCheckPref";
 import {
   Bug,
   CircleCheck,
@@ -24,22 +23,32 @@ import {
   RotateCcw,
   Settings,
 } from "lucide-react";
-import { Breadcrumbs, type Crumb } from "./Breadcrumbs";
-import { MarkdownEditor } from "./MarkdownEditor";
-import { Menu, type MenuItem } from "./Menu";
-import type { ConfirmOptions, PromptOptions } from "./ModalPrompts";
-import { renderMarkdown } from "./markdown";
-import { shareUrl } from "./shareLink";
-import { toast } from "./Toasts";
-import { Tooltip } from "./Tooltip";
 import { useRef } from "react";
 import { CirclePlus, ListFilter } from "lucide-react";
-import { SectionAction, SidebarSection } from "./SidebarSection";
-import { SidebarRow } from "./SidebarRow";
-import { listKeyDown, useRevealActive } from "./sidebarList";
-import { issuesPath, type IssuesRoute } from "../plugins/builtin/issues/route";
-import { formatWhen } from "./formatWhen";
-import { cleanLine, cleanText } from "../server/text";
+import {
+  Breadcrumbs,
+  MarkdownEditor,
+  Menu,
+  SectionAction,
+  SidebarRow,
+  SidebarSection,
+  Tooltip,
+  cleanLine,
+  cleanText,
+  formatWhen,
+  listKeyDown,
+  renderMarkdown,
+  shareUrl,
+  toast,
+  useRevealActive,
+  useSpellCheck,
+  type ConfirmOptions,
+  type Crumb,
+  type MenuItem,
+  type PromptOptions,
+} from "../../../sdk/client";
+import { PLUGIN_ID } from "../ids";
+import { issuesPath, type IssuesRoute } from "../route";
 import { clearIssueDraft, draftKey, readIssueDraft, saveIssueDraft, useIssueDraft, type IssueDraft } from "./issueDraft";
 import {
   issues,
@@ -423,7 +432,7 @@ export function DraftNotice({ draft, onResume, onDiscard }: { draft: IssueDraft;
 
 function NewView({ repoCrumb, onNavigate, store, confirm }: ViewProps) {
   // The form starts from the repository's saved draft, if any, and saves
-  // every keystroke back to it (src/frontend/issueDraft.ts), so a create
+  // every keystroke back to it (./issueDraft.ts), so a create
   // GitHub refuses — or a slip off the form — loses nothing.
   const repo = store.repo;
   const [title, setTitle] = useState(() => readIssueDraft(repo)?.title ?? "");
@@ -770,8 +779,8 @@ export function IssuesSidebar({ view, prompt, confirm, onNavigate }: { view: Iss
   useRevealActive(listRef, activeNumber);
   const stateLabel = store.filter === "open" ? "Open" : store.filter === "closed" ? "Closed" : "All";
   return (
-    <div className="side-panel page-list" role="tabpanel" id="side-panel-issues" aria-labelledby="side-tab-issues">
-      {/* The tab's head (src/frontend/SidebarSection.tsx): its name is the
+    <div className="side-panel page-list" role="tabpanel" id={`side-panel-${PLUGIN_ID}`} aria-labelledby={`side-tab-${PLUGIN_ID}`}>
+      {/* The tab's head (the app's SidebarSection): its name is the
           list's link, the state filter is the head's chip as the Specs
           tree's is, and "new" is an icon — none while GitHub is read-only. */}
       <SidebarSection
@@ -826,7 +835,7 @@ export function IssuesSidebar({ view, prompt, confirm, onNavigate }: { view: Iss
         ref={listRef}
         onKeyDown={(e) => listKeyDown(e, (key) => setMenu(Number(key)))}
       >
-        {/* One row shape (src/frontend/SidebarRow.tsx): the number leads. */}
+        {/* One row shape (the app's SidebarRow): the number leads. */}
         {store.issues.map((issue) => (
           <SidebarRow
             key={issue.number}

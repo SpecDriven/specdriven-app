@@ -1,6 +1,6 @@
 // GitHub issue tracking's host half (specs/app/github-issues.feature.md):
 // the issues of the repository the data repo's code-repo pushes to
-// (src/server/issues.ts), on routes that exist only while the plugin is
+// (server/issues.ts), on routes that exist only while the plugin is
 // mounted — so a switched-off module answers 404 with no per-route check.
 // Every call goes to GitHub as the user; a data repo whose code repo is not
 // a GitHub one has no issues to show.
@@ -10,24 +10,30 @@
 // to nothing, so a write would be an anonymous one on a public repository —
 // refused here rather than sent to GitHub to fail.
 
-import type { Context, Plugin } from "../../kernel";
-import type { DataAccess } from "../../host/services";
-import { bodyOf, json, type Handler, type Params } from "../../../server/http";
-import { isDemoMode } from "../../../server/demoMode";
 import {
   GitHubError,
+  isDemoMode,
+  json,
+  readIssuesRepo,
+  requestBody as bodyOf,
+  type Context,
+  type DataAccess,
+  type GitHubRepo,
+  type Handler,
+  type Params,
+  type Plugin,
+} from "../../sdk/host";
+import { PLUGIN_ID } from "./ids";
+import {
   addComment,
   createIssue,
   getIssue,
   listComments,
   listIssues,
   parseIssueNumber,
-  readIssuesRepo,
   updateIssue,
-  type GitHubRepo,
   type IssueState,
-} from "../../../server/issues";
-import { manifest } from "./manifest";
+} from "./server/issues";
 
 type RepoHandler = (
   repo: GitHubRepo,
@@ -62,7 +68,7 @@ const guarded =
     });
 
 const plugin: Plugin<Context> = {
-  name: manifest.id,
+  name: PLUGIN_ID,
   inject: ["routes", "data"],
   apply(ctx) {
     const routes = ctx.need("routes");

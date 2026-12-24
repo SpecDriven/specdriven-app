@@ -92,7 +92,7 @@ test("a settings file with the old switches is rewritten as the profile on start
     ["self-fix", true],
     ["roadmap", true],
     ["notebook", false],
-    ["issues", false],
+    ["github-issues", false],
     ["project", false],
   ]);
   expect([s.tasks, s.roadmap, s.notebook, s.issues]).toEqual([true, true, false, false]);
@@ -105,7 +105,7 @@ test("a fresh install shows Specs alone without a settings write", async () => {
     ["specs", true],
     ["tasks", false],
     ["notebook", false],
-    ["issues", false],
+    ["github-issues", false],
     ["self-fix", false],
     ["project", false],
   ]);
@@ -123,11 +123,11 @@ test("each data folder keeps its own plugins, and a new one shows Specs alone", 
   await syncPlugins({});
 
   expect((await put({ dataRepo: a })).status).toBe(200);
-  let res = await put({ plugins: { enabled: ["specs", "tasks", "issues"] } });
+  let res = await put({ plugins: { enabled: ["specs", "tasks", "github-issues"] } });
   expect(((await res.json()) as StateBody).plugins.filter((p) => p.enabled).map((p) => p.id)).toEqual([
     "specs",
     "tasks",
-    "issues",
+    "github-issues",
   ]);
   expect(matchApi("GET", "/api/tasks")).not.toBeNull();
 
@@ -140,7 +140,7 @@ test("each data folder keeps its own plugins, and a new one shows Specs alone", 
   expect((await settingsFile()).plugins).toEqual({
     format: 2,
     repos: {
-      [a]: { enabled: ["specs", "tasks", "issues"], checked: true },
+      [a]: { enabled: ["specs", "tasks", "github-issues"], checked: true },
       [b]: { enabled: ["specs"], checked: true },
     },
   });
@@ -151,13 +151,13 @@ test("each data folder keeps its own plugins, and a new one shows Specs alone", 
   expect(((await res.json()) as StateBody).plugins.filter((p) => p.enabled).map((p) => p.id)).toEqual([
     "specs",
     "tasks",
-    "issues",
+    "github-issues",
   ]);
   expect(matchApi("GET", "/api/tasks")).not.toBeNull();
   expect((await settingsFile()).plugins).toEqual({
     format: 2,
     repos: {
-      [a]: { enabled: ["specs", "tasks", "issues"], checked: true },
+      [a]: { enabled: ["specs", "tasks", "github-issues"], checked: true },
       [b]: { enabled: ["specs", "tasks"], checked: true },
     },
   });
@@ -369,6 +369,13 @@ test("a list from before Specs was a plugin reads with Specs first", () => {
 });
 
 // ---- a folder's plugins are picked from its data the first time it opens -----
+
+test("a list that names the Issues plugin by its old id has GitHub issues on", () => {
+  const perFolder = { dataRepo: "/a", plugins: { format: 2, repos: { "/a": { enabled: ["specs", "issues"] } } } };
+  expect(readProfile(perFolder, profileManifests).enabled).toEqual(["specs", "github-issues"]);
+  const deviceWide = { plugins: { format: 2, enabled: ["issues", "github-issues"] } };
+  expect(readProfile(deviceWide, profileManifests).enabled).toEqual(["github-issues"]);
+});
 
 test("the list is made from the data once, what has data goes on and Specs goes off where another has some", () => {
   const seed = (enabled: string[], withData: string[], entry: Record<string, unknown> = {}) => {

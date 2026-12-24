@@ -34,7 +34,7 @@ export type PaletteScope =
   | "tasks"
   | "notebook"
   | "tests"
-  | "issues"
+  | "github-issues"
   // A plugin's tab, by its id (src/plugins/client/tabs.ts).
   | (string & {});
 
