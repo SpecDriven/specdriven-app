@@ -748,10 +748,10 @@ test("the hosted demo installs its plugins from the marketplace at start, and no
     market,
     [
       { name: "event-model", source: "./plugins/event-model", version: "1.0.0" },
-      { name: "qtest", source: "./plugins/qtest", version: "1.0.0" },
+      { name: "qtest", source: "./plugins/qtest", version: "2.0.0" },
       { name: "tests", source: "./plugins/tests", version: "1.0.0" },
     ],
-    { "event-model": { version: "1.0.0" }, qtest: { version: "1.0.0" }, tests: { version: "1.0.0" } },
+    { "event-model": { version: "1.0.0" }, qtest: { version: "2.0.0" }, tests: { version: "1.0.0" } },
   );
   process.env.DEMO_MODE = "1";
   await writeState(
@@ -767,9 +767,9 @@ test("the hosted demo installs its plugins from the marketplace at start, and no
   expect(state.body.plugins.find((p: any) => p.id === "qtest")).toMatchObject({
     enabled: true,
     active: true,
-    install: { marketplace: "specdriven", name: "qtest", version: "1.0.0" },
+    install: { marketplace: "specdriven", name: "qtest", version: "2.0.0" },
   });
-  expect((await json(await api("GET", "/api/qtest"))).body).toEqual({ version: "1.0.0" });
+  expect((await json(await api("GET", "/api/qtest"))).body).toEqual({ version: "2.0.0" });
   // The marketplace has the Event Models, and the demo lists no such plugin.
   expect(state.body.plugins.map((p: any) => p.id)).not.toContain("event-model");
 

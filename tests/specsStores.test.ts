@@ -246,7 +246,6 @@ test("the switches start at their defaults, and a reset puts them back", () => {
     projectManagement: true,
     projectManagementTool: "Jira",
     resourceLinksOn: { aha: false, figma: false },
-    qtestLinks: false,
     deletePublished: false,
     assignments: false,
     featureFlags: false,

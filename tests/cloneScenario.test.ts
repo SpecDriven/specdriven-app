@@ -92,12 +92,12 @@ test("the copy carries the spec text, flags, attributes and polarity, not the te
   expect(copy.attributes?.length).toBe(1);
   expect(copy.negative).toBe(true);
   expect(copy.tests).toEqual([]);
-  expect(copy.link).toBeUndefined();
+  expect(copy.links).toBeUndefined();
   expect(copy.prs ?? []).toEqual([]);
   // The original keeps all of it, and its own id.
   const original = await scenario("Extra");
   expect(original.tests).toHaveLength(1);
-  expect(original.link?.ticket).toBe("Q-1");
+  expect(original.links?.[0]?.ticket).toBe("Q-1");
   expect(original.prs).toHaveLength(1);
   expect(copy.id).not.toBe(original.id);
 });

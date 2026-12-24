@@ -483,7 +483,7 @@ export function newestInstallable(
 ): PluginRelease | undefined {
   return [...releases]
     .sort((a, b) => compareVersions(b.version, a.version))
-    .find((r) => !isPrerelease(r.version) && releaseRefusal(r, appVersion) === null);
+    .find((r) => !r.refusal && !isPrerelease(r.version) && releaseRefusal(r, appVersion) === null);
 }
 
 /** The released version with this number, if the list has it. */

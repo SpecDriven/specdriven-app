@@ -141,10 +141,10 @@ export type {
 } from "../host/services";
 export type { SearchSource } from "../../server/search";
 // Features as the editor saves them, the links they carry, and what an
-// integration that publishes a feature elsewhere reuses (qTest's plugin):
+// integration that publishes a feature elsewhere reuses:
 // Confluence's anchors and escaping, a Jira issue's key, what a failed call
 // to a site answered, and the per-site token stores.
-export { readFeatureView, saveFeature, saveQtestModule } from "../../server/features";
+export { readFeatureView, saveFeature } from "../../server/features";
 // The link a feature or a scenario holds under a tool's name, and the record
 // a plugin keeps on a feature: read and written through these, so a plugin
 // does not know which field of the document they are in.
@@ -167,8 +167,8 @@ export type { AhaRecordKind, AhaRecordRef } from "../../server/ahaUrl";
 export { unzip as unzipEntries } from "../host/zip";
 export type { ZipLimits } from "../host/zip";
 export type { FeatureView } from "../../server/features";
-export { QTEST_PROGRAM, scenarioNumbers, serializeFeature } from "../../server/parser";
-export type { ExternalLink, Feature, QtestModule, Scenario } from "../../server/parser";
+export { scenarioNumbers, serializeFeature } from "../../server/parser";
+export type { ExternalLink, Feature, Scenario } from "../../server/parser";
 export { escapeXml, isPublishScope } from "../../server/publishText";
 export type { PublishScope } from "../../server/publishText";
 export { scenarioAnchorUrl } from "../../server/confluenceUrl";
@@ -205,18 +205,6 @@ export {
 export { htmlToMarkdown } from "../../server/html";
 export { BODY_EXCERPT_CHARS, bodyExcerpt, failureAttributes } from "../../server/httpFailure";
 export type { FailureDetails } from "../../server/httpFailure";
-export {
-  moduleIdFromUrl,
-  moduleWebUrl,
-  normalizeQtestBase,
-  onQtestBase,
-  parseModuleUrl,
-  requirementWebUrl,
-  sameQtestBase,
-  testCaseIdFromUrl,
-  testCaseWebUrl,
-} from "../../server/qtestUrl";
-export type { ModuleRef } from "../../server/qtestUrl";
 export { siteTokens } from "../../server/siteTokens";
 export type { SiteTokenFunctions } from "../../server/siteTokens";
 export type { SiteTokenBackend, SiteTokenKind, SiteTokenRecord } from "../../server/siteTokenModel";

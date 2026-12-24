@@ -20,7 +20,7 @@ import {
   reconcile,
   removeDraftScenario,
   setConfluencePage,
-  setQtestModule,
+  setPluginRecord,
   setPullRequests,
   setResourceLinks,
   setScenarioFiles,
@@ -49,7 +49,6 @@ import {
   featureTextError,
   isConfluenceLink,
   isExternalLink,
-  isQtestLink,
   markPublished,
   markProposed,
   markScenarioPublished,
@@ -65,7 +64,6 @@ import type {
   ExternalLink,
   Feature,
   PullRequestLink,
-  QtestModule,
   ResourceLink,
   Scenario,
   ScenarioFile,
@@ -76,8 +74,7 @@ import type {
 } from "./parser";
 import { RESOURCE_LINK_TOOLS } from "./resourceLinks";
 import type { ResourceLinkKind } from "./resourceLinks";
-import { recordedModule, type FeaturePluginRecord } from "./programLinks";
-import { moduleIdFromUrl } from "./qtestUrl";
+import { checkedPluginRecord, type FeaturePluginRecord } from "./programLinks";
 import { cleanLine } from "./text";
 import { currentAuthor } from "./user";
 
@@ -568,10 +565,7 @@ async function featureView(
   const key = (s: { name: string; version: number }) => `${s.name}@v${s.version}`;
   const ids = new Map(loaded.doc.specs.map((s) => [key(s), s.id] as const));
   // Plain copies of the document's links (docToFeature strips the proxies).
-  const docLinks = new Map(inDoc.scenarios.map((s) => [key(s), s.link] as const));
-  // qTest test cases (specs/external-links/qtest-test-cases.feature.md) are
-  // external links too: the file holds them only while links are published.
-  const docQtests = new Map(inDoc.scenarios.map((s) => [key(s), s.qtest] as const));
+  const docLinks = new Map(inDoc.scenarios.map((s) => [key(s), s.links] as const));
   const docPrs = new Map(inDoc.scenarios.map((s) => [key(s), s.prs] as const));
   // Aha! and Figma links (specs/external-links/aha-and-figma-links.feature.md):
   // the document's alone, like the pull request links.
@@ -598,8 +592,7 @@ async function featureView(
   const drafts = loaded.doc.specs
     .filter((s) => s.status === "draft" && !have.has(key(s)))
     .map((s) => {
-      const link = docLinks.get(key(s));
-      const qtest = docQtests.get(key(s));
+      const links = docLinks.get(key(s));
       const prs = docPrs.get(key(s));
       const files = docFiles.get(key(s));
       const flags = docFlags.get(key(s));
@@ -614,8 +607,7 @@ async function featureView(
         ...(s.negative ? { negative: true as const } : {}),
         ...(flags ? { flags } : {}),
         ...(attributes ? { attributes } : {}),
-        ...(link ? { link } : {}),
-        ...(qtest ? { qtest } : {}),
+        ...(links ? { links } : {}),
         ...(prs ? { prs } : {}),
         ...docResources.get(key(s)),
         ...(files ? { files } : {}),
@@ -628,18 +620,15 @@ async function featureView(
   let linked = 0;
   const scenarios = feature.scenarios.map((s) => {
     const id = ids.get(key(s));
-    const link = s.link ?? docLinks.get(key(s));
-    if (link && !s.link) linked++;
-    const qtest = s.qtest ?? docQtests.get(key(s));
-    if (qtest && !s.qtest) linked++;
+    const links = s.links ?? docLinks.get(key(s));
+    if (links && !s.links) linked++;
     const prs = docPrs.get(key(s));
     const files = docFiles.get(key(s));
     const { createdBy: _c, updatedBy: _u, ...rest } = s;
     return {
       ...rest,
       ...(id === undefined ? {} : { id }),
-      ...(link ? { link } : {}),
-      ...(qtest ? { qtest } : {}),
+      ...(links ? { links } : {}),
       ...(prs ? { prs } : {}),
       ...docResources.get(key(s)),
       ...(files ? { files } : {}),
@@ -648,8 +637,6 @@ async function featureView(
   });
   const links = feature.links?.length ? feature.links : inDoc.links;
   if (links?.length && !feature.links?.length) linked++;
-  const qtest = feature.qtest ?? inDoc.qtest;
-  if (qtest && !feature.qtest) linked++;
   const confluence = feature.confluence ?? inDoc.confluence;
   if (confluence && !feature.confluence) linked++;
   // Pull request links are the document's alone: the file never holds them,
@@ -658,14 +645,9 @@ async function featureView(
   const parsed: Feature = {
     ...featureRest,
     ...(links?.length ? { links } : {}),
-    ...(qtest ? { qtest } : {}),
     ...(confluence ? { confluence } : {}),
     ...(inDoc.confluencePage ? { confluencePage: inDoc.confluencePage } : {}),
-    // The module record stands only for the module the feature links now: a
-    // link changed by hand leaves the earlier module's parent unoffered.
-    ...(inDoc.qtestModule && qtest && moduleIdFromUrl(qtest.url) === inDoc.qtestModule.id
-      ? { qtestModule: inDoc.qtestModule }
-      : {}),
+    ...(inDoc.pluginRecords ? { pluginRecords: inDoc.pluginRecords } : {}),
     ...(inDoc.prs ? { prs: inDoc.prs } : {}),
     ...resourcesOf(inDoc),
     ...authorsOf(inDoc),
@@ -1162,34 +1144,40 @@ export async function deleteDraftScenario(
 /**
  * Set the tickets of a feature (specs/external-links/project-management-
  * jira-linear-etc.feature.md "Several tickets on a feature"): at most
- * MAX_FEATURE_TICKETS well-formed tickets, no repeats, none a qTest or
- * Confluence link (those have doors of their own). Unlike the pull requests
- * a ticket is in the markdown, so this is a whole-feature save from the
- * server's fresh view of the file and its document — the way the Confluence
- * publish writes its link line — not a document-only write, which the next
- * drift pass would read as a stale file and undo. Throws on a refused list.
+ * MAX_FEATURE_TICKETS well-formed tickets, no repeats, none a Confluence
+ * page. `claimed` says which tools' links are a plugin's
+ * (src/plugins/host/services.ts LinkClaims): those are not tickets, and the
+ * ones the feature has stay, after the tickets. A list already past the
+ * limit may still shrink. Unlike the pull requests a ticket is in the
+ * markdown, so this is a whole-feature save from the server's fresh view of
+ * the file and its document — the way the Confluence publish writes its link
+ * line — not a document-only write, which the next drift pass would read as
+ * a stale file and undo. Throws on a refused list.
  */
 export async function saveFeatureTickets(
   dataDir: string,
   fileName: string,
   links: ExternalLink[],
+  claimed: (program: string) => boolean = () => false,
 ): Promise<SaveResult> {
   const name = safe(fileName);
   for (const link of links) {
     if (!isExternalLink(link)) throw new Error(`Not a ticket link: ${link.program}:${link.ticket}`);
-    if (isQtestLink(link) || isConfluenceLink(link)) {
+    if (isConfluenceLink(link) || claimed(link.program)) {
       throw new Error(`${link.program} links are not tickets`);
     }
   }
   const tickets = dedupeTicketLinks(links);
   if (tickets.length < links.length) throw new Error("A ticket is listed twice");
-  if (tickets.length > MAX_FEATURE_TICKETS) {
-    throw new Error(`A feature can link up to ${MAX_FEATURE_TICKETS} tickets`);
-  }
   const view = await readFeatureView(dataDir, name);
   if (view === null) throw new Error(`Feature file not found: ${name}`);
-  const { links: _before, ...rest } = view.parsed;
-  const next: Feature = tickets.length ? { ...rest, links: tickets } : rest;
+  const { links: before = [], ...rest } = view.parsed;
+  const kept = before.filter((l) => claimed(l.program));
+  if (tickets.length > MAX_FEATURE_TICKETS && tickets.length >= before.length - kept.length) {
+    throw new Error(`A feature can link up to ${MAX_FEATURE_TICKETS} tickets`);
+  }
+  const all = [...tickets, ...kept];
+  const next: Feature = all.length ? { ...rest, links: all } : rest;
   const saved = await saveFeature(dataDir, name, serializeFeature(next));
   return { ...saved, message: "tickets saved locally" };
 }
@@ -1252,14 +1240,18 @@ export async function saveConfluencePage(dataDir: string, fileName: string, page
 }
 
 /**
- * Record the qTest module the feature's test cases were just published into
- * and the parent it went under (specs/external-links/qtest-test-cases
- * .feature.md "Create qTest test cases from a feature") — a direct document
- * operation like saveConfluencePage, so the dialog offers each feature the
- * parent it was last published under. A feature with no document yet gets
- * one minted from the file first.
+ * Save what a plugin keeps on a feature (./programLinks.ts
+ * featurePluginRecord), such as where it was last published — a direct
+ * document operation like saveConfluencePage, never in the markdown. A
+ * feature with no document yet gets one minted from the file first.
  */
-export async function saveQtestModule(dataDir: string, fileName: string, module: QtestModule): Promise<FeatureView> {
+export async function saveFeaturePluginRecord(
+  dataDir: string,
+  fileName: string,
+  plugin: string,
+  record: FeaturePluginRecord,
+): Promise<FeatureView> {
+  const kept = checkedPluginRecord(record);
   const name = safe(fileName);
   const content = await readFeature(dataDir, name);
   if (content === null) throw new Error(`Feature file not found: ${name}`);
@@ -1269,24 +1261,9 @@ export async function saveQtestModule(dataDir: string, fileName: string, module:
     loaded = await loadFeatureDoc(dataDir, name);
     if (loaded === null) throw new Error(`Could not create a document for ${name}`);
   }
-  const next = setQtestModule(loaded.doc, module);
+  const next = setPluginRecord(loaded.doc, plugin, kept);
   if (next !== loaded.doc) await saveFeatureDoc(dataDir, name, next, loaded.heads);
   return featureView(dataDir, name, content);
-}
-
-/**
- * Save what a plugin keeps on a feature (./programLinks.ts
- * featurePluginRecord), document-only like the qTest module it stands for
- * today: what the SDK offers, so a plugin does not name the field. Throws
- * for a plugin the document has no place for.
- */
-export async function saveFeaturePluginRecord(
-  dataDir: string,
-  fileName: string,
-  plugin: string,
-  record: FeaturePluginRecord,
-): Promise<FeatureView> {
-  return saveQtestModule(dataDir, fileName, recordedModule(plugin, record));
 }
 
 /**
@@ -1693,7 +1670,7 @@ export function cloneName(name: string, taken: Iterable<string>): string {
  * "clone a scenario"): a new draft right after it, named by
  * cloneName at v1, carrying its body, feature flags, custom attributes
  * and polarity. What ties a scenario to the world outside the spec — its
- * tests, ticket, qTest case, pull requests, Aha! and Figma links, stored
+ * tests, links, pull requests, Aha! and Figma links, stored
  * files and document id — stays with the original: the copy is a new
  * scenario, and none of that is true of it yet. Any scenario can be
  * cloned, published ones too; the original is not touched.

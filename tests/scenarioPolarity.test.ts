@@ -74,7 +74,7 @@ test("the marker mixes with flag, link and authorship lines in any order; a seco
   expect(s.negative).toBe(true);
   expect(s.flags).toEqual([{ name: "a", on: true }]);
   expect(s.createdBy).toBe("ada");
-  expect(s.link?.ticket).toBe("X-1");
+  expect(s.links?.[0]?.ticket).toBe("X-1");
   expect(s.body).toBe("[negative]\n\nbody");
   // Written first under the heading, before the flags.
   expect(serializeFeature(feature)).toBe(

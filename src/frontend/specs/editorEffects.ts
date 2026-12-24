@@ -7,15 +7,13 @@
 // calls: the effects run in the order they ran there.
 
 import { type RefObject, useEffect } from "react";
-import { linkDraftOf } from "../externallinks";
+import { linkDraftOf, scenarioTicket } from "../externallinks";
 import { revealed, withOpenScenarios } from "../tree";
 import {
   setLinkDraft,
   setLinkError,
   setLinkFieldBlocked,
   setLinkFieldProblems,
-  setQtestDraft,
-  setQtestError,
   setTestDraft,
   setTestEdit,
   setTestNameDraft,
@@ -26,6 +24,7 @@ import {
 import { setFeatures } from "./listing";
 import { setEditing, setPaneRequest, setSearchTerms, useOpenFeature } from "./openFeature";
 import { type Placement, cardOfScenario, pageScenario, scenarioSignature } from "./scenarioEdit";
+import { useSpecsSettings } from "./settings";
 import { setCollapsed, setOutlined } from "./treeState";
 
 export interface EditorEffectsDeps {
@@ -41,7 +40,8 @@ export interface EditorEffectsDeps {
 
 export function useEditorEffects(deps: EditorEffectsDeps) {
   const { editing, feature, paneRequest, selected, selectedScenario } = useOpenFeature();
-  const { linkDraft, linkFieldProblems, qtestDraft, testDraft, testEdit, testEditDraft, testNameDraft } = useEditorState();
+  const { linkDraft, linkFieldProblems, testDraft, testEdit, testEditDraft, testNameDraft } = useEditorState();
+  const { projectManagementTool } = useSpecsSettings();
   const {
     autosaveInFlight,
     autosaved,
@@ -63,13 +63,16 @@ export function useEditorEffects(deps: EditorEffectsDeps) {
     setTestEdit(null);
     setTestNameHint(null);
     testLookup.current++;
-    // The ticket-link fields open showing the scenario's link, if any.
-    setLinkDraft(linkDraftOf(editing?.scenario.link));
-    setQtestDraft(linkDraftOf(editing?.scenario.qtest));
     // A plugin's link field is new with each pane, and says itself what is
     // wrong with it: only the pane's end clears that.
     if (!editingOpen) setLinkFieldProblems({});
   }, [editingOpen]);
+
+  // The ticket-link field opens showing the scenario's ticket in the tool
+  // Settings names, if any — which may be read only after the pane is open.
+  useEffect(() => {
+    setLinkDraft(linkDraftOf(scenarioTicket(editing?.scenario.links, projectManagementTool)));
+  }, [editingOpen, projectManagementTool]);
 
   // The tree reads the open feature's scenarios from its live state, every
   // other feature's from the listing — which only refreshes on start and on
@@ -165,10 +168,6 @@ export function useEditorEffects(deps: EditorEffectsDeps) {
   useEffect(() => {
     setLinkError(null);
   }, [editingOpen, linkDraft]);
-
-  useEffect(() => {
-    setQtestError(null);
-  }, [editingOpen, qtestDraft]);
 
   useEffect(() => {
     setLinkFieldBlocked(null);

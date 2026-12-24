@@ -56,11 +56,6 @@ export interface EditorState {
   linkDraft: LinkDraft;
   /** Why the last Save was blocked by the ticket-link fields, if it was. */
   linkError: string | null;
-  /** The edit dialog's "qTest test case" fields as typed
-      (specs/external-links/qtest-test-cases.feature.md), and why the last
-      Save was blocked by them. */
-  qtestDraft: LinkDraft;
-  qtestError: string | null;
   /** What the plugins' link fields hold that is no link yet, by the claim's id
       (src/plugins/client/linkPrograms.ts), and the one the last Save was
       blocked by. */
@@ -91,8 +86,6 @@ const store = createStore<EditorState>(() => ({
   testsError: null,
   linkDraft: EMPTY_LINK_DRAFT,
   linkError: null,
-  qtestDraft: EMPTY_LINK_DRAFT,
-  qtestError: null,
   linkFieldProblems: {},
   linkFieldBlocked: null,
   bodyHeight: readEditorHeight(BODY_HEIGHT_KEY, BODY_MIN),
@@ -116,8 +109,6 @@ export const setTestNameHint = store.field("testNameHint");
 export const setTestsError = store.field("testsError");
 export const setLinkDraft = store.field("linkDraft");
 export const setLinkError = store.field("linkError");
-export const setQtestDraft = store.field("qtestDraft");
-export const setQtestError = store.field("qtestError");
 export const setLinkFieldProblems = store.field("linkFieldProblems");
 export const setLinkFieldBlocked = store.field("linkFieldBlocked");
 /** One field's problem, or null for none; the others' stay. */

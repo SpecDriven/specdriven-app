@@ -56,8 +56,8 @@ test("the data format is pinned to the schema versions", () => {
     PAGE_SCHEMA_VERSION,
     TESTING_SCHEMA_VERSION,
   }).toEqual({
-    DATA_FORMAT: 4,
-    SCHEMA_VERSION: 3,
+    DATA_FORMAT: 5,
+    SCHEMA_VERSION: 4,
     PAGE_SCHEMA_VERSION: 1,
     TESTING_SCHEMA_VERSION: 1,
   });
@@ -74,12 +74,12 @@ test("a folder with no marker is in the first format", async () => {
 });
 
 test("a folder in the first format is raised to this app's", async () => {
-  // Format 4 keeps the project settings in project-settings.yaml, which an
-  // earlier app cannot see: the marker is written on the first tick.
-  expect(DATA_FORMAT).toBe(4);
+  // Format 5 keeps every link in one list, which an earlier app cannot see:
+  // the marker is written on the first tick.
+  expect(DATA_FORMAT).toBe(5);
   expect(await stampDataFormat(dir)).toBe(true);
-  expect(await readDataFormat(dir)).toEqual({ format: 4, minAppVersion: appVersion });
-  expect(await markerText(DATA_FORMAT_FILE)).toBe(`format: 4\nminAppVersion: "${appVersion}"\n`);
+  expect(await readDataFormat(dir)).toEqual({ format: 5, minAppVersion: appVersion });
+  expect(await markerText(DATA_FORMAT_FILE)).toBe(`format: 5\nminAppVersion: "${appVersion}"\n`);
   // Once there, it is left alone.
   expect(await stampDataFormat(dir)).toBe(false);
 });

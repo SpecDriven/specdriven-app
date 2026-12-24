@@ -89,21 +89,15 @@ export function ScenarioPage({ app, actions }: { app: TabApp; actions: SpecsActi
       <div className="scenario-pane-body read-only-scenario">
         <div className="md-preview">{renderMarkdown(editing.scenario.body)}</div>
         {showTestLinks && testsTable(editing.scenario.tests)}
-        {(editing.scenario.link || (editing.scenario.prs ?? []).length > 0) && (
+        {((editing.scenario.links ?? []).length > 0 || (editing.scenario.prs ?? []).length > 0) && (
           <div className="props">
-            {editing.scenario.link && (
-              <a
-                className="chip"
-                href={editing.scenario.link.url}
-                target="_blank"
-                rel="noreferrer"
-                title={editing.scenario.link.url}
-              >
+            {(editing.scenario.links ?? []).map((l) => (
+              <a key={l.url} className="chip" href={l.url} target="_blank" rel="noreferrer" title={l.url}>
                 <Ticket size={14} aria-hidden="true" />
-                {externalLinkLabel(editing.scenario.link)}
+                {externalLinkLabel(l)}
                 <ExternalLink size={12} aria-hidden="true" />
               </a>
-            )}
+            ))}
             {(editing.scenario.prs ?? []).map((pr) => (
               <a key={pr.url} className="chip" href={pr.url} target="_blank" rel="noreferrer" title={pr.url}>
                 <GitPullRequest size={14} aria-hidden="true" />

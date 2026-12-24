@@ -25,11 +25,13 @@ import {
   testLine,
   trimBlankLines,
   unclosedFence,
+  type ExternalLink,
   type Feature,
   type FeatureFlag,
   type Scenario,
   type SpecAttribute,
 } from "../server/parser";
+import { withLinkOfProgram } from "../server/programLinks";
 import { SPECS_FOLDER } from "../server/walk";
 import { ToolError } from "./toolText";
 import { testFileUrl } from "./specsModel";
@@ -158,11 +160,19 @@ export function proposeScenario(text: string, args: ProposeArgs): Proposed {
   if (flags) scenario.flags = flags;
   const attributes = attributesOf(args.attributes);
   if (attributes) scenario.attributes = attributes;
+  let ticket: ExternalLink | undefined;
   if (args.ticket !== undefined) {
     const link = parseExternalLinkLine(args.ticket.trim());
     if (!link) throw new ToolError(`${quote(args.ticket)} is not a ticket link: write [Jira:ABC-123](https://…).`);
-    scenario.link = link;
+    ticket = link;
   }
+  // The links the call brings; the scenario takes one per tool.
+  const linked = (before: ExternalLink[]) => {
+    const brought = [...(scenario.links ?? []), ...(ticket ? [ticket] : [])];
+    const next = brought.reduce<Scenario>((s, l) => withLinkOfProgram(s, l.program, l), { ...scenario, links: before });
+    const { links: _links, ...rest } = next;
+    return next.links?.length ? { ...rest, links: next.links } : rest;
+  };
 
   const feature = editable(text);
   const list = feature.scenarios;
@@ -177,13 +187,13 @@ export function proposeScenario(text: string, args: ProposeArgs): Proposed {
       if (target === undefined) throw new ToolError(`No scenario ${quote(args.after)} to put it after.`);
       at = list.findLastIndex((s) => s.name === target) + 1;
     }
-    list.splice(at, 0, { ...scenario, version: 1 });
+    list.splice(at, 0, { ...linked([]), version: 1 });
     return { text: written(feature), name, version: 1, outcome: "added" };
   }
   const newest = same.reduce((a, b) => (b.version > a.version ? b : a));
   if (newest.status === "published") {
     const version = newest.version + 1;
-    list.splice(list.findLastIndex((s) => s.name === name) + 1, 0, { ...scenario, version });
+    list.splice(list.findLastIndex((s) => s.name === name) + 1, 0, { ...linked([]), version });
     return { text: written(feature), name, version, outcome: "versioned" };
   }
   // Still proposed: the same version, said again. Its test links stay.
@@ -195,11 +205,9 @@ export function proposeScenario(text: string, args: ProposeArgs): Proposed {
     ...(newest.negative && args.negative === undefined ? { negative: true as const } : {}),
     ...(newest.flags && !flags ? { flags: newest.flags } : {}),
     ...(newest.attributes && !attributes ? { attributes: newest.attributes } : {}),
-    ...(newest.link && args.ticket === undefined ? { link: newest.link } : {}),
-    ...(newest.qtest ? { qtest: newest.qtest } : {}),
     ...(kept.createdBy ? { createdBy: kept.createdBy } : {}),
     ...(kept.updatedBy ? { updatedBy: kept.updatedBy } : {}),
-    ...scenario,
+    ...linked(newest.links ?? []),
     version: newest.version,
     tests,
   };

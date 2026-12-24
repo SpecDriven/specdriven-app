@@ -16,7 +16,6 @@ import {
   serializeFeature,
   splitExternalLink,
 } from "../src/server/parser";
-import { ticketLinksOf } from "../src/server/automerge/schema";
 import {
   docToFeature,
   isProjectionOf,
@@ -153,12 +152,12 @@ test("the parser lifts the feature's and each scenario's link out of the text", 
   expect(feature.links).toEqual([JIRA]);
   expect(feature.description).toBe("Quotes for potential customers.");
   const [basic, declined] = feature.scenarios;
-  expect(basic!.link).toEqual(LINEAR);
+  expect(basic!.links).toEqual([LINEAR]);
   expect(basic!.body).toBe(
     "- **Given** a potential customer has an account\n- **Then** a quote is provided",
   );
   expect(basic!.tests).toEqual(["https://github.com/acme/repo/blob/main/quote.test.ts"]);
-  expect(declined!.link).toBeUndefined();
+  expect(declined!.links).toBeUndefined();
   expect(declined!.body).toBe("- **Given** the customer has no account");
 });
 
@@ -176,7 +175,7 @@ test("serializing with links off leaves every link line out", () => {
   expect(text).not.toContain("[Linear:");
   const reread = parseFeature(text);
   expect(reread.links).toBeUndefined();
-  expect(reread.scenarios[0]!.link).toBeUndefined();
+  expect(reread.scenarios[0]!.links).toBeUndefined();
   // Nothing else changed.
   expect(reread.description).toBe(feature.description);
   expect(reread.scenarios[0]!.body).toBe(feature.scenarios[0]!.body);
@@ -184,7 +183,7 @@ test("serializing with links off leaves every link line out", () => {
 
 test("a link line inside a code fence at the top of a body is content", () => {
   const feature = parseFeature(`# F\n\n## S @v1\n\n\`\`\`\n${JIRA_LINE}\n\`\`\`\n`);
-  expect(feature.scenarios[0]!.link).toBeUndefined();
+  expect(feature.scenarios[0]!.links).toBeUndefined();
   expect(feature.scenarios[0]!.body).toBe(`\`\`\`\n${JIRA_LINE}\n\`\`\``);
 });
 
@@ -225,7 +224,7 @@ test("reconcile sets, replaces and clears links", () => {
 
   doc = reconcile(doc, parseFeature(SAMPLE));
   expect(docToFeature(doc).links).toEqual([JIRA]);
-  expect(docToFeature(doc).scenarios[0]!.link).toEqual(LINEAR);
+  expect(docToFeature(doc).scenarios[0]!.links).toEqual([LINEAR]);
   expect(projectFeature(doc)).toBe(WRITTEN);
 
   const moved = { ...JIRA, ticket: "ABC-999", url: "https://acme.atlassian.net/browse/ABC-999" };
@@ -236,7 +235,7 @@ test("reconcile sets, replaces and clears links", () => {
 
   doc = reconcile(doc, plain);
   expect(docToFeature(doc).links).toBeUndefined();
-  expect(docToFeature(doc).scenarios[0]!.link).toBeUndefined();
+  expect(docToFeature(doc).scenarios[0]!.links).toBeUndefined();
 });
 
 test("reconciling the same links again is a no-op", () => {
@@ -248,9 +247,9 @@ test("reconciling the same links again is a no-op", () => {
 test("a scenario's link is editable while it is published", () => {
   const doc = importFeatureDoc(parseFeature(SAMPLE));
   const target = parseFeature(SAMPLE);
-  target.scenarios[1]!.link = JIRA; // Declined Quote @v2 [published]
+  target.scenarios[1]!.links = [JIRA]; // Declined Quote @v2 [published]
   const next = reconcile(doc, target);
-  expect(docToFeature(next).scenarios[1]!.link).toEqual(JIRA);
+  expect(docToFeature(next).scenarios[1]!.links).toEqual([JIRA]);
 });
 
 // --- three-way merge (markdown-only peers, PRs) ---------------------------------
@@ -262,7 +261,7 @@ test("a link added on one side survives a three-way merge", () => {
   expect(merged.ok).toBe(true);
   if (!merged.ok) return;
   expect(merged.feature.links).toEqual([JIRA]);
-  expect(merged.feature.scenarios.find((s) => s.name === "Basic Quote")!.link).toEqual(LINEAR);
+  expect(merged.feature.scenarios.find((s) => s.name === "Basic Quote")!.links).toEqual([LINEAR]);
 });
 
 test("when both sides change a link, ours wins; a removal on one side stands", () => {
@@ -314,7 +313,7 @@ test("the editor can remove a link: a save without it clears the document", asyn
   delete withoutFeatureLink.links;
   const saved = await saveFeature(root, file, serializeFeature(withoutFeatureLink));
   expect(parseFeature(saved.content).links).toBeUndefined();
-  expect(parseFeature(saved.content).scenarios[0]!.link).toEqual(LINEAR);
+  expect(parseFeature(saved.content).scenarios[0]!.links).toEqual([LINEAR]);
   expect(docToFeature((await loadFeatureDoc(root, file))!.doc).links).toBeUndefined();
 });
 
@@ -371,11 +370,11 @@ test("publishing keeps the links, and a published scenario's link stays editable
   const published = parseFeature((await readFeature(root, file))!);
   expect(published.links).toEqual([JIRA]);
   expect(published.scenarios.every((s) => s.status === "published")).toBe(true);
-  expect(published.scenarios[0]!.link).toEqual(LINEAR);
+  expect(published.scenarios[0]!.links).toEqual([LINEAR]);
 
-  published.scenarios[1]!.link = JIRA;
+  published.scenarios[1]!.links = [JIRA];
   const saved = await saveFeature(root, file, serializeFeature(published));
-  expect(parseFeature(saved.content).scenarios[1]!.link).toEqual(JIRA);
+  expect(parseFeature(saved.content).scenarios[1]!.links).toEqual([JIRA]);
 });
 
 // --- the setting ----------------------------------------------------------------
@@ -498,7 +497,7 @@ test("the autosave signature follows the link", () => {
   const s = parseFeature(SAMPLE).scenarios[1]!;
   const sig = scenarioSignature(s, 2);
   expect(scenarioSignature({ ...s }, 2)).toBe(sig);
-  expect(scenarioSignature({ ...s, link: JIRA }, 2)).not.toBe(sig);
+  expect(scenarioSignature({ ...s, links: [JIRA] }, 2)).not.toBe(sig);
 });
 
 // Project management chosen in Settings (specs/external-links/project-
@@ -571,8 +570,8 @@ test("a url typed a character at a time ends with the whole ticket id, tool and 
 // --- several tickets on a feature ------------------------------------------------
 // specs/external-links/project-management-jira-linear-etc.feature.md "Several
 // tickets on a feature": a feature carries up to MAX_FEATURE_TICKETS tickets,
-// one line each; the list is one value, set whole; the single `link` of an
-// older document reads as a list of one.
+// one line each; an older document's own keys are converted as it is loaded
+// (tests/automerge/linkConversion.test.ts).
 
 const JIRA2 = { program: "Jira", ticket: "ABC-124", url: "https://acme.atlassian.net/browse/ABC-124" };
 const JIRA3 = { program: "Jira", ticket: "ABC-125", url: "https://acme.atlassian.net/browse/ABC-125" };
@@ -594,21 +593,23 @@ test("a feature carries several tickets, one line each, in order, and writes the
   expect(serializeFeature(parseFeature(spread), { links: false })).not.toContain("[Jira:");
 });
 
-test("a repeated ticket is dropped on parse, the first kept; a scenario still takes one", () => {
+test("a repeated ticket is dropped on parse, the first kept; a scenario takes one per tool", () => {
   const sameUrl = { ...JIRA, ticket: "abc-123" };
   const sameId = { ...JIRA, url: "https://acme.atlassian.net/browse/ABC-123/" };
   const text = SAMPLE.replace(JIRA_LINE, `${JIRA_LINE}\n${formatExternalLink(sameUrl)}\n${formatExternalLink(sameId)}\n${JIRA2_LINE}`);
   expect(parseFeature(text).links).toEqual([JIRA, JIRA2]);
   expect(dedupeTicketLinks([JIRA, sameUrl, JIRA2, sameId])).toEqual([JIRA, JIRA2]);
   expect(sameTicket(JIRA, LINEAR)).toBe(false);
-  // Under a scenario a second ticket line is content, as before.
+  // Under a scenario a second line of a tool is content; one of another tool is a link.
   const scenario = SAMPLE.replace("[Linear:ENG-42]", `${JIRA2_LINE}\n\n[Linear:ENG-42]`);
-  const [basic] = parseFeature(scenario).scenarios;
-  expect(basic!.link).toEqual(JIRA2);
+  expect(parseFeature(scenario).scenarios[0]!.links).toEqual([JIRA2, LINEAR]);
+  const second = SAMPLE.replace("[Linear:ENG-42]", `[Linear:ENG-41](https://linear.app/acme/issue/ENG-41)\n\n[Linear:ENG-42]`);
+  const [basic] = parseFeature(second).scenarios;
+  expect(basic!.links?.map((l) => l.ticket)).toEqual(["ENG-41"]);
   expect(basic!.body.startsWith("[Linear:ENG-42]")).toBe(true);
 });
 
-test("the list is set whole — reconcile replaces it, an empty target clears it, a no-op leaves the heads", () => {
+test("reconcile brings the list to the file's, an empty target clears it, a no-op leaves the heads", () => {
   let doc = importFeatureDoc(parseFeature(SAMPLE));
   doc = reconcile(doc, parseFeature(THREE));
   expect(docToFeature(doc).links).toEqual([JIRA, JIRA2, JIRA3]);
@@ -624,34 +625,7 @@ test("the list is set whole — reconcile replaces it, an empty target clears it
   expect(docToFeature(doc).links).toBeUndefined();
 });
 
-test("an older document's single link reads as a list of one, and the first change retires it", () => {
-  const plain = parseFeature(serializeFeature(parseFeature(SAMPLE), { links: false }));
-  // A document written before the list: the scenario link in place, the
-  // feature's ticket under the old key.
-  const before = parseFeature(SAMPLE);
-  delete before.links;
-  const legacy = A.change(importFeatureDoc(before), (d) => {
-    d.link = { ...JIRA };
-  });
-  expect(ticketLinksOf(legacy)).toEqual([JIRA]);
-  expect(docToFeature(legacy).links).toEqual([JIRA]);
-  expect(projectFeature(legacy)).toBe(WRITTEN);
-  // Reconciling what it already projects is a no-op: the old key stays.
-  const same = reconcile(A.clone(legacy), parseFeature(SAMPLE));
-  expect(A.getHeads(same)).toEqual(A.getHeads(legacy));
-  expect(same.link).toEqual(JIRA);
-  expect(same.links).toBeUndefined();
-  // The first change writes the list and drops the old key.
-  const changed = reconcile(A.clone(legacy), parseFeature(THREE));
-  expect(changed.link).toBeUndefined();
-  expect(docToFeature(changed).links).toEqual([JIRA, JIRA2, JIRA3]);
-  // Clearing them drops both.
-  const cleared = reconcile(A.clone(legacy), plain);
-  expect(cleared.link).toBeUndefined();
-  expect(cleared.links).toBeUndefined();
-});
-
-test("a three-way merge takes the side that changed the list, ours when both did", () => {
+test("a three-way merge keeps what either side changed, ticket by ticket", () => {
   const base = parseFeature(SAMPLE);
   const theirs = parseFeature(THREE);
   const added = threeWayFeature(base, base, theirs);
@@ -659,7 +633,13 @@ test("a three-way merge takes the side that changed the list, ours when both did
   const ours = parseFeature(SAMPLE);
   ours.links = [JIRA, LINEAR];
   const both = threeWayFeature(base, ours, theirs);
-  expect(both.ok && both.feature.links).toEqual([JIRA, LINEAR]);
+  expect(both.ok && both.feature.links).toEqual([JIRA, JIRA2, JIRA3, LINEAR]);
+  // The same ticket changed on both sides is ours.
+  const [mine, yours] = [parseFeature(THREE), parseFeature(THREE)];
+  mine.links = [JIRA, { ...JIRA2, ticket: "ABC-224" }, JIRA3];
+  yours.links = [JIRA, { ...JIRA2, ticket: "ABC-324" }, JIRA3];
+  const clash = threeWayFeature(parseFeature(THREE), mine, yours);
+  expect(clash.ok && clash.feature.links).toEqual(mine.links);
 });
 
 test("with the setting off, the editor's view folds every ticket back; drift absorbs a hand-added one", async () => {

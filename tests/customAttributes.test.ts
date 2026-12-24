@@ -93,7 +93,7 @@ test("a line may mix flag and attribute tokens, among the link and authorship li
     { key: "br", names: ["Young driver"], value: "on" },
     { key: "line", names: [], value: "boat" },
   ]);
-  expect(s.link?.ticket).toBe("X-1");
+  expect(s.links?.[0]?.ticket).toBe("X-1");
   expect(s.createdBy).toBe("ada");
   expect(s.body).toBe("body");
   // Flags on their line, then the attributes, a new line wherever the key changes.

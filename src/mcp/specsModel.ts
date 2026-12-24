@@ -61,7 +61,7 @@ export interface ScenarioEntry {
   status: ScenarioStatus;
   body: string;
   tests: TestRef[];
-  link?: ExternalLink;
+  links: ExternalLink[];
   flags: FeatureFlag[];
   attributes: SpecAttribute[];
   negative: boolean;
@@ -204,7 +204,7 @@ function readFeature(file: SpecFile): FeatureEntry {
       status: s.status,
       body: s.body,
       tests: s.tests.map(parseTestRef),
-      ...(s.link ? { link: s.link } : {}),
+      links: s.links ?? [],
       flags: s.flags ?? [],
       attributes: s.attributes ?? [],
       negative: s.negative === true,
@@ -386,9 +386,9 @@ function buildGraph(model: Pick<SpecModel, "features" | "folders" | "byFile">): 
 
   const carried = (
     from: string,
-    what: { link?: ExternalLink; links?: ExternalLink[]; flags?: FeatureFlag[]; attributes?: SpecAttribute[] },
+    what: { links?: ExternalLink[]; flags?: FeatureFlag[]; attributes?: SpecAttribute[] },
   ) => {
-    for (const link of [...(what.links ?? []), ...(what.link ? [what.link] : [])]) {
+    for (const link of what.links ?? []) {
       edge(from, node({ id: ticketId(link), kind: "ticket", label: `${link.program}:${link.ticket}`, url: link.url }), "tracked by");
     }
     for (const flag of what.flags ?? []) edge(from, node({ id: flagId(flag.name), kind: "flag", label: flag.name }), "gated by");

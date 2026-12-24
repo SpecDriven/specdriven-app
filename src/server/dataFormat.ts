@@ -7,8 +7,8 @@
 // The marker is `.specdriven/data-format.yaml`, written once the format
 // goes past 1 (a folder with none is in format 1):
 //
-//   format: 4
-//   minAppVersion: "0.1.296"
+//   format: 5
+//   minAppVersion: "0.1.345"
 //
 // Releases before format 4 read `.specdriven/data-format.json` instead, and
 // cannot see the YAML file. So the JSON file stays beside it as a tripwire,
@@ -37,7 +37,7 @@ import { version as appVersion } from "../../package.json";
 const log = getLogger("data-format");
 
 /** The data format this app reads and writes. */
-export const DATA_FORMAT = 4;
+export const DATA_FORMAT = 5;
 
 /**
  * Set on every API answer while the open folder is blocked, to the app

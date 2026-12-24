@@ -242,7 +242,6 @@ import {
   setFeatureAttributesOpen,
   setFeatureFlagsOpen,
   setFeaturePrsOpen,
-  setFeatureQtestDraft,
   setFeatureResourceOpen,
   setFeatureTicketsOpen,
   useFeaturePageState,
@@ -268,7 +267,6 @@ import {
   setProjectManagement,
   setProjectManagementTool,
   setPublishExternalLinks,
-  setQtestLinks,
   setResourceLinksOn,
   setScenarioPolarity,
   setShowTestLinks,
@@ -1073,7 +1071,6 @@ export function App() {
     assigneeMenuOpen,
     publishMenuOpen,
     featureTicketsOpen,
-    featureQtestDraft,
     featurePrsOpen,
     featureFlagsOpen,
     featureAttributesOpen,
@@ -1088,7 +1085,6 @@ export function App() {
     projectManagement,
     projectManagementTool,
     resourceLinksOn,
-    qtestLinks,
     deletePublished,
     assignments,
     featureFlags,
@@ -1360,7 +1356,6 @@ export function App() {
   const [settingsPublishLinksDraft, setSettingsPublishLinksDraft] = useState(true);
   const [settingsResourceLinksDraft, setSettingsResourceLinksDraft] =
     useState<ResourceLinkSwitches>(NO_RESOURCE_LINKS);
-  const [settingsQtestLinksDraft, setSettingsQtestLinksDraft] = useState(false);
   const [settingsCodeGenDraft, setSettingsCodeGenDraft] = useState(true);
   const [settingsDeletePublishedDraft, setSettingsDeletePublishedDraft] = useState(false);
   const [settingsAssignmentsDraft, setSettingsAssignmentsDraft] = useState(false);
@@ -1511,7 +1506,6 @@ export function App() {
           setProjectManagementTool(state.projectManagementTool);
         }
         setResourceLinksOn(resourceLinkSwitches(state));
-        setQtestLinks(state.qtestLinks === true);
         if (typeof state.codeGen === "boolean") {
           setCodeGen(state.codeGen);
         }
@@ -1698,7 +1692,6 @@ export function App() {
   const panePushed = useRef(false);
 
   const featureLinkOpen = featureTicketsOpen;
-  const featureQtestOpen = featureQtestDraft !== null;
   // ESC (specs/ui/ui.feature.md "Dialogs", specs/editor/spec-editor.feature.md
   // "Spec editor pane", specs/ui/folders.feature.md): one key, closing whatever
   // is on top — see `closeTopmost` in the shortcut registry below. The menus
@@ -3303,7 +3296,6 @@ export function App() {
     setSettingsToolDraft(projectManagementTool);
     setSettingsPublishLinksDraft(publishExternalLinks);
     setSettingsResourceLinksDraft(resourceLinksOn);
-    setSettingsQtestLinksDraft(qtestLinks);
     setSettingsCodeGenDraft(codeGen);
     setSettingsDeletePublishedDraft(deletePublished);
     setSettingsAssignmentsDraft(assignments);
@@ -3497,7 +3489,6 @@ export function App() {
       setProjectManagementTool(data.projectManagementTool);
     }
     setResourceLinksOn(resourceLinkSwitches(data));
-    setQtestLinks(data.qtestLinks === true);
     // Switched off, a selection left over from before must not linger as a
     // session waiting to be started.
     if (data.codeGen === false) setSpecSelection(new Map());
@@ -3673,13 +3664,6 @@ export function App() {
   // Aha! and Figma links (specs/external-links/aha-and-figma-links
   // .feature.md): off takes the tool's chip, field and lists away; the links
   // already recorded stay in the documents and come back when it is on again.
-  // qTest test case links (specs/external-links/qtest-test-cases.feature.md):
-  // off takes the chip and field away; the links already recorded stay.
-  const toggleQtestLinks = async (on: boolean) => {
-    setSettingsQtestLinksDraft(on);
-    if (!(await patchSettings({ qtestLinks: on }))) setSettingsQtestLinksDraft(!on);
-  };
-
   const toggleResourceLinks = async (kind: ResourceLinkKind, on: boolean) => {
     setSettingsResourceLinksDraft((prev) => ({ ...prev, [kind]: on }));
     if (!(await patchSettings({ [RESOURCE_LINK_SETTING[kind]]: on }))) {
@@ -3823,7 +3807,6 @@ export function App() {
     startDialog ||
     conflict !== null ||
     featureLinkOpen ||
-    featureQtestOpen ||
     pluginDialogOpen ||
     featurePrsOpen ||
     featureFlagsOpen ||
@@ -3904,14 +3887,13 @@ export function App() {
     if (settingsFileOpen) return setSettingsFileOpen(false);
     if (userInfoOpen) return setUserInfoOpen(false);
     if (tokenSignInOpen) return setTokenSignInOpen(false);
-    // A plugin's own dialog (src/plugins/client/appDialogs.ts): Confluence's and qTest's publishing, say.
+    // A plugin's own dialog (src/plugins/client/appDialogs.ts): Confluence's publishing, say.
     if (closeTopAppDialog()) return;
     if (openSpecImportOpen !== null) return setOpenSpecImportOpen(null);
     if (extractOpen !== null) return setExtractOpen(null);
     if (publishOpen) return setPublishOpen(false);
     if (linkTestsOpen) return setLinkTestsOpen(false);
     if (featureLinkOpen) return setFeatureTicketsOpen(false);
-    if (featureQtestOpen) return setFeatureQtestDraft(null);
     if (featurePrsOpen) return setFeaturePrsOpen(false);
     if (featureFlagsOpen) return setFeatureFlagsOpen(false);
     if (featureAttributesOpen) return setFeatureAttributesOpen(false);
@@ -3953,7 +3935,6 @@ export function App() {
     cancelTestLookup,
     changeLinkDraft,
     changeProgramLink,
-    changeQtestDraft,
     checkedLabel,
     clearTreePicks,
     cloneTreeScenario,
@@ -4018,7 +3999,6 @@ export function App() {
     saveFeatureAttributes,
     saveFeatureFlags,
     saveFeatureProgramLink,
-    saveFeatureQtest,
     saveFeatureTickets,
     savePullRequests,
     saveResourceLinks,
@@ -4972,8 +4952,6 @@ export function App() {
           title: RESOURCE_LINK_TOOLS[kind].name,
         })),
         ...pluginSettingsNav("links"),
-        { id: "settings-qtest", title: "qTest" },
-        ...pluginSettingsNav("qtest"),
         { id: "settings-workflow", title: "Workflow" },
         ...pluginSettingsNav("workflow"),
         ...pluginSettingsNav("agents"),
@@ -5650,50 +5628,10 @@ export function App() {
         );
       })}
       {renderPluginSettings("links")}
-      <PageSection
-        id="settings-qtest"
-        title="qTest"
-        hint="Links from features and scenarios to the qTest test cases covering them."
-      >
-        {/* specs/external-links/qtest-test-cases.feature.md: opt-in, like
-            the Aha! and Figma links. Off, nothing in the app shows or asks
-            for a test case; the links already recorded are kept. */}
-        <label className="settings-row">
-          <span className="settings-row-label">
-            qTest test cases
-            <span className="settings-row-hint">
-              {settingsQtestLinksDraft ? (
-                <>
-                  Features and scenarios carry a link to the qTest test case covering them,
-                  written into the .feature.md as <code>[qTest:TC-42](url)</code> while Publish
-                  external links is on.
-                </>
-              ) : (
-                "qTest links are off: nothing in the app shows or asks for one. Links already recorded are kept."
-              )}
-            </span>
-          </span>
-          <span className="switch">
-            <input
-              type="checkbox"
-              role="switch"
-              aria-label="qTest test cases"
-              checked={settingsQtestLinksDraft}
-              onChange={(e) => void toggleQtestLinks(e.target.checked)}
-            />
-            <span className="switch-track" aria-hidden="true" />
-          </span>
-        </label>
-        {/* The token and the publishing it allows are the qTest plugin's
-            (`qtest` in the SpecDriven marketplace), which this switch turns
-            on — installing it first when it is not (src/plugins/host/
-            autoInstall.ts ensureRetiredPlugins): its section follows. */}
-      </PageSection>
-      {renderPluginSettings("qtest")}
       {/* Settings → Jira is the Jira plugin's section (`jira` in the
           SpecDriven marketplace) and Settings → Confluence the Confluence
           plugin's (`confluence` there), each there while its plugin is
-          installed and on: they follow qTest's above. */}
+          installed and on: they follow the links' above. */}
       <PageSection
         id="settings-workflow"
         title="Workflow"
@@ -6142,7 +6080,6 @@ export function App() {
     cancelTestLookup,
     changeLinkDraft,
     changeProgramLink,
-    changeQtestDraft,
     cloneTreeScenario,
     commitTestEdit,
     deleteScenario,
@@ -6190,7 +6127,6 @@ export function App() {
     saveFeatureAttributes,
     saveFeatureFlags,
     saveFeatureProgramLink,
-    saveFeatureQtest,
     saveFeatureTickets,
     scenarioRefs,
     sessionCount,

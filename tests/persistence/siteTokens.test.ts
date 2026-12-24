@@ -11,7 +11,6 @@ import { join } from "node:path";
 import { SiteTokens } from "../../src/server/persistence/Credentials";
 import { sameBase } from "../../src/server/confluenceUrl";
 import { sameJiraBase } from "../../src/server/jiraUrl";
-import { sameQtestBase } from "../../src/server/qtestUrl";
 import { sameAhaBase } from "../../src/server/ahaUrl";
 import {
   parseSiteRecords,
@@ -121,7 +120,7 @@ describe("SiteTokens service", () => {
 
   test("each kind keeps its own file, and a kind gives the same store every time", async () => {
     // A plugin's kind, as the qTest plugin brings its own.
-    const QTEST_TOKENS = { name: "qtest", file: "qtest-tokens.json", same: sameQtestBase };
+    const QTEST_TOKENS = { name: "qtest", file: "qtest-tokens.json", same: sameBase };
     const kinds = [JIRA_TOKENS, CONFLUENCE_TOKENS, AHA_TOKENS, QTEST_TOKENS];
     const exit = await run(
       Effect.gen(function* () {

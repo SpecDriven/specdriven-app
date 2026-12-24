@@ -41,9 +41,8 @@ export interface PluginManifest {
    * retiredManifests): an app that finds it on in a profile and not
    * installed installs it from the marketplace by itself — at start, and
    * when its switch goes on (src/plugins/host/autoInstall.ts
-   * ensureRetiredPlugins). qTest, whose links stayed in the core and whose
-   * switch stayed in Settings, Jira, whose import dialog stayed in the core,
-   * and Confluence, whose link did too; the Event Models wait for "Find in
+   * ensureRetiredPlugins). qTest, Jira, whose import dialog stayed in the
+   * core, and Confluence, whose link did; the Event Models wait for "Find in
    * marketplace" instead.
    *
    * `"everyone"` installs it whether or not a profile has it on, new
@@ -52,6 +51,15 @@ export interface PluginManifest {
    * on the first start"). Once — removed since, it stays removed.
    */
   autoInstall?: boolean | "everyone";
+  /**
+   * A retired built-in's only: the oldest version of the plugin this app
+   * loads. An older one, wherever it comes from, is refused with the reason
+   * (src/plugins/builtin/manifests.ts pluginBelowMinimum), and one from a
+   * marketplace is updated at start without asking (src/plugins/host/
+   * autoInstall.ts updateTooOldPlugins). For a plugin whose older versions
+   * would do harm here, not for one that merely lacks something.
+   */
+  minVersion?: string;
   /**
    * Url prefixes the plugin's views live under (`/tests`). The server serves
    * the app shell for them whether or not the plugin is on, so a deep link

@@ -166,7 +166,7 @@ function scenarioMeta(s: ScenarioEntry): string[] {
   if (s.negative) lines.push("[negative]");
   if (s.flags.length) lines.push(formatFeatureFlags(s.flags));
   if (s.attributes.length) lines.push(s.attributes.map(formatAttribute).join(" "));
-  if (s.link) lines.push(formatExternalLink(s.link));
+  for (const link of s.links) lines.push(formatExternalLink(link));
   return lines;
 }
 

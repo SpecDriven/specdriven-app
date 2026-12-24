@@ -158,8 +158,7 @@ async function theirChunks(dataDir: string, docDir: string): Promise<Set<string>
  */
 function theirProjection(doc: A.Doc<FeatureDoc>, theirs: Feature): Feature {
   const linked =
-    !!(theirs.links?.length || theirs.qtest || theirs.confluence) ||
-    theirs.scenarios.some((s) => s.link || s.qtest);
+    !!(theirs.links?.length || theirs.confluence) || theirs.scenarios.some((s) => s.links?.length);
   const authored =
     !!(theirs.createdBy || theirs.updatedBy) ||
     theirs.scenarios.some((s) => s.createdBy || s.updatedBy);

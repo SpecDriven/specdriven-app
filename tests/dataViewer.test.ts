@@ -163,7 +163,7 @@ describe("tables", () => {
     const feature = rows.find((r) => r.cells.dirRel === FEATURE)!;
     expect(feature.cells.kind).toBe("feature");
     expect(feature.cells.path).toBe(FEATURE);
-    expect(feature.cells.schemaVersion).toBe(3);
+    expect(feature.cells.schemaVersion).toBe(4);
     expect(feature.cells.chunkFiles).toBe(2);
     expect(feature.cells.changes).toBe(2);
     expect(typeof feature.cells.snapshotBytes === "number" && feature.cells.snapshotBytes > 0).toBe(true);
@@ -229,7 +229,7 @@ describe("documents", () => {
     expect(doc.meta.kind).toBe("feature");
     expect(doc.meta.docId).toMatch(/[0-9a-f-]{36}/);
     expect(doc.meta.heads.length).toBe(1);
-    expect(doc.meta.schemaVersion).toBe(3);
+    expect(doc.meta.schemaVersion).toBe(4);
     expect(doc.meta.chunks.map((c) => c.kind)).toEqual(["snapshot", "changes"]);
     expect(doc.meta.stats.changes).toBe(2);
     const json = doc.json as { specs: { body: string; publishedBody?: string }[] };

@@ -43,9 +43,8 @@ export const CORE_SETTINGS_ORDER = {
   specs: 300,
   attributes: 400,
   project: 500,
+  /** The integrations' sections (700 to 800) follow it, each its plugin's own. */
   links: 600,
-  /** Jira's section (750) and Confluence's (800) follow it: those plugins' own. */
-  qtest: 700,
   workflow: 900,
   /** No core section of its own: the agent plugins' sections (Settings → Claude) sit on it. */
   agents: 950,

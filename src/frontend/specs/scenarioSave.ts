@@ -9,15 +9,14 @@
 
 import { type RefObject, useEffect, useRef } from "react";
 import {
-  QTEST_PROGRAM,
   type Feature,
   type Scenario,
   type ScenarioTarget,
   serializeFeature,
   unclosedFence,
 } from "../../server/parser";
-import { claimOnProgram, linkPrograms } from "../../plugins/client/linkPrograms";
-import { resolveLinkDraft, resolveQtestDraft } from "../externallinks";
+import { linkPrograms } from "../../plugins/client/linkPrograms";
+import { resolveLinkDraft } from "../externallinks";
 import { type PromiseQueue } from "../promiseQueue";
 import { resolvePendingTests } from "../testlinks";
 import { toast } from "../Toasts";
@@ -26,7 +25,6 @@ import {
   setLinkError,
   setLinkFieldBlocked,
   setPublishing,
-  setQtestError,
   setSavedAt,
   setSaving,
   setTestsError,
@@ -66,7 +64,7 @@ export interface ScenarioSaveDeps {
 
 export function useScenarioSave(deps: ScenarioSaveDeps) {
   const { editing, feature, selected } = useOpenFeature();
-  const { linkDraft, linkFieldProblems, qtestDraft, testDraft, testEdit, testEditDraft, testNameDraft } = useEditorState();
+  const { linkDraft, linkFieldProblems, testDraft, testEdit, testEditDraft, testNameDraft } = useEditorState();
   const {
     autosaveInFlight,
     autosaveSeconds,
@@ -230,16 +228,6 @@ export function useScenarioSave(deps: ScenarioSaveDeps) {
     if (link.error) {
       setLinkError(link.error);
       return null;
-    }
-    // The qTest test case fields gate it the same way
-    // (specs/external-links/qtest-test-cases.feature.md), while they are the
-    // app's to show.
-    if (!claimOnProgram(QTEST_PROGRAM)) {
-      const qtest = resolveQtestDraft(qtestDraft);
-      if (qtest.error) {
-        setQtestError(qtest.error);
-        return null;
-      }
     }
     // So does a plugin's link field: the first one with something typed that
     // is no link shows why.
