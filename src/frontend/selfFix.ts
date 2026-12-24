@@ -1,10 +1,9 @@
 // Fix this app's client store (specs/app/self-healing.feature.md): what
 // GET /api/self-fix says of the machine — whether a fix can start, and
 // which bundle the desktop booted — plus each fix as the pane opens it.
-// Module-level state read through useSyncExternalStore, like the issues
-// store (src/plugins/builtin/github-issues/ui/issues.ts). The pure helpers at the bottom — titles,
-// keys, the hints and banners — take the snapshot, so they test without a
-// DOM or a server.
+// Module-level state read through useSyncExternalStore. The pure helpers at
+// the bottom — titles, keys, the hints and banners — take the snapshot, so
+// they test without a DOM or a server.
 
 import { useSyncExternalStore } from "react";
 import type { FixRecord, FixView, Preconditions, RestartPlan } from "../server/selfFix";

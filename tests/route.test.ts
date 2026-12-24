@@ -10,7 +10,6 @@ import {
   scenarioPath,
 } from "../src/frontend/route";
 import { pageLink, pagesPath, parsePageRoute } from "../src/plugins/builtin/shared/page-folder/route";
-import { issuesPath, parseIssuesRoute } from "../src/plugins/builtin/github-issues/route";
 import type { Scenario } from "../src/server/parser";
 
 const sc = (name: string, version: number): Scenario => ({
@@ -36,25 +35,10 @@ describe("parseRoute", () => {
     expect(parseRoute("/notebook/2026-09-12-spec-first")).toEqual({});
   });
 
-  // GitHub issues (specs/app/github-issues.feature.md): the list, the
-  // new-issue form, and one issue by number.
-  // Parsed by the plugin (src/plugins/builtin/github-issues/route.ts); to the core
-  // router the urls are home until the mounted tab claims them.
-  test("issues routes", () => {
-    expect(parseIssuesRoute("/issues")).toEqual({ kind: "list" });
-    expect(parseIssuesRoute("/issues/")).toEqual({ kind: "list" });
-    expect(parseIssuesRoute("/issues/new")).toEqual({ kind: "new" });
-    expect(parseIssuesRoute("/issues/12")).toEqual({ kind: "issue", number: 12 });
-    // Anything else under /issues is the list, not home.
-    expect(parseIssuesRoute("/issues/0")).toEqual({ kind: "list" });
-    expect(parseIssuesRoute("/issues/abc")).toEqual({ kind: "list" });
-    expect(parseIssuesRoute("/issues/12/extra")).toEqual({ kind: "list" });
-    expect(parseIssuesRoute("/issuesx")).toBeNull();
+  // The github-issues plugin's, once its tab is mounted.
+  test("the issues' urls are not the core's", () => {
+    expect(parseRoute("/issues")).toEqual({});
     expect(parseRoute("/issues/12")).toEqual({});
-    for (const view of [{ kind: "list" as const }, { kind: "new" as const }, { kind: "issue" as const, number: 7 }]) {
-      expect(parseIssuesRoute(issuesPath(view))).toEqual(view);
-    }
-    expect(issuesPath({ kind: "issue", number: 7 })).toBe("/issues/7");
   });
 
   test("feature url restores the file suffix", () => {

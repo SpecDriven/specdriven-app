@@ -76,23 +76,24 @@ test("a settings file with the old switches is rewritten as the profile on start
   await applyStartupState();
 
   const file = await settingsFile();
-  expect(file.plugins).toEqual({ enabled: ["specs", "github-issues", "self-fix", "roadmap", "tasks"], format: 2 });
+  expect(file.plugins).toEqual({ enabled: ["specs", "self-fix", "roadmap", "tasks", "github-issues"], format: 2 });
   for (const key of ["testing", "roadmap", "notebook", "tasks", "models", "issues"]) {
     expect(key in file).toBe(false);
   }
   // The routes follow the profile, and the old fields still read as before.
-  expect(matchApi("GET", "/api/issues")).not.toBeNull();
-  // Listed, and not there until they are installed: these two left the app.
+  expect(matchApi("GET", "/api/self-fix")).not.toBeNull();
+  // Listed, and not there until they are installed: these three left the app.
+  expect(matchApi("GET", "/api/issues")).toBeNull();
   expect(matchApi("GET", "/api/tasks")).toBeNull();
   expect(matchApi("GET", "/api/roadmap")).toBeNull();
   expect(matchApi("GET", "/api/notebook")).toBeNull();
   const s = await state();
   expect(s.plugins.map((p) => [p.id, p.enabled])).toEqual([
     ["specs", true],
-    ["github-issues", true],
     ["self-fix", true],
     ["roadmap", true],
     ["tasks", true],
+    ["github-issues", true],
     ["notebook", false],
     ["project", false],
   ]);
@@ -105,7 +106,6 @@ test("a fresh install shows Specs alone without a settings write", async () => {
   expect((await state()).plugins.map((p) => [p.id, p.enabled])).toEqual([
     ["specs", true],
     ["notebook", false],
-    ["github-issues", false],
     ["self-fix", false],
     ["project", false],
   ]);
@@ -123,11 +123,11 @@ test("each data folder keeps its own plugins, and a new one shows Specs alone", 
   await syncPlugins({});
 
   expect((await put({ dataRepo: a })).status).toBe(200);
-  let res = await put({ plugins: { enabled: ["specs", "notebook", "github-issues"] } });
+  let res = await put({ plugins: { enabled: ["specs", "notebook", "project"] } });
   expect(((await res.json()) as StateBody).plugins.filter((p) => p.enabled).map((p) => p.id)).toEqual([
     "specs",
     "notebook",
-    "github-issues",
+    "project",
   ]);
   expect(matchApi("GET", "/api/notebook")).not.toBeNull();
 
@@ -140,7 +140,7 @@ test("each data folder keeps its own plugins, and a new one shows Specs alone", 
   expect((await settingsFile()).plugins).toEqual({
     format: 2,
     repos: {
-      [a]: { enabled: ["specs", "notebook", "github-issues"], checked: true },
+      [a]: { enabled: ["specs", "notebook", "project"], checked: true },
       [b]: { enabled: ["specs"], checked: true },
     },
   });
@@ -151,13 +151,13 @@ test("each data folder keeps its own plugins, and a new one shows Specs alone", 
   expect(((await res.json()) as StateBody).plugins.filter((p) => p.enabled).map((p) => p.id)).toEqual([
     "specs",
     "notebook",
-    "github-issues",
+    "project",
   ]);
   expect(matchApi("GET", "/api/notebook")).not.toBeNull();
   expect((await settingsFile()).plugins).toEqual({
     format: 2,
     repos: {
-      [a]: { enabled: ["specs", "notebook", "github-issues"], checked: true },
+      [a]: { enabled: ["specs", "notebook", "project"], checked: true },
       [b]: { enabled: ["specs", "notebook"], checked: true },
     },
   });
@@ -291,11 +291,11 @@ test("PUT /api/state takes the profile whole, or a legacy switch as an alias", a
   await syncPlugins({});
 
   // The list whole: order is tab order, and the file carries it.
-  let res = await put({ plugins: { enabled: ["github-issues", "notebook"] } });
+  let res = await put({ plugins: { enabled: ["project", "notebook"] } });
   expect([res.status, await res.clone().text()]).toEqual([200, expect.any(String)]);
-  expect(((await res.json()) as StateBody).plugins.slice(0, 2).map((p) => p.id)).toEqual(["github-issues", "notebook"]);
-  expect((await settingsFile()).plugins).toEqual({ enabled: ["github-issues", "notebook"], format: 2 });
-  expect(matchApi("GET", "/api/issues")).not.toBeNull();
+  expect(((await res.json()) as StateBody).plugins.slice(0, 2).map((p) => p.id)).toEqual(["project", "notebook"]);
+  expect((await settingsFile()).plugins).toEqual({ enabled: ["project", "notebook"], format: 2 });
+  expect(matchApi("GET", "/api/notebook")).not.toBeNull();
 
   // A legacy switch: on appends to the list, off removes from it; the file
   // never gets the old key back.
@@ -304,18 +304,18 @@ test("PUT /api/state takes the profile whole, or a legacy switch as an alias", a
   expect((await settingsFile())).toEqual({
     settingsVersion: SETTINGS_VERSION,
     reloadFrequencySeconds: 0,
-    plugins: { enabled: ["github-issues", "notebook", "roadmap"], format: 2 },
+    plugins: { enabled: ["project", "notebook", "roadmap"], format: 2 },
   });
-  res = await put({ issues: false });
-  expect(((await res.json()) as StateBody).issues).toBe(false);
-  expect((await settingsFile()).plugins).toEqual({ enabled: ["notebook", "roadmap"], format: 2 });
-  expect(matchApi("GET", "/api/issues")).toBeNull();
+  res = await put({ notebook: false });
+  expect(((await res.json()) as StateBody).notebook).toBe(false);
+  expect((await settingsFile()).plugins).toEqual({ enabled: ["project", "roadmap"], format: 2 });
+  expect(matchApi("GET", "/api/notebook")).toBeNull();
 
   // Garbage is refused and changes nothing.
-  expect((await put({ plugins: { enabled: "github-issues" } })).status).toBe(400);
-  expect((await put({ plugins: { enabled: ["github-issues", 3] } })).status).toBe(400);
-  expect((await put({ issues: "yes" })).status).toBe(400);
-  expect((await settingsFile()).plugins).toEqual({ enabled: ["notebook", "roadmap"], format: 2 });
+  expect((await put({ plugins: { enabled: "project" } })).status).toBe(400);
+  expect((await put({ plugins: { enabled: ["project", 3] } })).status).toBe(400);
+  expect((await put({ notebook: "yes" })).status).toBe(400);
+  expect((await settingsFile()).plugins).toEqual({ enabled: ["project", "roadmap"], format: 2 });
 
   // An id nothing provides stays in the list and is reported, not fatal.
   res = await put({ plugins: { enabled: ["acme-jira", "notebook"] } });

@@ -69,16 +69,36 @@ afterAll(async () => {
 
 import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { Bug } from "lucide-react";
 import { App } from "../src/frontend/App";
 import { handleApi, reloader, syncedOnStart } from "../src/server/api";
 import { syncPlugins } from "../src/plugins/host/loader";
-import { syncClientPlugins } from "../src/plugins/client/loader";
+import { client, syncClientPlugins } from "../src/plugins/client/loader";
+import type { TabPlugin } from "../src/plugins/client/tabs";
+import type { Context } from "../src/plugins/kernel";
 import { openFeatureState } from "../src/frontend/specs/openFeature";
 import { syncDataDir } from "../src/server/reload";
 import { writeState } from "../src/server/state";
 
 const ENTRY = "# Chose the queue\n\n**Author:** Dana\n**Date:** 2026-11-20\n**Kind:** decision\n\nWe went with the queue.\n";
 const FEATURE = "# Quotes\n\n## Renewal @v1 [proposed]\n\nGiven a quote\n";
+
+/** A stand-in for the github-issues plugin's tab: its id, its urls, no list. */
+const issuesTab: TabPlugin<string> = {
+  id: "github-issues",
+  title: "Issues",
+  icon: Bug,
+  order: 50,
+  route: {
+    match: (pathname) => (/^\/issues(\/|$)/.test(pathname) ? pathname : null),
+    path: (view) => view,
+    key: (view) => view,
+    title: () => "Issues",
+    home: "/issues",
+  },
+  Sidebar: () => <p>No issues</p>,
+  Pane: () => <p>An issue</p>,
+};
 
 let root: string;
 let home: string;
@@ -506,24 +526,30 @@ describe("The Specs tab's behaviour, kept through its move into the plugin", () 
 
   test("the Issues tab left open and a Recent issue are kept from before the plugin's id changed", async () => {
     await setUp(BOTH);
-    const viaApi = globalThis.fetch;
-    const issue = {
-      number: 7, title: "Crash on save", body: "", state: "open", stateReason: null, url: "https://github.com/acme/app/issues/7",
-      author: "octo", assignees: [], labels: [], comments: 0, createdAt: "2026-12-20T10:00:00Z", updatedAt: "2026-12-20T10:00:00Z", closedAt: null,
-    };
-    const repo = { url: "https://github.com/acme/app", host: "github.com", owner: "acme", name: "app" };
-    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) =>
-      String(input).startsWith("/api/issues") ? Response.json({ repo, state: "open", issues: [issue] }) : viaApi(input, init)) as typeof fetch;
-    expect((await putState({ plugins: { enabled: ["specs", "issues"] } })).status).toBe(200);
-    localStorage.setItem("sd-sidebar-tab", "issues");
-    localStorage.setItem("sd-recent", JSON.stringify([{ kind: "plugin", fileName: "/issues/7", name: "Crash on save", tab: "issues" }]));
-    await open("/");
-    await until(() => sideTabs().includes("Issues"), "the Issues tab");
-    expect(host!.querySelector("#side-tab-github-issues")!.getAttribute("aria-selected")).toBe("true");
-    await press("/");
-    await until(() => paletteInput() !== null, "the palette");
-    const labels = [...host!.querySelectorAll(".palette-group")].map((el) => el.textContent);
-    expect(labels).toContain("Recent");
+    // The tab as the github-issues plugin, installed from the marketplace, adds it.
+    const issues = client.plugin({
+      name: "github-issues",
+      inject: ["tabs"],
+      apply(ctx: Context) {
+        ctx.effect(() => ctx.need("tabs").add(issuesTab as TabPlugin));
+      },
+    });
+    await issues.ready;
+    try {
+      expect((await putState({ plugins: { enabled: ["specs", "issues"] } })).status).toBe(200);
+      localStorage.setItem("sd-sidebar-tab", "issues");
+      localStorage.setItem("sd-recent", JSON.stringify([{ kind: "plugin", fileName: "/issues/7", name: "Crash on save", tab: "issues" }]));
+      await open("/");
+      await until(() => sideTabs().includes("Issues"), "the Issues tab");
+      expect(host!.querySelector("#side-tab-github-issues")!.getAttribute("aria-selected")).toBe("true");
+      await press("/");
+      await until(() => paletteInput() !== null, "the palette");
+      const labels = [...host!.querySelectorAll(".palette-group")].map((el) => el.textContent);
+      expect(labels).toContain("Recent");
+      await unmount();
+    } finally {
+      await issues.dispose();
+    }
   });
 
   test("an import's dialog opens over the folder's README, where no feature has the pane", async () => {

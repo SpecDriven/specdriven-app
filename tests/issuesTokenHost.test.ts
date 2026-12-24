@@ -17,11 +17,11 @@ import { resetGhCache } from "../src/server/git/gh";
 import {
   enterpriseRepoOfRemote,
   getPullRequest,
+  githubApi,
   githubText,
   issuesToken,
   readIssuesRepo,
 } from "../src/server/issues";
-import { listIssues } from "../src/plugins/builtin/github-issues/server/issues";
 import { parseGitHubUrl } from "../src/server/repo";
 import { createFileBackend, saveToken, setTokenBackend } from "../src/server/tokenStore";
 import { linkExecutable } from "./helpers/fakeBin";
@@ -64,6 +64,9 @@ function stubHost(apiPrefix: string): string {
 
 /** The repository `acme/app` on a host. */
 const repoOn = (host: string) => parseGitHubUrl(`http://${host}/acme/app`)!;
+
+/** The request the github-issues plugin lists a repository's issues with. */
+const listIssues = (repo: ReturnType<typeof repoOn>) => githubApi(repo.host, `/repos/${repo.owner}/${repo.name}/issues`);
 
 async function signInOn(host?: string) {
   await saveToken({ token: TOKEN, login: "ent-user", name: null, email: null, id: 7, ...(host ? { host } : {}) });

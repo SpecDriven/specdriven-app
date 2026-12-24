@@ -58,6 +58,16 @@ export const IMAGE_PLUGINS: readonly ImagePlugin[] = [
     sha256: "57438ef93471d2c89e32e73ed3417940ed3f8d6931944be978012cdbec3f10c3",
     serverHalf: true,
   },
+  // Its server half reads and writes the code repo's issues through the app's
+  // own GitHub access (`readIssuesRepo`, `githubApi`), which picks the host
+  // and the sign-in, and reads the images an issue embeds from the data folder.
+  {
+    id: "github-issues",
+    version: "1.0.0",
+    commit: "3e0b2ae541fe71374c64956ef057993da1218874",
+    sha256: "01ad5c233c4d9063d64aa7d8ce54667177e401c69c18d2b651e412309dedf5a3",
+    serverHalf: true,
+  },
 ];
 
 /** Where a pinned release is downloaded from. */

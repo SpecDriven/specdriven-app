@@ -2,9 +2,9 @@
 // /tasks.feature.md, specs/app/engineering-notebook.feature.md): what each
 // folder's tab is called and can do, one listing store per folder read from
 // `GET /api/<folder>`, and the setting a page follows beside its own folder's
-// switch. Module-level state read through useSyncExternalStore,
-// like the other modules' stores (src/plugins/builtin/github-issues/ui/issues.ts), so App.tsx holds
-// nothing of it — the page editor (PagesPane.tsx) holds the open page.
+// switch. Module-level state read through useSyncExternalStore, like the
+// other modules' stores (src/frontend/selfFix.ts), so App.tsx holds nothing
+// of it — the page editor (PagesPane.tsx) holds the open page.
 
 import { useMemo, useSyncExternalStore } from "react";
 import { useRepoReadOnly } from "../repoReadOnly";

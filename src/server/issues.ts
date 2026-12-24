@@ -1,7 +1,8 @@
 // The app's way into GitHub's REST API: which GitHub repository a local
 // folder pushes to, and one request to that host with the user's token. Test
 // links (testName.ts), the pull requests a feature links, cloning a code repo
-// and the Issues plugin (src/plugins/builtin/github-issues) all go through here.
+// and the GitHub issues plugin (SpecDriven/plugins, through the SDK) all go
+// through here.
 //
 // Which GitHub repository a folder pushes to comes from its git config —
 // its `origin` remote — read from disk rather than through a git subprocess,

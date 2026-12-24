@@ -6,7 +6,6 @@
 import { compareVersions, type PluginManifest } from "../manifest";
 import type { ServiceMap } from "../requirements";
 import { manifest as ai } from "./ai/manifest";
-import { manifest as issues } from "./github-issues/manifest";
 import { manifest as notebook } from "./notebook/manifest";
 import { manifest as project } from "./project/manifest";
 import { manifest as selfFix } from "./self-fix/manifest";
@@ -15,7 +14,6 @@ import { manifest as specs } from "./specs/manifest";
 export const builtinManifests: readonly PluginManifest[] = [
   specs,
   notebook,
-  issues,
   selfFix,
   project,
 ];
@@ -38,12 +36,13 @@ export function builtinManifest(id: string): PluginManifest | undefined {
  * agents (specs/agents/agent-plugins.feature.md), which the app installs by
  * itself where it finds their commands, and qTest's publishing, Jira's
  * issue reading, Confluence's publishing and page reading, the import of
- * specs, test management, the roadmap and the tasks, which the app installs
- * by itself where they were on (`autoInstall`), and Excalidraw, which it installs for everyone. Kept for the
+ * specs, test management, the roadmap, the tasks and the GitHub issues,
+ * which the app installs by itself where they were on (`autoInstall`), and
+ * Excalidraw, which it installs for everyone. Kept for the
  * profile alone: a settings file from before plugins with the old switch on
  * (`models: true`, `qtestLinks: true`, `jiraEnabled: true`,
  * `confluenceEnabled: true`, `testing: true`,
- * `roadmap: true`, `tasks: true`) still lists the plugin, a folder's list from
+ * `roadmap: true`, `tasks: true`, `issues: true`) still lists the plugin, a folder's list from
  * when the agents, Jira or Confluence were built in still names them, and
  * Settings → Plugins names each and offers to install it rather than
  * reporting an unknown id.
@@ -186,6 +185,24 @@ export const retiredManifests: readonly PluginManifest[] = [
     description: "Tasks to assign, tick off and put on the calendar",
     defaultEnabled: false,
     legacyKey: "tasks",
+    autoInstall: true,
+  },
+  // GitHub issues (specs/app/github-issues.feature.md): built in until
+  // 0.1.346, now the `github-issues` plugin of the SpecDriven/plugins index.
+  // The app installs it where it was on; the hosted app's image and the demo
+  // bring it themselves. Which repository a folder's issues are in, the
+  // sign-in and the request to GitHub (src/server/issues.ts) stayed in the
+  // core, which the plugin takes them from through the SDK. It was called
+  // `issues` until 0.1.345: a list that names it so reads as this one
+  // (src/plugins/profile.ts RENAMED_PLUGINS), and `issues` was its switch
+  // before plugins.
+  {
+    id: "github-issues",
+    api: "1",
+    displayName: "GitHub issues",
+    description: "The code repo's GitHub issues on their own tab",
+    defaultEnabled: false,
+    legacyKey: "issues",
     autoInstall: true,
   },
   {

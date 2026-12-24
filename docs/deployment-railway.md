@@ -49,7 +49,7 @@ Browser ──HTTPS──▶ Railway edge ──▶ gateway (src/gateway, :$PORT
     its row in `src/gateway/imagePlugins.ts` has `serverHalf: true`. Add that
     only once that release's server code has been read: it runs in every
     person's worker.
-    `Dockerfile.hosted` puts Excalidraw, the Roadmap and Tasks there. To update one, change its
+    `Dockerfile.hosted` puts Excalidraw, the Roadmap, Tasks and GitHub issues there. To update one, change its
     version, commit and checksum in `src/gateway/imagePlugins.ts`; the
     checksum is in the plugins repository's
     `plugins/<id>/release/releases.json`. Building the image downloads
