@@ -18,7 +18,7 @@ import { setBuildDisabled } from "../src/plugins/host/build";
 import { pluginStates, rebuildPlugin, stopWatching, syncPlugins } from "../src/plugins/host/loader";
 import { pluginsHome, repoPluginsDir } from "../src/plugins/host/sources";
 import { zipEntries } from "../src/plugins/host/zip";
-import { INSTALL_RECORD_FILE, releaseFileName, type InstallRecord } from "../src/plugins/marketplace";
+import { INSTALL_RECORD_FILE, releaseFileName, setPermanentMarketplacesForTests, type InstallRecord } from "../src/plugins/marketplace";
 import { applyStartupState, autoInstalledOnStart, handleApi, reloader, syncedOnStart } from "../src/server/api";
 import { setGitEngine } from "../src/server/git";
 import { readState, writeState } from "../src/server/state";
@@ -197,6 +197,22 @@ test("offline it stays off with the reason, and a later start that reaches the m
   await start();
   expect(row()).toMatchObject({ version: "2.0.0", active: true });
   expect(await publishRoute()).toBe("2.0.0");
+}, 30_000);
+
+test("one installed while the marketplace had another name is updated from it all the same", async () => {
+  await publish({ qtest: ["2.0.0", "1.0.1"] });
+  setPermanentMarketplacesForTests([{ name: "specdriven", source: market }]);
+  try {
+    await folder(join(pluginsHome(), "qtest"), "qtest", "1.0.1", { marketplace: "specdriven" });
+    await settings(["qtest"], { marketplaces: [{ name: "plugins", source: market }] });
+    await start();
+    expect(row()).toMatchObject({ version: "2.0.0", active: true });
+    expect(await publishRoute()).toBe("2.0.0");
+    // The record has the name of today, for the next update.
+    expect(await record()).toMatchObject({ marketplace: "plugins", version: "2.0.0", previous: "1.0.1" });
+  } finally {
+    setPermanentMarketplacesForTests([]);
+  }
 }, 30_000);
 
 test("a marketplace that has no newer one leaves it off, and says so in the log", async () => {

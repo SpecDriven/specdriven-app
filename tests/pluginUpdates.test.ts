@@ -24,6 +24,7 @@ import {
   releaseRefusal,
   type InstallRecord,
   type MarketplaceIndex,
+  setPermanentMarketplacesForTests,
   type MarketplaceRef,
 } from "../src/plugins/marketplace";
 
@@ -86,6 +87,19 @@ test("a plugin whose index row is newer, or pinned to another ref, is offered; n
     { id: "agent-claude", displayName: "Claude", marketplace: "plugins", from: "1.16.0", to: "1.17.0" },
     { id: "pinned", displayName: "pinned", marketplace: "plugins", from: "1.0.0", to: "v2" },
   ]);
+});
+
+test("a plugin installed while the SpecDriven marketplace had its own name is offered its update under the name it has now", () => {
+  const installed = [{ id: "agent-codex", displayName: "Codex", version: "1.2.0", install: record("agent-codex", { marketplace: "specdriven" }) }];
+  const offered = (entry: MarketplaceRef) => pluginUpdates(installed, [{ entry, index }], "0.1.270");
+  setPermanentMarketplacesForTests(null);
+  try {
+    expect(offered(market)).toEqual([{ id: "agent-codex", displayName: "Codex", marketplace: "plugins", from: "1.2.0", to: "1.3.0" }]);
+    // Never from another repository, though it lists a plugin of that name.
+    expect(offered({ name: "plugins", source: "https://example.test/plugins" })).toEqual([]);
+  } finally {
+    setPermanentMarketplacesForTests([]);
+  }
 });
 
 test("the start's check reads the installed plugins against the indexes it is handed", async () => {

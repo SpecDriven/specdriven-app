@@ -41,6 +41,7 @@ import {
   isPrerelease,
   listedTags,
   marketplaceNameFor,
+  marketplaceOfRecord,
   releaseOf,
   shownByTags,
   tagHue,
@@ -289,7 +290,9 @@ export function PluginMarketplace({
 
   /** The installed plugin an index row corresponds to, by its install record. */
   const installedFor = (marketplace: string, name: string): PluginStatus | undefined =>
-    plugins.find((p) => p.install?.marketplace === marketplace && p.install?.name === name);
+    plugins.find(
+      (p) => p.install?.name === name && marketplaceOfRecord(p.install, marketplaces)?.name === marketplace,
+    );
 
   const run = async (what: string, fn: () => Promise<void>) => {
     setBusy(what);
