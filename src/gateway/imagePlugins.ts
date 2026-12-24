@@ -48,6 +48,16 @@ export const IMAGE_PLUGINS: readonly ImagePlugin[] = [
     sha256: "43626fd91ee2139f4e495b3c531000b48f027f150da04419eeb91a801c6865ea",
     serverHalf: true,
   },
+  // Its server half is the app's own page folder, too, with a switch kept in
+  // the plugin's own settings and the estimate of a task, which asks a model
+  // through the app's AI service and answers 403 in a hosted worker.
+  {
+    id: "tasks",
+    version: "1.0.0",
+    commit: "0b540fa07c59907eb1dae7f945d19a4a5b2f239d",
+    sha256: "57438ef93471d2c89e32e73ed3417940ed3f8d6931944be978012cdbec3f10c3",
+    serverHalf: true,
+  },
 ];
 
 /** Where a pinned release is downloaded from. */

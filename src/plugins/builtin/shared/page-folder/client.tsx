@@ -1,7 +1,8 @@
 // The special folders' shared browser code (specs/app/roadmap.feature.md,
 // specs/app/tasks.feature.md, specs/app/engineering-notebook.feature.md) —
-// not a plugin itself. The roadmap, tasks and notebook plugins
-// (src/plugins/builtin/<folder>/client.tsx) are each built from the factory
+// not a plugin itself. The notebook (src/plugins/builtin/notebook/client.tsx)
+// and the marketplace's `roadmap` and `tasks` plugins, which take it from the
+// SDK (`pageFolderClient`), are each built from the factory
 // below over the folder's tab descriptor (src/frontend/pages/pages.ts): its
 // tab, its page list and editor, its `g` chord, the palette's search of its
 // pages, and its store's lifecycle. A plugin adds what only it has — the

@@ -72,30 +72,31 @@ async function state(): Promise<StateBody> {
 
 test("a settings file with the old switches is rewritten as the profile on start, and works as it did", async () => {
   // No data repo: nothing to sync on start; the switches are the point.
-  await writeState({ reloadFrequencySeconds: 0, tasks: true, roadmap: true, notebook: false }, root);
+  await writeState({ reloadFrequencySeconds: 0, issues: true, tasks: true, roadmap: true, notebook: false }, root);
   await applyStartupState();
 
   const file = await settingsFile();
-  expect(file.plugins).toEqual({ enabled: ["specs", "tasks", "self-fix", "roadmap"], format: 2 });
+  expect(file.plugins).toEqual({ enabled: ["specs", "github-issues", "self-fix", "roadmap", "tasks"], format: 2 });
   for (const key of ["testing", "roadmap", "notebook", "tasks", "models", "issues"]) {
     expect(key in file).toBe(false);
   }
   // The routes follow the profile, and the old fields still read as before.
-  expect(matchApi("GET", "/api/tasks")).not.toBeNull();
-  // Listed, and not there until it is installed: the roadmap left the app.
+  expect(matchApi("GET", "/api/issues")).not.toBeNull();
+  // Listed, and not there until they are installed: these two left the app.
+  expect(matchApi("GET", "/api/tasks")).toBeNull();
   expect(matchApi("GET", "/api/roadmap")).toBeNull();
   expect(matchApi("GET", "/api/notebook")).toBeNull();
   const s = await state();
   expect(s.plugins.map((p) => [p.id, p.enabled])).toEqual([
     ["specs", true],
-    ["tasks", true],
+    ["github-issues", true],
     ["self-fix", true],
     ["roadmap", true],
+    ["tasks", true],
     ["notebook", false],
-    ["github-issues", false],
     ["project", false],
   ]);
-  expect([s.tasks, s.roadmap, s.notebook, s.issues]).toEqual([true, true, false, false]);
+  expect([s.tasks, s.roadmap, s.notebook, s.issues]).toEqual([true, true, false, true]);
 });
 
 test("a fresh install shows Specs alone without a settings write", async () => {
@@ -103,7 +104,6 @@ test("a fresh install shows Specs alone without a settings write", async () => {
   await expect(readFile(statePath(root), "utf8")).rejects.toThrow();
   expect((await state()).plugins.map((p) => [p.id, p.enabled])).toEqual([
     ["specs", true],
-    ["tasks", false],
     ["notebook", false],
     ["github-issues", false],
     ["self-fix", false],
@@ -123,42 +123,42 @@ test("each data folder keeps its own plugins, and a new one shows Specs alone", 
   await syncPlugins({});
 
   expect((await put({ dataRepo: a })).status).toBe(200);
-  let res = await put({ plugins: { enabled: ["specs", "tasks", "github-issues"] } });
+  let res = await put({ plugins: { enabled: ["specs", "notebook", "github-issues"] } });
   expect(((await res.json()) as StateBody).plugins.filter((p) => p.enabled).map((p) => p.id)).toEqual([
     "specs",
-    "tasks",
+    "notebook",
     "github-issues",
   ]);
-  expect(matchApi("GET", "/api/tasks")).not.toBeNull();
+  expect(matchApi("GET", "/api/notebook")).not.toBeNull();
 
   // A new folder, with nothing in it: Specs alone, recorded as looked at.
   res = await put({ dataRepo: b });
   expect(((await res.json()) as StateBody).plugins.filter((p) => p.enabled).map((p) => p.id)).toEqual([
     "specs",
   ]);
-  expect(matchApi("GET", "/api/tasks")).toBeNull();
+  expect(matchApi("GET", "/api/notebook")).toBeNull();
   expect((await settingsFile()).plugins).toEqual({
     format: 2,
     repos: {
-      [a]: { enabled: ["specs", "tasks", "github-issues"], checked: true },
+      [a]: { enabled: ["specs", "notebook", "github-issues"], checked: true },
       [b]: { enabled: ["specs"], checked: true },
     },
   });
-  await put({ tasks: true });
+  await put({ notebook: true });
 
   // Back to the first folder: its list, its routes.
   res = await put({ dataRepo: a });
   expect(((await res.json()) as StateBody).plugins.filter((p) => p.enabled).map((p) => p.id)).toEqual([
     "specs",
-    "tasks",
+    "notebook",
     "github-issues",
   ]);
-  expect(matchApi("GET", "/api/tasks")).not.toBeNull();
+  expect(matchApi("GET", "/api/notebook")).not.toBeNull();
   expect((await settingsFile()).plugins).toEqual({
     format: 2,
     repos: {
-      [a]: { enabled: ["specs", "tasks", "github-issues"], checked: true },
-      [b]: { enabled: ["specs", "tasks"], checked: true },
+      [a]: { enabled: ["specs", "notebook", "github-issues"], checked: true },
+      [b]: { enabled: ["specs", "notebook"], checked: true },
     },
   });
 });
@@ -254,18 +254,18 @@ test("a folder whose list is from before an installed self-enabling plugin gets 
   const a = join(root, "repo-a");
   await mkdir(a);
   await writeState(
-    { reloadFrequencySeconds: 0, dataRepo: a, plugins: { format: 2, repos: { [a]: { enabled: ["specs", "tasks"], checked: true } } } },
+    { reloadFrequencySeconds: 0, dataRepo: a, plugins: { format: 2, repos: { [a]: { enabled: ["specs", "notebook"], checked: true } } } },
     root,
   );
   await applyStartupState();
-  expect(await enabledIds()).toEqual(["specs", "tasks"]);
+  expect(await enabledIds()).toEqual(["specs", "notebook"]);
   await installPal();
   await applyStartupState();
-  expect(await enabledIds()).toEqual(["specs", "tasks", "pal"]);
+  expect(await enabledIds()).toEqual(["specs", "notebook", "pal"]);
 
-  expect((await put({ plugins: { enabled: ["specs", "tasks"] } })).status).toBe(200);
+  expect((await put({ plugins: { enabled: ["specs", "notebook"] } })).status).toBe(200);
   await applyStartupState();
-  expect(await enabledIds()).toEqual(["specs", "tasks"]);
+  expect(await enabledIds()).toEqual(["specs", "notebook"]);
 });
 
 // The file this app writes when it records a folder says it keeps
@@ -291,11 +291,11 @@ test("PUT /api/state takes the profile whole, or a legacy switch as an alias", a
   await syncPlugins({});
 
   // The list whole: order is tab order, and the file carries it.
-  let res = await put({ plugins: { enabled: ["tasks", "notebook"] } });
+  let res = await put({ plugins: { enabled: ["github-issues", "notebook"] } });
   expect([res.status, await res.clone().text()]).toEqual([200, expect.any(String)]);
-  expect(((await res.json()) as StateBody).plugins.slice(0, 2).map((p) => p.id)).toEqual(["tasks", "notebook"]);
-  expect((await settingsFile()).plugins).toEqual({ enabled: ["tasks", "notebook"], format: 2 });
-  expect(matchApi("GET", "/api/tasks")).not.toBeNull();
+  expect(((await res.json()) as StateBody).plugins.slice(0, 2).map((p) => p.id)).toEqual(["github-issues", "notebook"]);
+  expect((await settingsFile()).plugins).toEqual({ enabled: ["github-issues", "notebook"], format: 2 });
+  expect(matchApi("GET", "/api/issues")).not.toBeNull();
 
   // A legacy switch: on appends to the list, off removes from it; the file
   // never gets the old key back.
@@ -304,17 +304,17 @@ test("PUT /api/state takes the profile whole, or a legacy switch as an alias", a
   expect((await settingsFile())).toEqual({
     settingsVersion: SETTINGS_VERSION,
     reloadFrequencySeconds: 0,
-    plugins: { enabled: ["tasks", "notebook", "roadmap"], format: 2 },
+    plugins: { enabled: ["github-issues", "notebook", "roadmap"], format: 2 },
   });
-  res = await put({ tasks: false });
-  expect(((await res.json()) as StateBody).tasks).toBe(false);
+  res = await put({ issues: false });
+  expect(((await res.json()) as StateBody).issues).toBe(false);
   expect((await settingsFile()).plugins).toEqual({ enabled: ["notebook", "roadmap"], format: 2 });
-  expect(matchApi("GET", "/api/tasks")).toBeNull();
+  expect(matchApi("GET", "/api/issues")).toBeNull();
 
   // Garbage is refused and changes nothing.
-  expect((await put({ plugins: { enabled: "tasks" } })).status).toBe(400);
-  expect((await put({ plugins: { enabled: ["tasks", 3] } })).status).toBe(400);
-  expect((await put({ tasks: "yes" })).status).toBe(400);
+  expect((await put({ plugins: { enabled: "github-issues" } })).status).toBe(400);
+  expect((await put({ plugins: { enabled: ["github-issues", 3] } })).status).toBe(400);
+  expect((await put({ issues: "yes" })).status).toBe(400);
   expect((await settingsFile()).plugins).toEqual({ enabled: ["notebook", "roadmap"], format: 2 });
 
   // An id nothing provides stays in the list and is reported, not fatal.
@@ -385,11 +385,11 @@ test("the list is made from the data once, what has data goes on and Specs goes 
   // Specs only, notebook only, both, and nothing at all.
   expect(seed(["specs"], ["specs"]).list).toEqual(["specs"]);
   expect(seed(["specs"], ["notebook"]).list).toEqual(["notebook"]);
-  expect(seed(["specs"], ["specs", "notebook", "tasks"]).list).toEqual(["specs", "tasks", "notebook"]);
+  expect(seed(["specs"], ["specs", "github-issues", "notebook"]).list).toEqual(["specs", "notebook", "github-issues"]);
   expect(seed(["specs"], []).list).toEqual(["specs"]);
   // What was on stays on, in its order; a plugin with no data does not count against Specs.
   expect(seed(["specs", "self-fix", "notebook"], []).list).toEqual(["specs", "self-fix", "notebook"]);
-  expect(seed(["specs", "self-fix"], ["tasks"]).list).toEqual(["self-fix", "tasks"]);
+  expect(seed(["specs", "self-fix"], ["notebook"]).list).toEqual(["self-fix", "notebook"]);
   // The folder is marked, with its list.
   expect(seed(["specs"], ["notebook"]).plugins).toEqual({
     format: 2,
@@ -526,17 +526,17 @@ test("a rescan reads the settings after the sync before it has stored its list",
   expect(pluginStates().filter((p) => p.enabled).map((p) => p.id)).toEqual(["specs", "notebook"]);
 });
 
-test("a folder used before the check is looked at once, its tasks go on and its empty Specs off", async () => {
+test("a folder used before the check is looked at once, its notebook goes on and its empty Specs off", async () => {
   const a = join(root, "repo-a");
-  await mkdir(join(a, "tasks"), { recursive: true });
-  await writeFile(join(a, "tasks", "ship.md"), "# Ship\n");
-  // A list from before Specs was a plugin, with Tasks switched off by hand.
+  await mkdir(join(a, "notebook"), { recursive: true });
+  await writeFile(join(a, "notebook", "2026-12-23-ship.md"), "# Ship\n");
+  // A list from before Specs was a plugin, with the notebook switched off by hand.
   await writeState({ reloadFrequencySeconds: 0, dataRepo: a, plugins: { repos: { [a]: { enabled: ["self-fix"] } } } }, root);
   await applyStartupState();
-  expect(await enabledIds()).toEqual(["self-fix", "tasks"]);
+  expect(await enabledIds()).toEqual(["self-fix", "notebook"]);
   expect((await settingsFile()).plugins).toEqual({
     format: 2,
-    repos: { [a]: { enabled: ["self-fix", "tasks"], checked: true } },
+    repos: { [a]: { enabled: ["self-fix", "notebook"], checked: true } },
   });
 });
 

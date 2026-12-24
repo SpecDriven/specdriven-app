@@ -28,9 +28,8 @@ import {
 } from "../src/server/pages";
 import { parsePage, serializePage } from "../src/server/parser";
 import { writeState } from "../src/server/state";
-import { syncPlugins } from "../src/plugins/host/loader";
+import { TASKS_TAB, withPageFolder } from "./helpers/pageFolder";
 import { createPagesStore, isProjectPageOf } from "../src/frontend/pages/pages";
-import { TASKS_TAB } from "../src/plugins/builtin/tasks/tab";
 import type { PageListing, ProjectListing } from "../src/server/pages";
 import { git, stopServers, twoClones } from "./helpers/fixtures";
 
@@ -231,28 +230,28 @@ test("the tasks routes list projects and open a project's page", async () => {
     return { status: res.status, body: (await res.json()) as Record<string, unknown> };
   };
   try {
-    await writeState({ dataRepo: data, tasks: true }, root);
-    await syncPlugins({ tasks: true });
-    await mkdir(join(data, "tasks/legacy"), { recursive: true });
+    await writeState({ dataRepo: data }, root);
+    await withPageFolder("tasks", async () => {
+      await mkdir(join(data, "tasks/legacy"), { recursive: true });
 
-    expect((await call("POST", "/api/tasks-folders", { path: "Launch" })).body).toEqual({
-      path: "tasks/launch",
+      expect((await call("POST", "/api/tasks-folders", { path: "Launch" })).body).toEqual({
+        path: "tasks/launch",
+      });
+      expect((await call("GET", "/api/tasks")).body.projects).toEqual([
+        { folder: "tasks/launch", name: "Launch", fileName: "tasks/launch/project.md" },
+        { folder: "tasks/legacy", name: "Legacy" },
+      ]);
+      const opened = await call("POST", `/api/tasks-folders/${encodeURIComponent("tasks/legacy")}/page`);
+      expect(opened.body).toEqual({ fileName: "tasks/legacy/project.md" });
+      const page = await call("GET", `/api/tasks/${encodeURIComponent("tasks/legacy/project.md")}`);
+      expect(page.body).toMatchObject({ name: "Legacy", content: "# Legacy\n" });
+      expect((await call("GET", "/api/tasks")).body.pages).toEqual([]);
+      const missing = await call("POST", `/api/tasks-folders/${encodeURIComponent("tasks/nope")}/page`);
+      expect(missing.status).toBe(400);
+      expect((await call("DELETE", `/api/tasks/${encodeURIComponent("tasks/launch/project.md")}`)).status).toBe(400);
     });
-    expect((await call("GET", "/api/tasks")).body.projects).toEqual([
-      { folder: "tasks/launch", name: "Launch", fileName: "tasks/launch/project.md" },
-      { folder: "tasks/legacy", name: "Legacy" },
-    ]);
-    const opened = await call("POST", `/api/tasks-folders/${encodeURIComponent("tasks/legacy")}/page`);
-    expect(opened.body).toEqual({ fileName: "tasks/legacy/project.md" });
-    const page = await call("GET", `/api/tasks/${encodeURIComponent("tasks/legacy/project.md")}`);
-    expect(page.body).toMatchObject({ name: "Legacy", content: "# Legacy\n" });
-    expect((await call("GET", "/api/tasks")).body.pages).toEqual([]);
-    const missing = await call("POST", `/api/tasks-folders/${encodeURIComponent("tasks/nope")}/page`);
-    expect(missing.status).toBe(400);
-    expect((await call("DELETE", `/api/tasks/${encodeURIComponent("tasks/launch/project.md")}`)).status).toBe(400);
   } finally {
     reloader.stop();
-    await syncPlugins({ tasks: false });
     await rm(home, { recursive: true, force: true });
     for (const [name, value] of [
       ["SPECDRIVEN_ROOT", realRoot],

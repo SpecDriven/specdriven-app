@@ -435,13 +435,13 @@ test("a plugin the app cannot run is refused with the reason and nothing is left
       { name: "newer", source: "./plugins/newer" },
       { name: "claimed", source: "./plugins/claimed", api: "2" },
       { name: "ghost", source: "./plugins/ghost" },
-      { name: "tasks", source: "./plugins/tasks" },
+      { name: "notebook", source: "./plugins/notebook" },
     ],
     {
       future: { version: "1.0.0", manifest: { api: "2" } },
       newer: { version: "1.0.0", manifest: { minAppVersion: "99.0.0" } },
       claimed: { version: "1.0.0" },
-      tasks: { version: "1.0.0" },
+      notebook: { version: "1.0.0" },
     },
   );
   await boot([{ name: "local", source: market }]);
@@ -455,7 +455,7 @@ test("a plugin the app cannot run is refused with the reason and nothing is left
   expect(await refusal("newer")).toMatch(/needs SpecDriven 99\.0\.0 or newer/);
   expect(await refusal("claimed")).toMatch(/needs plugin api 2/);
   expect(await refusal("ghost")).toMatch(/has no package.json/);
-  expect(await refusal("tasks")).toMatch(/belongs to a built-in plugin/);
+  expect(await refusal("notebook")).toMatch(/belongs to a built-in plugin/);
   expect(await refusal("nope")).toMatch(/lists no plugin named "nope"/);
   expect(await installedFolders()).toEqual([]);
   expect(await readdir(join(pluginsHome(), ".staging")).catch(() => [])).toEqual([]);

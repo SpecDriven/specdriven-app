@@ -85,9 +85,9 @@ test("the image takes them in where its workers look, and Excalidraw is one", as
   // Under the app's folder: a confined worker reads nothing else of the image.
   expect(folder).toStartWith("/app/");
   expect(dockerfile).toContain(`RUN bun src/gateway/imagePlugins.ts ${folder}\n`);
-  expect(IMAGE_PLUGINS.map((p) => p.id)).toEqual(["excalidraw", "roadmap"]);
-  // The roadmap alone brings a server half.
-  expect(IMAGE_PLUGINS.filter((p) => p.serverHalf).map((p) => p.id)).toEqual(["roadmap"]);
+  expect(IMAGE_PLUGINS.map((p) => p.id)).toEqual(["excalidraw", "roadmap", "tasks"]);
+  // The roadmap and the tasks bring a server half.
+  expect(IMAGE_PLUGINS.filter((p) => p.serverHalf).map((p) => p.id)).toEqual(["roadmap", "tasks"]);
   for (const plugin of IMAGE_PLUGINS) {
     expect(retiredManifest(plugin.id)?.autoInstall).toBeTruthy();
     expect(plugin.sha256).toMatch(/^[0-9a-f]{64}$/);
