@@ -55,10 +55,10 @@ afterAll(async () => {
 import React, { act } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createRoot, type Root } from "react-dom/client";
-import { DraftNotice, IssuesPane } from "../src/frontend/IssuesPane";
-import { clearIssueDraft, draftKey, readIssueDraft, saveIssueDraft, type DraftStorage } from "../src/frontend/issueDraft";
-import { issues, issuesState, type Issue } from "../src/frontend/issues";
-import type { IssuesRoute } from "../src/plugins/builtin/issues/route";
+import { DraftNotice, IssuesPane } from "../src/plugins/builtin/github-issues/ui/IssuesPane";
+import { clearIssueDraft, draftKey, readIssueDraft, saveIssueDraft, type DraftStorage } from "../src/plugins/builtin/github-issues/ui/issueDraft";
+import { issues, issuesState, type Issue } from "../src/plugins/builtin/github-issues/ui/issues";
+import type { IssuesRoute } from "../src/plugins/builtin/github-issues/route";
 
 const REPO = { url: "https://github.com/acme/app", host: "github.com", owner: "acme", name: "app" };
 const OTHER = { url: "https://ghe.acme.com/acme/app", host: "ghe.acme.com", owner: "acme", name: "app" };

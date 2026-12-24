@@ -4517,7 +4517,7 @@ const unlessDemoUpdate =
 const appUpdate = appUpdateHandlers();
 
 /** 403 in demo mode — the demo has no Claude to sign in. */
-// GitHub issue tracking lives in its plugin (src/plugins/builtin/issues/host.ts).
+// GitHub issue tracking lives in its plugin (src/plugins/builtin/github-issues/host.ts).
 
 /**
  * The name of the test a reference url points at (specs/external-links/

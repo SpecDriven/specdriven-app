@@ -58,7 +58,7 @@ test("the Tasks switch mounts the plugin's routes and unmounts them again", asyn
     row("notebook", true),
     row("self-fix", true),
     row("tasks", false),
-    row("issues", false),
+    row("github-issues", false),
     row("project", false),
   ]);
   expect(pluginStates().map((p) => [p.displayName, p.description])).toEqual([
@@ -92,7 +92,7 @@ test("a settings file from before plugins is read as the matching profile", () =
   // The legacy switches, in load order whatever order the file had them in.
   expect(
     readProfile({ issues: true, notebook: false, tasks: true, models: "yes" }, builtinManifests),
-  ).toEqual({ enabled: ["specs", "tasks", "issues", "self-fix"], migrated: true });
+  ).toEqual({ enabled: ["specs", "tasks", "github-issues", "self-fix"], migrated: true });
   // The list, once there, is the whole truth: order kept, legacy keys ignored,
   // an id nothing provides kept for Settings to report, junk dropped.
   const state: Record<string, unknown> = {
@@ -155,7 +155,7 @@ test("the profile's order is the tab order, and an id nothing provides is report
     ["acme-jira", true, false, false],
     ["notebook", true, true, true],
     ["specs", false, false, true],
-    ["issues", false, false, true],
+    ["github-issues", false, false, true],
     ["self-fix", false, false, true],
     ["project", false, false, true],
   ]);
@@ -249,7 +249,7 @@ test("the Issues tab registers only while the store knows a GitHub repo", async 
   };
   globalThis.fetch = (async () => Response.json(answer.body, { status: answer.status })) as unknown as typeof fetch;
   try {
-    await syncClientPlugins([{ id: "issues", enabled: true }]);
+    await syncClientPlugins([{ id: "github-issues", enabled: true }]);
     expect(tabs.list().map((t) => t.id)).toEqual([]);
     expect(matchPluginRoute("/issues/12")).toBeNull();
 
@@ -259,7 +259,7 @@ test("the Issues tab registers only while the store knows a GitHub repo", async 
       body: { repo: { owner: "acme", name: "app", url: "https://github.com/acme/app" }, state: "open", issues: [] },
     };
     await client.serial("data/changed");
-    expect(tabs.list().map((t) => t.id)).toEqual(["issues"]);
+    expect(tabs.list().map((t) => t.id)).toEqual(["github-issues"]);
     expect(matchPluginRoute("/issues/12")?.view).toEqual({ kind: "issue", number: 12 });
 
     // And back to one without: the tab goes, the plugin stays mounted.
@@ -283,16 +283,16 @@ test("each data folder keeps its own profile; a new one shows Specs alone", () =
   writeProfile(file, ["specs", "roadmap", "tasks"], builtinManifests);
   file.dataRepo = "/b";
   expect(readProfile(file, builtinManifests).enabled).toEqual(["specs"]);
-  writeProfile(file, ["issues"], builtinManifests);
+  writeProfile(file, ["github-issues"], builtinManifests);
   file.dataRepo = "/a";
   expect(readProfile(file, builtinManifests).enabled).toEqual(["specs", "roadmap", "tasks"]);
   expect(file.plugins).toEqual({
     seen: ["hello"],
-    repos: { "/a": { enabled: ["specs", "roadmap", "tasks"] }, "/b": { enabled: ["issues"] } },
+    repos: { "/a": { enabled: ["specs", "roadmap", "tasks"] }, "/b": { enabled: ["github-issues"] } },
     format: 2,
   });
   // An uninstalled plugin leaves every folder's list.
-  dropPlugin(file, "issues", builtinManifests);
+  dropPlugin(file, "github-issues", builtinManifests);
   expect((file.plugins as { repos: unknown }).repos).toEqual({
     "/a": { enabled: ["specs", "roadmap", "tasks"] },
     "/b": { enabled: [] },
@@ -311,14 +311,14 @@ test("an older device-wide list is copied to the folders the file knows", () => 
       { path: "/code", kind: "code" },
       { path: "/b", kind: "spec" },
     ],
-    plugins: { enabled: ["tasks", "roadmap"], repos: { "/b": { enabled: ["issues"] } }, seen: [] },
+    plugins: { enabled: ["tasks", "roadmap"], repos: { "/b": { enabled: ["github-issues"] } }, seen: [] },
   };
   expect(migrateProfile(file, builtinManifests)).toBe(true);
   // Every list is from before Specs was a plugin: each gets it, first, and
   // the file is marked as naming it.
   expect(file.plugins).toEqual({
     seen: [],
-    repos: { "/a": { enabled: ["specs", "tasks", "roadmap"] }, "/b": { enabled: ["specs", "issues"] } },
+    repos: { "/a": { enabled: ["specs", "tasks", "roadmap"] }, "/b": { enabled: ["specs", "github-issues"] } },
     format: 2,
   });
   expect(migrateProfile(file, builtinManifests)).toBe(false);

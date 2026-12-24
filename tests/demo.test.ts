@@ -172,7 +172,7 @@ test("Specs alone, and every other optional setting on except IntelliJ IDEA", as
     ["specs", true, true],
     ["tasks", false, false],
     ["notebook", false, false],
-    ["issues", false, false],
+    ["github-issues", false, false],
     ["self-fix", false, false],
     ["project", false, false],
   ]);
@@ -329,7 +329,7 @@ test("GitHub sign-in routes refuse in demo mode", async () => {
 // real issues to show. Writes stay refused — a visitor is signed in to
 // nothing, so every one would be anonymous on someone else's repository.
 test("the demo tracks the app repo's issues and refuses every write", async () => {
-  await enable("issues");
+  await enable("github-issues");
   const { issuesRepo } = await (await api("/api/features")).json();
   expect(issuesRepo).toEqual({
     url: "https://github.com/SpecDriven/specdriven-app",

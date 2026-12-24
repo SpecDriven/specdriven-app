@@ -8,9 +8,9 @@
 // none of this; it renders the registered tab.
 
 import { Bug } from "lucide-react";
-import type { Context, Disposer, Plugin } from "../../kernel";
-import type { TabPlugin } from "../../client/tabs";
-import { IssuesPane, IssuesSidebar } from "../../../frontend/IssuesPane";
+import type { Context, Disposer, Plugin, TabPlugin } from "../../sdk/client";
+import { PLUGIN_ID } from "./ids";
+import { IssuesPane, IssuesSidebar } from "./ui/IssuesPane";
 import {
   issues,
   issuesKey,
@@ -18,9 +18,9 @@ import {
   issuesTitle,
   searchIssues,
   setIssuesReadOnly,
-} from "../../../frontend/issues";
-import { manifest } from "./manifest";
+} from "./ui/issues";
 import { issuesPath, parseIssuesRoute, type IssuesRoute } from "./route";
+import { ISSUES_CSS } from "./ui/styles";
 
 interface IssuesConfig {
   /** Demo mode: the tab reads the app's own repo and offers no writes. */
@@ -28,7 +28,7 @@ interface IssuesConfig {
 }
 
 const tabOf = (config: IssuesConfig): TabPlugin<IssuesRoute> => ({
-  id: manifest.id,
+  id: PLUGIN_ID,
   title: "Issues",
   icon: Bug,
   order: 50,
@@ -70,7 +70,7 @@ const tabOf = (config: IssuesConfig): TabPlugin<IssuesRoute> => ({
         view: hit.view,
       })),
     // Not in the demo: its Issues tab reads the app's own repo and writes
-    // nothing (src/frontend/issues.ts), so the palette offers no new issue.
+    // nothing (ui/issues.ts), so the palette offers no new issue.
     commands: ({ navigate }) =>
       config.demo
         ? []
@@ -89,11 +89,20 @@ const tabOf = (config: IssuesConfig): TabPlugin<IssuesRoute> => ({
 });
 
 const plugin: Plugin<Context, IssuesConfig> = {
-  name: manifest.id,
+  name: PLUGIN_ID,
   inject: ["tabs"],
   Config: { parse: (raw) => ({ demo: Boolean((raw as Partial<IssuesConfig> | undefined)?.demo) }) },
   async apply(ctx, config) {
     setIssuesReadOnly(config.demo);
+    if (typeof document !== "undefined") {
+      ctx.effect(() => {
+        const style = document.createElement("style");
+        style.dataset.plugin = PLUGIN_ID;
+        style.textContent = ISSUES_CSS;
+        document.head.appendChild(style);
+        return () => style.remove();
+      });
+    }
     const tab = tabOf(config) as TabPlugin;
     const registry = ctx.need("tabs");
     // The tab follows the store's repository: there while the list answered
@@ -125,7 +134,7 @@ const plugin: Plugin<Context, IssuesConfig> = {
     // views is open, so an idle app does not spend GitHub's rate limit on
     // every tick.
     ctx.on("reload/tick", (open) => {
-      if (open?.tab === manifest.id) void issues.refresh();
+      if (open?.tab === PLUGIN_ID) void issues.refresh();
     });
     await issues.load();
     follow();

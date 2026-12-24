@@ -19,9 +19,9 @@ import {
   getPullRequest,
   githubText,
   issuesToken,
-  listIssues,
   readIssuesRepo,
 } from "../src/server/issues";
+import { listIssues } from "../src/plugins/builtin/github-issues/server/issues";
 import { parseGitHubUrl } from "../src/server/repo";
 import { createFileBackend, saveToken, setTokenBackend } from "../src/server/tokenStore";
 import { linkExecutable } from "./helpers/fakeBin";
