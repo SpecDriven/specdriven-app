@@ -4,7 +4,7 @@
 // markup — no DOM.
 import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
-import { CommentCard, IssueRow, LabelChip, StateBadge, StateFilter } from "../src/frontend/IssuesPane";
+import { CommentCard, IssueRow, LabelChip, StateBadge, StateFilter } from "../src/plugins/builtin/github-issues/ui/IssuesPane";
 import {
   EMPTY_ISSUES,
   applyComment,
@@ -15,7 +15,7 @@ import {
   searchIssues,
   type Issue,
   type IssuesStore,
-} from "../src/frontend/issues";
+} from "../src/plugins/builtin/github-issues/ui/issues";
 
 const issue = (number: number, extra: Partial<Issue> = {}): Issue => ({
   number,

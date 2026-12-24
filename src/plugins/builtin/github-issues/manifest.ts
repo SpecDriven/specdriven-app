@@ -2,9 +2,10 @@
 // what both halves and both loaders know about it.
 
 import type { PluginManifest } from "../../manifest";
+import { PLUGIN_ID } from "./ids";
 
 export const manifest: PluginManifest = {
-  id: "issues",
+  id: PLUGIN_ID,
   api: "1",
   displayName: "GitHub issues",
   description: "The code repo's GitHub issues on their own tab",

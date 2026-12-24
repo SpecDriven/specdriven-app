@@ -10,7 +10,7 @@ import {
   scenarioPath,
 } from "../src/frontend/route";
 import { pageLink, pagesPath, parsePageRoute } from "../src/plugins/builtin/shared/page-folder/route";
-import { issuesPath, parseIssuesRoute } from "../src/plugins/builtin/issues/route";
+import { issuesPath, parseIssuesRoute } from "../src/plugins/builtin/github-issues/route";
 import type { Scenario } from "../src/server/parser";
 
 const sc = (name: string, version: number): Scenario => ({
@@ -38,7 +38,7 @@ describe("parseRoute", () => {
 
   // GitHub issues (specs/app/github-issues.feature.md): the list, the
   // new-issue form, and one issue by number.
-  // Parsed by the plugin (src/plugins/builtin/issues/route.ts); to the core
+  // Parsed by the plugin (src/plugins/builtin/github-issues/route.ts); to the core
   // router the urls are home until the mounted tab claims them.
   test("issues routes", () => {
     expect(parseIssuesRoute("/issues")).toEqual({ kind: "list" });

@@ -12,10 +12,10 @@ import { join } from "node:path";
 import { loadPageDoc, pageDocDirRel } from "../src/server/automerge/store";
 import { setGitEngine } from "../src/server/git";
 import { syncDataDir } from "../src/server/reload";
-// The folder's drift pass is the tasks plugin's (src/plugins/builtin/tasks
-// /host.ts): it runs while the switch has the plugin mounted.
+// The folder's drift pass is the tasks plugin's, which runs `pageFolderHost`
+// (tests/helpers/pageFolder.ts): it runs while the plugin is mounted.
 import "../src/server/api";
-import { syncPlugins } from "../src/plugins/host/loader";
+import { withPageFolder } from "./helpers/pageFolder";
 import {
   ROADMAP,
   ROADMAP_FOLDER,
@@ -33,12 +33,12 @@ import {
 import { parsePage, serializePage } from "../src/server/parser";
 import { git, stopServers, twoClones } from "./helpers/fixtures";
 import { installFakeGit } from "./helpers/fakeGit";
-import { builtinManifests } from "../src/plugins/builtin/manifests";
+import { profileManifests } from "../src/plugins/builtin/manifests";
 import { readProfile } from "../src/plugins/profile";
 
 /** The legacy `tasks` switch, read as the profile reads it (src/plugins/profile.ts). */
 const normalizeTasks = (value: unknown): boolean =>
-  readProfile(value === undefined ? {} : { tasks: value }, builtinManifests).enabled.includes("tasks");
+  readProfile(value === undefined ? {} : { tasks: value }, profileManifests).enabled.includes("tasks");
 
 let root: string;
 
@@ -79,14 +79,11 @@ test("ensurePageFolder creates the tasks folder once", async () => {
 // The switch is under test, not git, so the tick runs on a fake one.
 test("a sync tick creates the tasks folder only when the setting is on", async () => {
   const fakeGit = installFakeGit();
-  await syncPlugins({ tasks: false });
   try {
     await syncDataDir(root);
     expect(await exists(join(root, TASKS_FOLDER))).toBe(false);
-    await syncPlugins({ tasks: true });
-    await syncDataDir(root);
+    await withPageFolder("tasks", () => syncDataDir(root));
   } finally {
-    await syncPlugins({ tasks: false });
     fakeGit.restore();
   }
   expect(await exists(join(root, TASKS_FOLDER))).toBe(true);
@@ -96,12 +93,7 @@ test("a sync tick commits and pushes every file in the tasks folder", async () =
   const clones = await twoClones(root);
   await mkdir(join(clones.a, TASKS_FOLDER), { recursive: true });
   await writeFile(join(clones.a, TASKS_FOLDER, "ship-v2.md"), "# Ship v2\n\nCut the build.\n");
-  await syncPlugins({ tasks: true });
-  try {
-    await syncDataDir(clones.a);
-  } finally {
-    await syncPlugins({ tasks: false });
-  }
+  await withPageFolder("tasks", () => syncDataDir(clones.a));
 
   await git(clones.b, "pull", "origin", "main");
   expect(await Bun.file(join(clones.b, TASKS_FOLDER, "ship-v2.md")).text()).toContain(

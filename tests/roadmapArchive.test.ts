@@ -27,7 +27,6 @@ import {
   savePage,
 } from "../src/server/pages";
 import { writeState } from "../src/server/state";
-import { syncPlugins } from "../src/plugins/host/loader";
 import { git, stopServers, twoClones } from "./helpers/fixtures";
 import { withPageFolder } from "./helpers/pageFolder";
 
@@ -204,9 +203,8 @@ test("the roadmap routes archive, list, restore and delete a page", async () => 
   };
   const file = (name: string) => encodeURIComponent(`roadmap/${name}.md`);
   try {
-    await writeState({ dataRepo: data, tasks: true }, root);
-    await syncPlugins({ tasks: true });
-    await withPageFolder("roadmap", async () => {
+    await writeState({ dataRepo: data }, root);
+    await withPageFolder("tasks", () => withPageFolder("roadmap", async () => {
       await mkdir(join(data, "roadmap"), { recursive: true });
       await writeFile(join(data, "roadmap/pricing.md"), "# Pricing\n");
       await writeFile(join(data, "roadmap/launch.md"), "# Launch\n");
@@ -227,10 +225,9 @@ test("the roadmap routes archive, list, restore and delete a page", async () => 
       // A page that is not there, and a folder whose pages are not archived.
       expect((await call("POST", `/api/roadmap/${file("nope")}/archive`)).status).toBe(400);
       expect((await call("GET", "/api/tasks-archive")).status).toBe(404);
-    });
+    }));
   } finally {
     reloader.stop();
-    await syncPlugins({ tasks: false });
     await rm(home, { recursive: true, force: true });
     for (const [name, value] of [
       ["SPECDRIVEN_ROOT", realRoot],

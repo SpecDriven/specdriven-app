@@ -6,8 +6,8 @@
 import type { Context, Plugin } from "../kernel";
 import type { PluginManifest } from "../manifest";
 import type { HostConfig } from "../host/loader";
-import issues from "./issues/host";
-import { manifest as issuesManifest } from "./issues/manifest";
+import issues from "./github-issues/host";
+import { manifest as issuesManifest } from "./github-issues/manifest";
 import notebook from "./notebook/host";
 import { manifest as notebookManifest } from "./notebook/manifest";
 import project from "./project/host";
@@ -16,9 +16,7 @@ import selfFix from "./self-fix/host";
 import { manifest as selfFixManifest } from "./self-fix/manifest";
 import specs, { hasSpecs } from "./specs/host";
 import { manifest as specsManifest } from "./specs/manifest";
-import tasks from "./tasks/host";
-import { manifest as tasksManifest } from "./tasks/manifest";
-import { NOTEBOOK, TASKS, pageFiles, type PageFolder } from "../../server/pages";
+import { NOTEBOOK, pageFiles, type PageFolder } from "../../server/pages";
 
 export interface HostPlugin {
   manifest: PluginManifest;
@@ -41,8 +39,7 @@ const hasPages = (kind: PageFolder) => async (dataDir: string) =>
 export const builtinHostPlugins: HostPlugin[] = [
   // Specs: the tab's switch; its routes are the core's.
   { manifest: specsManifest, plugin: specs, hasData: hasSpecs },
-  // The special folders, each from the shared page-folder route groups.
-  { manifest: tasksManifest, plugin: tasks, hasData: hasPages(TASKS) },
+  // A special folder, from the shared page-folder route groups.
   { manifest: notebookManifest, plugin: notebook, hasData: hasPages(NOTEBOOK) },
   { manifest: issuesManifest, plugin: issues },
   { manifest: selfFixManifest, plugin: selfFix },

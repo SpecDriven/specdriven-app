@@ -4,7 +4,7 @@
 // specs/jira-integration/jira-plugin.feature.md "An app that had Jira on
 // installs it from the marketplace", specs/external-links/confluence-wiki
 // .feature.md "An app that had Confluence on installs it from the
-// marketplace"): qTest, Jira, Confluence, Import specs, Tests and the Roadmap left the app for the
+// marketplace"): qTest, Jira, Confluence, Import specs, Tests, the Roadmap and Tasks left the app for the
 // marketplace, so an app that finds one on in a profile — a folder's list,
 // or `qtestLinks: true` / `jiraEnabled: true` / `confluenceEnabled: true`
 // from before plugins — and not installed installs it at start, once,
@@ -237,6 +237,19 @@ test("the Roadmap on from when it was built in is installed, and only there", as
   expect(await start({ roadmap: true, plugins: { format: 2, repos: {} } })).toEqual(["roadmap"]);
   expect(await start({ dataRepo: "/a", plugins: { format: 2, repos: { "/a": { enabled: ["specs"] } } } })).toEqual([]);
   expect(await start({ roadmap: false })).toEqual([]);
+});
+
+test("Tasks on from when they were built in are installed, and only there", async () => {
+  const listed: MarketplacePlugin[] = [...rows, { name: "tasks", source: "./plugins/tasks", description: "Tasks" }];
+  const start = async (state: Record<string, unknown>) => {
+    const f = fakes({ indexes: async () => [{ entry: market, plugins: listed }] });
+    return (await ensureRetiredPlugins(state, f.persist, f.deps)).installed;
+  };
+  // A folder's list from 0.1.345, and the switch from before plugins.
+  expect(await start({ dataRepo: "/a", plugins: { format: 2, repos: { "/b": { enabled: ["specs", "tasks"] } } } })).toEqual(["tasks"]);
+  expect(await start({ tasks: true, plugins: { format: 2, repos: {} } })).toEqual(["tasks"]);
+  expect(await start({ dataRepo: "/a", plugins: { format: 2, repos: { "/a": { enabled: ["specs"] } } } })).toEqual([]);
+  expect(await start({ tasks: false })).toEqual([]);
 });
 
 /** A built-in everyone had, gone to the marketplace. */

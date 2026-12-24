@@ -25,16 +25,18 @@ import { tabReachable, type TabPlugin } from "../src/plugins/client/tabs";
 import { SPECS_TAB, specsTab } from "../src/plugins/builtin/specs/client";
 import { SPECS_PLUGIN } from "../src/plugins/profile";
 import { pageSettings } from "../src/frontend/pages/pages";
+import { pageFolderClient } from "../src/plugins/sdk/client";
+import { TASKS_TAB, withPageFolder } from "./helpers/pageFolder";
 
 afterEach(async () => {
-  await syncPlugins({ issues: false, models: false, tasks: false });
+  await syncPlugins({ issues: false, models: false });
   await syncClientPlugins([]);
 });
 
-test("the Tasks switch mounts the plugin's routes and unmounts them again", async () => {
-  await syncPlugins({ tasks: false });
-  expect(matchApi("GET", "/api/tasks")).toBeNull();
-  expect(await handleApi(new Request("http://x/api/tasks"))).toBeNull();
+test("the GitHub issues switch mounts the plugin's routes and unmounts them again", async () => {
+  await syncPlugins({ issues: false });
+  expect(matchApi("GET", "/api/issues")).toBeNull();
+  expect(await handleApi(new Request("http://x/api/issues"))).toBeNull();
   // The profile's entries first — Specs, a plugin like the others, and the
   // notebook, on unless switched off — then the built-ins it leaves off, in
   // load order.
@@ -57,30 +59,28 @@ test("the Tasks switch mounts the plugin's routes and unmounts them again", asyn
     row("specs", true),
     row("notebook", true),
     row("self-fix", true),
-    row("tasks", false),
-    row("issues", false),
+    row("github-issues", false),
     row("project", false),
   ]);
   expect(pluginStates().map((p) => [p.displayName, p.description])).toEqual([
     ["Specs", "Features and their scenarios, in the folder tree"],
     ["Engineering notebook", "A shared, dated log of observations and decisions"],
     ["Fix this app", "Describe a bug; a coding agent fixes the app's own source, and the app rebuilds and restarts into the fix"],
-    ["Tasks", "Tasks to assign, tick off and put on the calendar"],
     ["GitHub issues", "The code repo's GitHub issues on their own tab"],
     ["Project", "The code repository's files on their own tab, opened in the code editor"],
   ]);
 
-  await syncPlugins({ tasks: true });
-  expect(matchApi("GET", "/api/tasks")).not.toBeNull();
-  expect(pluginStates().find((p) => p.id === "tasks")!.enabled).toBe(true);
+  await syncPlugins({ issues: true });
+  expect(matchApi("GET", "/api/issues")).not.toBeNull();
+  expect(pluginStates().find((p) => p.id === "github-issues")!.enabled).toBe(true);
   // Core routes still come first, and are untouched by the mount.
   expect(matchApi("GET", "/api/state")).not.toBeNull();
   expect(matchApi("POST", "/api/tests/open-in-idea")).not.toBeNull();
 
-  await syncPlugins({ tasks: false });
-  expect(matchApi("GET", "/api/tasks")).toBeNull();
+  await syncPlugins({ issues: false });
+  expect(matchApi("GET", "/api/issues")).toBeNull();
   expect(matchApi("POST", "/api/tests/open-in-idea")).not.toBeNull();
-  expect(pluginStates().find((p) => p.id === "tasks")!.enabled).toBe(false);
+  expect(pluginStates().find((p) => p.id === "github-issues")!.enabled).toBe(false);
 });
 
 // The profile (specs/app/plugins.feature.md "The profile lists enabled
@@ -91,23 +91,22 @@ test("a settings file from before plugins is read as the matching profile", () =
   expect(readProfile({}, builtinManifests)).toEqual({ enabled: ["specs"], migrated: false });
   // The legacy switches, in load order whatever order the file had them in.
   expect(
-    readProfile({ issues: true, notebook: false, tasks: true, models: "yes" }, builtinManifests),
-  ).toEqual({ enabled: ["specs", "tasks", "issues", "self-fix"], migrated: true });
+    readProfile({ issues: true, notebook: false, models: "yes" }, builtinManifests),
+  ).toEqual({ enabled: ["specs", "github-issues", "self-fix"], migrated: true });
   // The list, once there, is the whole truth: order kept, legacy keys ignored,
   // an id nothing provides kept for Settings to report, junk dropped.
   const state: Record<string, unknown> = {
-    plugins: { enabled: ["tasks", "notebook", "acme-jira", "tasks", 7, ""] },
-    tasks: false,
+    plugins: { enabled: ["project", "notebook", "acme-jira", "project", 7, ""] },
+    notebook: false,
     issues: true,
   };
   // It is from before Specs was a plugin, so Specs — always on then — is first.
   expect(readProfile(state, builtinManifests)).toEqual({
-    enabled: ["specs", "tasks", "notebook", "acme-jira"],
+    enabled: ["specs", "project", "notebook", "acme-jira"],
     migrated: false,
   });
   // What `GET /api/state` still reports for one release.
-  expect(legacyFields(["tasks", "notebook"], builtinManifests)).toEqual({
-    tasks: true,
+  expect(legacyFields(["project", "notebook"], builtinManifests)).toEqual({
     notebook: true,
     issues: false,
   });
@@ -116,7 +115,7 @@ test("a settings file from before plugins is read as the matching profile", () =
   // lists name Specs themselves, so this one has it off.
   const file: Record<string, unknown> = {
     dataRepo: "/x",
-    tasks: true,
+    issues: true,
     notebook: false,
     plugins: { sources: [{ path: "/dev/jira" }] },
   };
@@ -149,18 +148,17 @@ test("Specs, while it is on, is always first in the list", () => {
 });
 
 test("the profile's order is the tab order, and an id nothing provides is reported", async () => {
-  await syncPlugins({ plugins: { format: 2, enabled: ["tasks", "acme-jira", "notebook"] } });
+  await syncPlugins({ plugins: { format: 2, enabled: ["self-fix", "acme-jira", "notebook"] } });
   expect(pluginStates().map((p) => [p.id, p.enabled, p.active, p.installed])).toEqual([
-    ["tasks", true, true, true],
+    ["self-fix", true, true, true],
     ["acme-jira", true, false, false],
     ["notebook", true, true, true],
     ["specs", false, false, true],
-    ["issues", false, false, true],
-    ["self-fix", false, false, true],
+    ["github-issues", false, false, true],
     ["project", false, false, true],
   ]);
   expect(pluginStates()[1]!.error).toMatch(/No installed plugin has this id/);
-  expect(matchApi("GET", "/api/tasks")).not.toBeNull();
+  expect(matchApi("GET", "/api/self-fix")).not.toBeNull();
   expect(matchApi("GET", "/api/notebook")).not.toBeNull();
 
   // The browser follows the same order for the tabs, and a reorder alone —
@@ -171,15 +169,15 @@ test("the profile's order is the tab order, and an id nothing provides is report
   console.error = () => {};
   try {
     await syncClientPlugins(pluginStates());
-    expect(tabs.list().map((t) => t.id)).toEqual(["tasks", "notebook"]);
-    await syncPlugins({ plugins: { format: 2, enabled: ["notebook", "tasks"] } });
+    expect(tabs.list().map((t) => t.id)).toEqual(["self-fix", "notebook"]);
+    await syncPlugins({ plugins: { format: 2, enabled: ["notebook", "self-fix"] } });
     await syncClientPlugins(pluginStates());
-    expect(tabs.list().map((t) => t.id)).toEqual(["notebook", "tasks"]);
+    expect(tabs.list().map((t) => t.id)).toEqual(["notebook", "self-fix"]);
     // Specs is a tab among them, always the first while it is on — and gone
     // when the list leaves it out ("Specs is a built-in plugin").
-    await syncPlugins({ plugins: { format: 2, enabled: ["notebook", "specs", "tasks"] } });
+    await syncPlugins({ plugins: { format: 2, enabled: ["notebook", "specs", "self-fix"] } });
     await syncClientPlugins(pluginStates());
-    expect(tabs.list().map((t) => t.id)).toEqual(["specs", "notebook", "tasks"]);
+    expect(tabs.list().map((t) => t.id)).toEqual(["specs", "notebook", "self-fix"]);
     // The tab registered is the plugin's own, under the plugin's id — what
     // the profile lists is what App looks the tab up by.
     expect(tabs.get(SPECS_TAB)).toBe(specsTab as TabPlugin);
@@ -194,10 +192,10 @@ test("the profile's order is the tab order, and an id nothing provides is report
 });
 
 test("the plugin's urls serve the app shell whether it is on or off", () => {
-  expect(shell.prefixes()).toContain("/tasks");
-  expect(shell.matches("/tasks")).toBe(true);
-  expect(shell.matches("/tasks/ship")).toBe(true);
-  expect(shell.matches("/tasksy")).toBe(false);
+  expect(shell.prefixes()).toContain("/notebook");
+  expect(shell.matches("/notebook")).toBe(true);
+  expect(shell.matches("/notebook/ship")).toBe(true);
+  expect(shell.matches("/notebooky")).toBe(false);
   expect(shell.matches("/features/x")).toBe(false);
 });
 
@@ -219,16 +217,16 @@ test("the browser loader registers the tab while the server says it is on", asyn
   const quiet = console.error;
   console.error = () => {};
   try {
-    await syncClientPlugins([{ id: "tasks", enabled: false }]);
+    await syncClientPlugins([{ id: "notebook", enabled: false }]);
     expect(tabs.list()).toEqual([]);
-    expect(matchPluginRoute("/tasks/ship")).toBeNull();
+    expect(matchPluginRoute("/notebook/ship")).toBeNull();
 
-    await syncClientPlugins([{ id: "tasks", enabled: true }]);
-    expect(tabs.list().map((t) => t.id)).toEqual(["tasks"]);
-    const hit = matchPluginRoute("/tasks/ship");
-    expect(hit?.tab.id).toBe("tasks");
-    expect(hit?.view).toEqual({ fileName: "tasks/ship.md" });
-    expect(hit && hit.tab.route.path(hit.view)).toBe("/tasks/ship");
+    await syncClientPlugins([{ id: "notebook", enabled: true }]);
+    expect(tabs.list().map((t) => t.id)).toEqual(["notebook"]);
+    const hit = matchPluginRoute("/notebook/ship");
+    expect(hit?.tab.id).toBe("notebook");
+    expect(hit?.view).toEqual({ fileName: "notebook/ship.md" });
+    expect(hit && hit.tab.route.path(hit.view)).toBe("/notebook/ship");
     expect(matchPluginRoute("/features/x")).toBeNull();
 
     await syncClientPlugins([]);
@@ -249,7 +247,7 @@ test("the Issues tab registers only while the store knows a GitHub repo", async 
   };
   globalThis.fetch = (async () => Response.json(answer.body, { status: answer.status })) as unknown as typeof fetch;
   try {
-    await syncClientPlugins([{ id: "issues", enabled: true }]);
+    await syncClientPlugins([{ id: "github-issues", enabled: true }]);
     expect(tabs.list().map((t) => t.id)).toEqual([]);
     expect(matchPluginRoute("/issues/12")).toBeNull();
 
@@ -259,7 +257,7 @@ test("the Issues tab registers only while the store knows a GitHub repo", async 
       body: { repo: { owner: "acme", name: "app", url: "https://github.com/acme/app" }, state: "open", issues: [] },
     };
     await client.serial("data/changed");
-    expect(tabs.list().map((t) => t.id)).toEqual(["issues"]);
+    expect(tabs.list().map((t) => t.id)).toEqual(["github-issues"]);
     expect(matchPluginRoute("/issues/12")?.view).toEqual({ kind: "issue", number: 12 });
 
     // And back to one without: the tab goes, the plugin stays mounted.
@@ -283,16 +281,16 @@ test("each data folder keeps its own profile; a new one shows Specs alone", () =
   writeProfile(file, ["specs", "roadmap", "tasks"], builtinManifests);
   file.dataRepo = "/b";
   expect(readProfile(file, builtinManifests).enabled).toEqual(["specs"]);
-  writeProfile(file, ["issues"], builtinManifests);
+  writeProfile(file, ["github-issues"], builtinManifests);
   file.dataRepo = "/a";
   expect(readProfile(file, builtinManifests).enabled).toEqual(["specs", "roadmap", "tasks"]);
   expect(file.plugins).toEqual({
     seen: ["hello"],
-    repos: { "/a": { enabled: ["specs", "roadmap", "tasks"] }, "/b": { enabled: ["issues"] } },
+    repos: { "/a": { enabled: ["specs", "roadmap", "tasks"] }, "/b": { enabled: ["github-issues"] } },
     format: 2,
   });
   // An uninstalled plugin leaves every folder's list.
-  dropPlugin(file, "issues", builtinManifests);
+  dropPlugin(file, "github-issues", builtinManifests);
   expect((file.plugins as { repos: unknown }).repos).toEqual({
     "/a": { enabled: ["specs", "roadmap", "tasks"] },
     "/b": { enabled: [] },
@@ -311,37 +309,37 @@ test("an older device-wide list is copied to the folders the file knows", () => 
       { path: "/code", kind: "code" },
       { path: "/b", kind: "spec" },
     ],
-    plugins: { enabled: ["tasks", "roadmap"], repos: { "/b": { enabled: ["issues"] } }, seen: [] },
+    plugins: { enabled: ["tasks", "roadmap"], repos: { "/b": { enabled: ["github-issues"] } }, seen: [] },
   };
   expect(migrateProfile(file, builtinManifests)).toBe(true);
   // Every list is from before Specs was a plugin: each gets it, first, and
   // the file is marked as naming it.
   expect(file.plugins).toEqual({
     seen: [],
-    repos: { "/a": { enabled: ["specs", "tasks", "roadmap"] }, "/b": { enabled: ["specs", "issues"] } },
+    repos: { "/a": { enabled: ["specs", "tasks", "roadmap"] }, "/b": { enabled: ["specs", "github-issues"] } },
     format: 2,
   });
   expect(migrateProfile(file, builtinManifests)).toBe(false);
   file.dataRepo = "/c";
   expect(readProfile(file, builtinManifests).enabled).toEqual(["specs"]);
 
-  const legacy: Record<string, unknown> = { dataRepo: "/a", recentDataRepos: ["/b"], tasks: true };
+  const legacy: Record<string, unknown> = { dataRepo: "/a", recentDataRepos: ["/b"], issues: true };
   expect(migrateProfile(legacy, builtinManifests)).toBe(true);
   expect(legacy).toEqual({
     dataRepo: "/a",
     recentDataRepos: ["/b"],
     plugins: {
       repos: {
-        "/a": { enabled: ["specs", "tasks", "notebook", "self-fix"] },
-        "/b": { enabled: ["specs", "tasks", "notebook", "self-fix"] },
+        "/a": { enabled: ["specs", "notebook", "github-issues", "self-fix"] },
+        "/b": { enabled: ["specs", "notebook", "github-issues", "self-fix"] },
       },
       format: 2,
     },
   });
   // No folder known yet: the list stays device-wide, the switches still go.
-  const early: Record<string, unknown> = { tasks: true };
+  const early: Record<string, unknown> = { issues: true };
   expect(migrateProfile(early, builtinManifests)).toBe(true);
-  expect(early).toEqual({ plugins: { enabled: ["specs", "tasks", "notebook", "self-fix"], format: 2 } });
+  expect(early).toEqual({ plugins: { enabled: ["specs", "notebook", "github-issues", "self-fix"], format: 2 } });
 });
 
 // An older file naming folders but holding no list and none of the switches
@@ -439,33 +437,30 @@ test("a plugin's search scope, session part and migration hooks come and go with
   expect(sessionParts.entries().map(([id]) => id)).not.toContain("fixture");
 });
 
-// The special folders built in (src/plugins/builtin/tasks, notebook): plugins
-// sharing src/plugins/builtin/shared/page-folder, each with its own switch
-// — the notebook's on unless turned off — and its own routes.
-test("each special folder's switch mounts its own routes", async () => {
-  await syncPlugins({ tasks: false, notebook: false });
+// The special folders share src/plugins/builtin/shared/page-folder: the
+// notebook, built in and on unless turned off, and the tasks, whose plugin is
+// installed from the marketplace. Each has its own routes.
+test("each special folder's plugin mounts its own routes", async () => {
+  await syncPlugins({ notebook: false });
   for (const folder of ["tasks", "notebook"]) {
     expect(matchApi("GET", `/api/${folder}`)).toBeNull();
-    expect(shell.matches(`/${folder}/x`)).toBe(true);
   }
-  expect(matchApi("POST", "/api/tasks/tasks%2Fship.md/estimate")).toBeNull();
+  expect(shell.matches("/notebook/x")).toBe(true);
 
-  await syncPlugins({ tasks: true });
-  expect(matchApi("GET", "/api/tasks/tasks%2Fship.md")!.params).toEqual({ file: "tasks/ship.md" });
-  expect(matchApi("POST", "/api/tasks/tasks%2Fship.md/estimate")).not.toBeNull();
-  // An absent notebook key means on.
-  expect(matchApi("GET", "/api/notebook")).not.toBeNull();
-  // Only the notebook has the entry routes; only tasks have the estimate.
-  expect(matchApi("PUT", "/api/notebook/notebook%2Fa.md/kind")).not.toBeNull();
-  expect(matchApi("PUT", "/api/tasks/tasks%2Fa.md/kind")).toBeNull();
-  expect(matchApi("POST", "/api/notebook/notebook%2Fa.md/estimate")).toBeNull();
+  await withPageFolder("tasks", async () => {
+    expect(matchApi("GET", "/api/tasks/tasks%2Fship.md")!.params).toEqual({ file: "tasks/ship.md" });
+    expect(matchApi("GET", "/api/notebook")).toBeNull();
+    await syncPlugins({ notebook: true });
+    expect(matchApi("GET", "/api/notebook")).not.toBeNull();
+    // Only the notebook has the entry routes.
+    expect(matchApi("PUT", "/api/notebook/notebook%2Fa.md/kind")).not.toBeNull();
+    expect(matchApi("PUT", "/api/tasks/tasks%2Fa.md/kind")).toBeNull();
+  });
 
-  await syncPlugins({ tasks: false, notebook: true });
   expect(matchApi("DELETE", "/api/notebook/notebook%2Fa.md")).not.toBeNull();
   expect(matchApi("GET", "/api/tasks")).toBeNull();
 
-  await syncPlugins({ tasks: false, notebook: false });
-  expect(matchApi("GET", "/api/tasks")).toBeNull();
+  await syncPlugins({ notebook: false });
   expect(matchApi("GET", "/api/notebook")).toBeNull();
 });
 
@@ -475,17 +470,14 @@ test("a special folder's tab opens its first page, and is a list to pick from", 
   let listed: Record<string, unknown[]> = { tasks: [], notebook: [] };
   globalThis.fetch = (async (url: string) =>
     Response.json({ pages: listed[String(url).split("/").pop()!] ?? [] })) as unknown as typeof fetch;
+  // The tasks' tab as their marketplace plugin adds it.
+  const tasks = client.plugin(pageFolderClient(TASKS_TAB), { demo: false, settings: {} });
   try {
-    await syncClientPlugins(
-      [
-        { id: "tasks", enabled: true },
-        { id: "notebook", enabled: true },
-      ],
-      { demo: false, settings: {} },
-    );
+    await tasks.ready;
+    await syncClientPlugins([{ id: "notebook", enabled: true }], { demo: false, settings: {} });
     expect(tabs.list().map((t) => [t.id, t.shortcut])).toEqual([
-      ["tasks", "g t"],
       ["notebook", "g n"],
+      ["tasks", "g t"],
     ]);
     const tasksTab = tabs.get("tasks") as TabPlugin<{ fileName: string | null }>;
     // The tab bar only turns the sidebar; a row, the rail or `g t` opens a page.
@@ -524,9 +516,11 @@ test("a special folder's tab opens its first page, and is a list to pick from", 
     expect(pageSettings.get().readOnly).toBe(true);
     client.emit("settings/changed", {});
 
+    await tasks.dispose();
     await syncClientPlugins([]);
     expect(tabs.list()).toEqual([]);
   } finally {
+    await tasks.dispose();
     globalThis.fetch = realFetch;
   }
 });

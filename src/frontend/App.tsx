@@ -96,7 +96,7 @@ import { ImagesPage } from "./ImagesPage";
 import { WhatsNewPage, hasUnseenNotes, markNotesSeen } from "./WhatsNewPage";
 import { UpdatesPage } from "./UpdatesPage";
 import type { MarketplaceRef } from "../plugins/marketplace";
-import { specsFirst, withPluginAndProviders } from "../plugins/profile";
+import { currentPluginId, specsFirst, withPluginAndProviders } from "../plugins/profile";
 import { appServices } from "../plugins/builtin/manifests";
 import type { PromptOptions } from "./ModalPrompts";
 import { StartSessionDialog, aiTabState, hostedSessionPick } from "./StartSessionDialog";
@@ -440,8 +440,9 @@ function readSidebarTab(): SidebarTab | null {
   try {
     // Every stored name is kept: one that is not on offer any more — and
     // none stored at all — falls back to the first tab where `shownTab` is
-    // derived.
-    return localStorage.getItem("sd-sidebar-tab");
+    // derived. A plugin renamed since keeps its tab.
+    const tab = localStorage.getItem("sd-sidebar-tab");
+    return tab === null ? null : currentPluginId(tab);
   } catch {
     return null;
   }
@@ -521,7 +522,7 @@ function readRecent(): RecentEntry[] {
           tab: SPECS_TAB,
         };
       }
-      if (kind !== "page" && kind !== "roadmap") return e;
+      if (kind !== "page" && kind !== "roadmap") return e.tab ? { ...e, tab: currentPluginId(e.tab) } : e;
       return {
         kind: "plugin" as const,
         fileName: legacyPageUrl(e.fileName),

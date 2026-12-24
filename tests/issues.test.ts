@@ -11,22 +11,17 @@ import { join } from "node:path";
 import { handleApi } from "../src/server/api";
 import { currentImageName } from "../src/server/images";
 import { syncPlugins } from "../src/plugins/host/loader";
+import { GitHubError, githubRepoOfRemote, originUrl, parseOriginUrl, readIssuesRepo, repoOfFolder } from "../src/server/issues";
 import {
-  GitHubError,
   addComment,
   createIssue,
   getIssue,
-  githubRepoOfRemote,
   listComments,
   listIssues,
-  originUrl,
   parseIssueNumber,
-  parseOriginUrl,
-  readIssuesRepo,
-  repoOfFolder,
   toIssue,
   updateIssue,
-} from "../src/server/issues";
+} from "../src/plugins/builtin/github-issues/server/issues";
 import { signOut } from "../src/server/auth";
 import { writeState } from "../src/server/state";
 import { createFileBackend, saveToken, setTokenBackend } from "../src/server/tokenStore";
@@ -35,7 +30,7 @@ import { readProfile } from "../src/plugins/profile";
 
 /** The legacy `issues` switch, read as the profile reads it (src/plugins/profile.ts). */
 const normalizeIssues = (value: unknown): boolean =>
-  readProfile(value === undefined ? {} : { issues: value }, builtinManifests).enabled.includes("issues");
+  readProfile(value === undefined ? {} : { issues: value }, builtinManifests).enabled.includes("github-issues");
 
 let root: string;
 

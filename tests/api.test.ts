@@ -84,11 +84,9 @@ describe("matchApi", () => {
   // offers. The `/kind` and `/supersedes` routes must win over `/:file`,
   // which the first-match table gives them by sitting above it.
   test("notebook routes match by method", async () => {
-    // On unless switched off; the tasks folder's routes need their
-    // switch.
     await syncPlugins({ notebook: false });
     expect(matchApi("GET", "/api/notebook")).toBeNull();
-    await syncPlugins({ tasks: true });
+    await syncPlugins({ notebook: true });
     expect(matchApi("GET", "/api/notebook")).not.toBeNull();
     expect(matchApi("POST", "/api/notebook")).not.toBeNull();
     expect(matchApi("DELETE", "/api/notebook")).toBeNull();
@@ -105,14 +103,10 @@ describe("matchApi", () => {
     const rename = matchApi("POST", "/api/notebook/notebook%2F2026-09-12-spec-first.md/rename");
     expect(rename).not.toBeNull();
     expect(rename!.params).toEqual({ file: "notebook/2026-09-12-spec-first.md" });
-    expect(matchApi("POST", "/api/tasks/tasks%2Fship-v2.md/rename")).not.toBeNull();
+    await withPageFolder("tasks", () => {
+      expect(matchApi("POST", "/api/tasks/tasks%2Fship-v2.md/rename")).not.toBeNull();
+    });
     expect(matchApi("GET", "/api/notebook/notebook%2F2026-09-12-spec-first.md/rename")).toBeNull();
-    // A task's estimate (specs/app/tasks.feature.md "Add task to Google
-    // Calendar"): one more segment under the task's file, POST only.
-    const estimate = matchApi("POST", "/api/tasks/tasks%2Fship-v2.md/estimate");
-    expect(estimate).not.toBeNull();
-    expect(estimate!.params).toEqual({ file: "tasks/ship-v2.md" });
-    expect(matchApi("GET", "/api/tasks/tasks%2Fship-v2.md/estimate")).toBeNull();
     expect(
       matchApi("PUT", "/api/notebook/notebook%2F2026-09-12-spec-first.md/supersedes"),
     ).not.toBeNull();

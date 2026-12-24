@@ -3,8 +3,8 @@
 
 import type { Context, Plugin } from "../kernel";
 import type { PluginManifest } from "../manifest";
-import issues from "./issues/client";
-import { manifest as issuesManifest } from "./issues/manifest";
+import issues from "./github-issues/client";
+import { manifest as issuesManifest } from "./github-issues/manifest";
 import notebook from "./notebook/client";
 import { manifest as notebookManifest } from "./notebook/manifest";
 import project from "./project/client";
@@ -13,8 +13,6 @@ import specs from "./specs/client";
 import { manifest as specsManifest } from "./specs/manifest";
 import selfFix from "./self-fix/client";
 import { manifest as selfFixManifest } from "./self-fix/manifest";
-import tasks from "./tasks/client";
-import { manifest as tasksManifest } from "./tasks/manifest";
 
 export interface ClientPlugin {
   manifest: PluginManifest;
@@ -23,8 +21,7 @@ export interface ClientPlugin {
 
 export const builtinClientPlugins: ClientPlugin[] = [
   { manifest: specsManifest, plugin: specs },
-  // The special folders, each from the shared page-folder factory.
-  { manifest: tasksManifest, plugin: tasks as Plugin<Context> },
+  // A special folder, from the shared page-folder factory.
   { manifest: notebookManifest, plugin: notebook as Plugin<Context> },
   { manifest: issuesManifest, plugin: issues },
   { manifest: selfFixManifest, plugin: selfFix },

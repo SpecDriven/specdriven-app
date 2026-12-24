@@ -251,3 +251,10 @@ export { pageFolderNamed, readPage as readFolderPage } from "../../server/pages"
 export { parsePage as parseFolderPage } from "../../server/parser";
 export type { MarkdownPage as FolderPage } from "../../server/parser";
 export { MAX_ESTIMATE_MINUTES } from "../../server/estimate";
+// GitHub as the signed-in user (the Issues plugin): the repository a data
+// folder's code repo pushes to, one JSON call to that host's API with the
+// user's token, the refusal it throws, and the app-stored images a text
+// names, which GitHub cannot reach where they are.
+export { GitHubError, githubApi, readIssuesRepo } from "../../server/issues";
+export type { GitHubRepo } from "../../server/issues";
+export { IMAGES_ROUTE, referencedImageNames } from "../../server/images";

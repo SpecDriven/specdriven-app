@@ -8,7 +8,7 @@ import type { GitHubRepo } from "../server/issues";
 // slip off the form loses nothing. Opening the form again brings the draft
 // back; only a successful create (or Discard) clears it.
 //
-// Like the other per-person habits (src/frontend/spellCheckPref.ts) it lives
+// Like the other per-person habits (the app's spell-check switch) it lives
 // on this device, in localStorage: an unsent issue belongs to the person at
 // the keyboard, not to the project, and must survive a reload or an app
 // restart without touching the data repo.
