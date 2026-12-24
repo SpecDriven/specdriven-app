@@ -170,7 +170,6 @@ export function CodeEditor({
   useEffect(() => {
     const v = view.current;
     if (v) showFind(v, findQuery === null ? null : { query: findQuery, index: findIndex });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [findQuery, findIndex, path]);
 
   // A place asked for in the file already showing.

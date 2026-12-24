@@ -55,7 +55,7 @@ const ANSWER_TIMEOUT_MS = 40_000;
 export interface GatewaySocket {
   setEncoding(encoding: "utf8"): unknown;
   setTimeout(ms: number, onTimeout: () => void): unknown;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- node's own listeners take what their event brings
+  // Node's own listeners take what their event brings
   on(event: string, listener: (...args: any[]) => void): unknown;
   write(text: string): unknown;
   destroy(): unknown;

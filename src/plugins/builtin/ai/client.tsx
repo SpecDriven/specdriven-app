@@ -36,7 +36,7 @@ export function answeredBy(use: Pick<AiUseInfo, "resolved" | "problem" | "unpick
 }
 
 /** Whether a row's words say something is wrong, in red: not while a use answered only by its own pick has none. */
-export const useProblem = (use: Pick<AiUseInfo, "resolved" | "problem">): boolean => !use.resolved && use.problem !== undefined;
+export const hasUseProblem = (use: Pick<AiUseInfo, "resolved" | "problem">): boolean => !use.resolved && use.problem !== undefined;
 
 /**
  * The connections a use's menu offers: every one, except for a use answered
@@ -278,7 +278,7 @@ export function AiSettings({ settings }: Pick<SettingsSectionProps, "settings">)
           <div className="settings-row" key={use.id} data-use={use.id}>
             <span className="settings-row-label">
               {use.label}
-              <span className={`settings-row-hint${useProblem(use) ? " ai-use-problem" : ""}`}>{answeredBy(use)}</span>
+              <span className={`settings-row-hint${hasUseProblem(use) ? " ai-use-problem" : ""}`}>{answeredBy(use)}</span>
             </span>
             <AiPicker
               connections={offeredFor(use, now.connections)}

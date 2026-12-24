@@ -168,19 +168,18 @@ export async function runGateway(config: GatewayConfig): Promise<void> {
   // A redeploy sends SIGTERM: stop the workers (each pushes nothing half-way —
   // saved work is on the volume and syncs on the next start), push the
   // accounts' last changes, then exit.
-  for (const signal of ["SIGTERM", "SIGINT"] as const) {
-    process.on(signal, async () => {
-      await server.stop(true);
-      await workers.stopAll().catch((e: Error) => console.error(`stopping the workers failed: ${e.message}`));
-      // The tokens the workers were given are ended at GitHub before the gateway goes.
-      await repoTokens?.settled();
-      await egress?.close();
-      if (datastore) {
-        datastore.stop();
-        await datastore.save({ force: true }).catch((e: Error) => console.error(`datastore save failed: ${e.message}`));
-      }
-      db.close();
-      process.exit(0);
-    });
-  }
+  const shutDown = async () => {
+    await server.stop(true);
+    await workers.stopAll().catch((e: Error) => console.error(`stopping the workers failed: ${e.message}`));
+    // The tokens the workers were given are ended at GitHub before the gateway goes.
+    await repoTokens?.settled();
+    await egress?.close();
+    if (datastore) {
+      datastore.stop();
+      await datastore.save({ force: true }).catch((e: Error) => console.error(`datastore save failed: ${e.message}`));
+    }
+    db.close();
+    process.exit(0);
+  };
+  for (const signal of ["SIGTERM", "SIGINT"] as const) process.on(signal, () => void shutDown());
 }

@@ -169,6 +169,7 @@ const SECTIONS = [
 ];
 
 export function ProjectSettingsPage(props: ProjectSettingsPageProps) {
+  const { onChanged } = props;
   const [data, setData] = useState<ProjectSettingsData | null>(props.initial ?? null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -182,10 +183,10 @@ export function ProjectSettingsPage(props: ProjectSettingsPageProps) {
       }
       setData(body as ProjectSettingsData);
       setError(null);
-      props.onChanged?.();
+      onChanged?.();
       return true;
     },
-    [props.onChanged],
+    [onChanged],
   );
 
   useEffect(() => {
@@ -261,11 +262,11 @@ export function ProjectSettingsPage(props: ProjectSettingsPageProps) {
         const body = (await res.json().catch(() => null)) as ProjectSettingsData | null;
         if (!body) return;
         setData(body);
-        if (!body.codeRepos.some((r) => r.clone?.state === "running")) props.onChanged?.();
+        if (!body.codeRepos.some((r) => r.clone?.state === "running")) onChanged?.();
       })();
     }, 1500);
     return () => clearInterval(id);
-  }, [cloning, props.onChanged]);
+  }, [cloning, onChanged]);
 
   const cloneRepo = async (repo: CodeRepoRow) => {
     setBusy(true);

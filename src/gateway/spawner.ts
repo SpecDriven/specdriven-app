@@ -459,7 +459,7 @@ export class Spawner implements SpawnerApi {
       stderr: stdio,
     });
     try {
-      proc.stdin.write(JSON.stringify(spec));
+      void Promise.resolve(proc.stdin.write(JSON.stringify(spec))).catch(() => {});
       void Promise.resolve(proc.stdin.end()).catch(() => {});
     } catch {
       // The launcher went before it read: its exit says so.

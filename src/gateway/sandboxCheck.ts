@@ -122,7 +122,7 @@ export async function checkSandbox(): Promise<SandboxCheck> {
       stdout: "pipe",
       stderr: "pipe",
     });
-    proc.stdin.write(JSON.stringify(spec));
+    await proc.stdin.write(JSON.stringify(spec));
     await proc.stdin.end();
     const [out, err, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
     const lines = out.trim().split("\n").filter(Boolean);

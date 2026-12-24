@@ -619,7 +619,7 @@ function renderBlocks(lines: Span[], ctx: Ctx): ReactNode {
  */
 export function imageRefs(src: string): ImageRef[] {
   const ctx: Ctx = { images: [], tables: 0, html: false };
-  renderBlocks(spans(src), ctx);
+  void renderBlocks(spans(src), ctx);
   return ctx.images;
 }
 

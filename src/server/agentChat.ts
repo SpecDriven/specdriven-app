@@ -82,8 +82,6 @@ import {
   MAX_OPEN_SESSIONS,
   MAX_WAITING_MESSAGES,
   normalizeImageMediaType,
-  normalizePermissionMode,
-  PERMISSION_MODES,
 } from "./agentTypes";
 import { replaceTextFile } from "./fsx";
 

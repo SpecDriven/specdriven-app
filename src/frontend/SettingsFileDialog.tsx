@@ -90,7 +90,7 @@ export function SettingsFileDialog({
         <div className="settings-file-path">
           <code>{shownPath}</code>
           {file && (
-            <button type="button" className="btn btn-ghost" onClick={() => copy("path")}>
+            <button type="button" className="btn btn-ghost" onClick={() => void copy("path")}>
               {copied === "path" ? "Copied" : "Copy path"}
             </button>
           )}
@@ -123,7 +123,7 @@ export function SettingsFileDialog({
         )}
         <div className="dialog-actions">
           {sections.length > 0 && (
-            <button type="button" className="btn btn-secondary" onClick={() => copy("contents")}>
+            <button type="button" className="btn btn-secondary" onClick={() => void copy("contents")}>
               {copied === "contents" ? "Copied" : "Copy contents"}
             </button>
           )}

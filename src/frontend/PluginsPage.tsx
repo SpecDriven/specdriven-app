@@ -77,6 +77,17 @@ export function PluginsPage(props: PluginsPageProps) {
       setRolling(null);
     }
   };
+  const linkFolder = async () => {
+    const path = await props.prompt({
+      title: "Link a plugin folder",
+      hint: "The absolute path of a folder holding the plugin's package.json.",
+      placeholder: "/Users/me/dev/my-plugin",
+      confirmLabel: "Link",
+      browse: props.browseFolder,
+    });
+    const clean = path?.trim();
+    if (clean) void props.patchSettings({ plugins: { sources: [...props.sources, clean] } });
+  };
   // Switching off a plugin others need is asked about first: they would
   // wait until it is back (specs/app/plugins.feature.md "Switching off a
   // plugin others need asks first").
@@ -322,17 +333,7 @@ export function PluginsPage(props: PluginsPageProps) {
             <button
               type="button"
               className="link"
-              onClick={async () => {
-                const path = await props.prompt({
-                  title: "Link a plugin folder",
-                  hint: "The absolute path of a folder holding the plugin's package.json.",
-                  placeholder: "/Users/me/dev/my-plugin",
-                  confirmLabel: "Link",
-                  browse: props.browseFolder,
-                });
-                const clean = path?.trim();
-                if (clean) void props.patchSettings({ plugins: { sources: [...props.sources, clean] } });
-              }}
+              onClick={() => void linkFolder()}
             >
               Add folder…
             </button>

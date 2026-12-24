@@ -120,10 +120,12 @@ export function useDescriptionEditor(deps: DescriptionEditorDeps) {
     }, autosaveSeconds * 1000);
     return () => {
       clearInterval(id);
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- the value now, at the close, not the one the effect began with
       if (!featureEditorsSealed.current) void descTick.current();
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- the value now, at the close, not the one the effect began with
       if (descEditRef.current && descEditRef.current.file !== selectedRef.current) setDescEdit(null);
     };
-  }, [descOpen, autosaveSeconds]);
+  }, [descOpen, autosaveSeconds, descEditRef, featureEditorsRetiring, featureEditorsSealed, selectedRef]);
 
   /** Done: land what the editor holds and show the description rendered. */
   const closeDescriptionEditor = async () => {

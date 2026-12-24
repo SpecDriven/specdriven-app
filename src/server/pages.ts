@@ -54,16 +54,10 @@ import { cleanLine } from "./text";
 const log = getLogger("pages");
 
 import {
-  NOTEBOOK,
   NOTEBOOK_FOLDER,
-  PAGE_FOLDERS,
   PROJECT_PAGE,
-  ROADMAP,
-  TASKS,
   isPageFile,
-  isPageFolderPath,
   isProjectPage,
-  pageFolderNamed,
 } from "./pageFolders";
 import type { PageFolder } from "./pageFolders";
 

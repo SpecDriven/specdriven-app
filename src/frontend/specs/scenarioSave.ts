@@ -389,7 +389,7 @@ export function useScenarioSave(deps: ScenarioSaveDeps) {
     saveOnOpen.current = false;
     autosaved.current = null;
     void autosaveTick.current();
-  }, [editing]);
+  }, [editing, autosaved, saveOnOpen]);
   useEffect(() => {
     if (!editingOpen) return;
     const id = setInterval(() => void autosaveTick.current(), autosaveSeconds * 1000);

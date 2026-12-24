@@ -1457,11 +1457,13 @@ function Transcript({
     if (!el) return;
     if (following) el.scrollTop = el.scrollHeight;
     else setUnseen(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only new output scrolls or is unseen, not the reader scrolling away
   }, [session.transcript]);
   // Another view is another height: a reader at the bottom stays there.
   useLayoutEffect(() => {
     const el = ref.current;
     if (el && following) el.scrollTop = el.scrollHeight;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only another view moves the reader, not their own scrolling
   }, [view]);
   const onScroll = () => {
     const el = ref.current;

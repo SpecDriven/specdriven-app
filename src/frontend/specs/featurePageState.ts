@@ -6,7 +6,6 @@
 // names its own state had.
 
 import type { ResourceLinkKind } from "../../server/resourceLinks";
-import type { LinkDraft } from "../externallinks";
 import { DESC_HEIGHT_KEY, DESC_MIN, readEditorHeight } from "./editorHeight";
 import { createStore } from "./store";
 

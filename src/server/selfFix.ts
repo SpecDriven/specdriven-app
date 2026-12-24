@@ -13,7 +13,7 @@
 // repo, whose images are committed and pushed (src/server/images.ts).
 
 import { createHash, randomUUID } from "node:crypto";
-import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, readdir, rm, writeFile } from "node:fs/promises";
 import { homedir, platform } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { realpath } from "node:fs/promises";
