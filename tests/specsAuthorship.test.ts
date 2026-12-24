@@ -89,7 +89,7 @@ ${formatCreatedBy(GRACE)}
   const s = feature.scenarios[0]!;
   expect(s.createdBy).toBe(GRACE);
   expect(s.updatedBy).toBe(ADA);
-  expect(s.link?.ticket).toBe("ABC-1");
+  expect(s.links?.[0]?.ticket).toBe("ABC-1");
   expect(s.body).toBe("- **Given** a potential customer");
   // Written back in a fixed order, and dropped entirely with authors off.
   expect(parseFeature(serializeFeature(feature))).toEqual(feature);

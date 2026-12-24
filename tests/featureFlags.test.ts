@@ -74,7 +74,7 @@ test("flag lines mix with the link and authorship lines in any order, and severa
     { name: "b", on: false },
   ]);
   expect(s.createdBy).toBe("ada");
-  expect(s.link?.ticket).toBe("X-1");
+  expect(s.links?.[0]?.ticket).toBe("X-1");
   expect(s.body).toBe("body");
   // Written as one line, right under the heading, in lower case.
   expect(serializeFeature(feature)).toBe(

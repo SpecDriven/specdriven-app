@@ -19,11 +19,11 @@ import {
   X,
 } from "lucide-react";
 import { type CSSProperties } from "react";
-import { claimOnProgram, linkPrograms } from "../../plugins/client/linkPrograms";
+import { linkPrograms } from "../../plugins/client/linkPrograms";
 import { useRegistry, type TabApp } from "../../plugins/client/tabs";
 import { definitionsFor } from "../../server/customAttributes";
-import { QTEST_PROGRAM, scenarioNumbers, titleFromFileName } from "../../server/parser";
-import { linkOfProgram } from "../../server/programLinks";
+import { scenarioNumbers, titleFromFileName } from "../../server/parser";
+import { linkOfProgram, sameLinkProgram, withLinkOfProgram } from "../../server/programLinks";
 import { RESOURCE_LINK_KINDS, RESOURCE_LINK_TOOLS } from "../../server/resourceLinks";
 import { AttributesField } from "../AttributesField";
 import { Breadcrumbs } from "../Breadcrumbs";
@@ -34,12 +34,13 @@ import { MarkdownEditor } from "../MarkdownEditor";
 import { Menu } from "../Menu";
 import { PolarityPill } from "../PolarityPill";
 import { PullRequestField } from "../PullRequestField";
-import { QtestLinkField } from "../QtestLinkField";
 import { ResourceLinkField } from "../ResourceLinkField";
 import { ScenarioFilesField } from "../ScenarioFilesField";
 import { StatusIcon } from "../StatusIcon";
 import { SaveIndicator } from "../Toasts";
+import { TicketRows } from "../TicketLinkField";
 import { Tooltip } from "../Tooltip";
+import { ticketLinks } from "../externallinks";
 import { featurePath, scenarioPath } from "../route";
 import { canSetTestLink, testLinkLabel, testLinkUrl } from "../testlinks";
 import { folderCrumbs } from "./crumbs";
@@ -80,8 +81,6 @@ export function ScenarioEditor({ app, actions }: { app: TabApp; actions: SpecsAc
     testsError,
     linkDraft,
     linkError,
-    qtestDraft,
-    qtestError,
     linkFieldProblems,
     linkFieldBlocked,
   } = useEditorState();
@@ -91,7 +90,6 @@ export function ScenarioEditor({ app, actions }: { app: TabApp; actions: SpecsAc
     showTestLinks,
     projectManagement,
     projectManagementTool,
-    qtestLinks,
     featureFlags,
     resourceLinksOn,
   } = useSpecsSettings();
@@ -109,7 +107,6 @@ export function ScenarioEditor({ app, actions }: { app: TabApp; actions: SpecsAc
     cancelTestLookup,
     changeLinkDraft,
     changeProgramLink,
-    changeQtestDraft,
     cloneTreeScenario,
     commitTestEdit,
     deleteScenario,
@@ -665,15 +662,16 @@ export function ScenarioEditor({ app, actions }: { app: TabApp; actions: SpecsAc
               error={linkError}
               tool={projectManagementTool}
             />
-          </div>
-        )}
-        {/* specs/external-links/qtest-test-cases.feature.md: the qTest
-            test case covering this scenario. Editable on a published
-            scenario too, like the ticket link. */}
-        {qtestLinks && !claimOnProgram(QTEST_PROGRAM, claims) && (
-          <div className="link-field">
-            <span className="field-label">qTest test case</span>
-            <QtestLinkField draft={qtestDraft} onChange={changeQtestDraft} error={qtestError} />
+            {/* Its links to other tools no plugin claims: tickets too, one
+                per tool, each to open or remove. */}
+            <TicketRows
+              links={ticketLinks(editing.scenario.links, claims).filter(
+                (l) => !sameLinkProgram(l.program, projectManagementTool),
+              )}
+              onRemove={(l) =>
+                setEditing({ ...editing, scenario: withLinkOfProgram(editing.scenario, l.program, null) })
+              }
+            />
           </div>
         )}
         {/* The fields plugins bring for the links they claim

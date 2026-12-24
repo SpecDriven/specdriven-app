@@ -14,7 +14,7 @@
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import type { GitEngine } from "./git";
-import { CONFLUENCE_PROGRAM, QTEST_PROGRAM } from "./parser";
+import { CONFLUENCE_PROGRAM, sameLinkProgram } from "./parser";
 import { CLAUDE_WEB_TARGET } from "../frontend/claudeWeb";
 
 export interface SpecDrivenState {
@@ -156,13 +156,6 @@ export interface SpecDrivenState {
   /** Offer Figma links on features and scenarios, the same way as `ahaLinks`. */
   figmaLinks?: boolean;
   /**
-   * qTest test case links (specs/external-links/qtest-test-cases.feature.md)
-   * as a file from before the qTest plugin kept them: true puts `qtest` in
-   * the plugin lists, and the key goes (src/plugins/profile.ts). Still the
-   * name `PUT /api/state` and `GET /api/state` use for the plugin's switch.
-   */
-  qtestLinks?: boolean;
-  /**
    * The Jira import's switch (specs/jira-integration/jira-plugin.feature.md
    * "Jira is on while the plugin is on") as a file from before the Jira
    * plugin kept it: true puts `jira` in the plugin lists, and the key goes
@@ -184,12 +177,6 @@ export interface SpecDrivenState {
    * .confluence.confluencePauseSeconds`, copied from here once).
    */
   confluencePauseSeconds?: number;
-  /**
-   * The last parent module a feature's test cases were created under in
-   * qTest, from before the qTest plugin kept it in its own settings
-   * (`pluginSettings.qtest.qtestParentUrl`, copied from here once).
-   */
-  qtestParentUrl?: string;
   /** Offer code gen sessions (specs/agents/claude.feature.md); absent means ON.
       Off hides the selection checkboxes and refuses the session endpoint, so
       nothing in the app can hand a spec to a coding agent. */
@@ -494,11 +481,9 @@ export function normalizeProjectManagement(value: unknown): boolean {
 export function normalizeProjectManagementTool(value: unknown): string {
   if (typeof value !== "string") return DEFAULT_PROJECT_MANAGEMENT_TOOL;
   const name = value.trim();
-  // `qTest` is the program of the test case links
-  // (specs/external-links/qtest-test-cases.feature.md) and `Confluence` that
-  // of a published page (specs/external-links/confluence-wiki.feature.md),
-  // never a ticket's.
-  const reserved = [QTEST_PROGRAM, CONFLUENCE_PROGRAM].some((p) => p.toLowerCase() === name.toLowerCase());
+  // `Confluence` is the program of a published page
+  // (specs/external-links/confluence-wiki.feature.md), never a ticket's.
+  const reserved = sameLinkProgram(name, CONFLUENCE_PROGRAM);
   return name && !/[:[\]]/.test(name) && !reserved ? name : DEFAULT_PROJECT_MANAGEMENT_TOOL;
 }
 

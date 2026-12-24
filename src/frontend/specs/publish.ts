@@ -1,8 +1,7 @@
 // Publishing from a feature's page (specs/ui/ui.feature.md "Main page",
 // specs/external-links/): publishing its proposed scenarios or one of them,
 // what a publish to Confluence answered written into the feature, and
-// deleting the feature. qTest's publishing is a marketplace plugin's
-// (`qtest`, SpecDriven/plugins). Moved out of App.tsx
+// deleting the feature. Moved out of App.tsx
 // as they were, into a hook App.tsx calls: each handler sees the same
 // render's values it saw there.
 
@@ -58,7 +57,7 @@ export function usePublish(deps: PublishDeps) {
   // A feature's page is published (specs/external-links/confluence-wiki.feature.md
   // "Publish a feature to Confluence"): the feature now links it, shown as
   // saved, and the toast offers "Open page". For plugins' feature dialogs:
-  // Confluence's, and qTest's Wiki & qTest one.
+  // Confluence's, and one that publishes the page with something else.
   const confluencePublished = (data: ConfluencePublishResult) => {
     if (!selected) return;
     setFeature(featureFromResponse(data, selected));

@@ -25,17 +25,23 @@
 // One flagged `"everyone"` is installed at start whatever the profiles say
 // (specs/app/plugins.feature.md "A plugin everyone had is installed on the
 // first start"), just as once.
+//
+// An installed plugin older than the oldest version this app loads
+// (src/plugins/manifest.ts minVersion) is updated at start without asking,
+// one held at that version too (specs/app/plugins.feature.md "A plugin too
+// old for the app is updated by itself").
 
 import { which } from "../../server/run";
 import type { AgentOffer } from "../../server/agentTypes";
 import { PROFILE_KEY, onInAnyProfile } from "../profile";
 import type { PluginManifest } from "../manifest";
-import { profileManifests, retiredManifests } from "../builtin/manifests";
+import { pluginBelowMinimum, profileManifests, retiredManifests } from "../builtin/manifests";
 import {
   DEFAULT_MARKETPLACES,
   isDefaultMarketplace,
   isExperimental,
   marketplaceEntries,
+  newestInstallable,
   pluginUpdates,
   type InstalledForUpdate,
   type MarketplaceIndex,
@@ -44,7 +50,7 @@ import {
   type PluginUpdate,
 } from "../marketplace";
 import { externalPlugin, externalPluginIds, pluginStates } from "./loader";
-import { cachedMarketplaceIndexes, confirmInstall, loadMarketplaces } from "./marketplace";
+import { cachedMarketplaceIndexes, confirmInstall, loadMarketplaces, updatePlugin } from "./marketplace";
 import { discoverPlugins } from "./sources";
 import { version as appVersion } from "../../../package.json";
 
@@ -175,14 +181,65 @@ export async function startupUpdates(
   } = {},
 ): Promise<PluginUpdate[]> {
   const marketplaces = deps.marketplaces ?? marketplaceEntries(profileSection(state));
-  const installed =
-    deps.installed ??
-    (() =>
-      pluginStates()
-        .filter((p) => p.installed && !p.builtin && p.source === "home")
-        .map((p) => ({ id: p.id, displayName: p.displayName, version: p.version, install: externalPlugin(p.id)?.install })));
+  const installed = deps.installed ?? installedFromMarketplace;
   const indexes = deps.indexes ?? cachedMarketplaceIndexes;
   return pluginUpdates(installed(), await indexes(marketplaces), appVersion);
+}
+
+/** What updateTooOldPlugins reaches for; each defaults to the real thing. */
+export interface TooOldDeps {
+  marketplaces?: readonly MarketplaceRef[];
+  installed?: () => InstalledForUpdate[];
+  indexes?: (entries: readonly MarketplaceRef[]) => Promise<{ entry: MarketplaceRef; index: MarketplaceIndex }[]>;
+  update?: (id: string, entries: readonly MarketplaceRef[], opts: { version?: string }) => Promise<unknown>;
+  log?: (line: string) => void;
+}
+
+/**
+ * Update the installed plugins this app refuses for their age
+ * (pluginBelowMinimum), without asking: they do not run, so there is nothing
+ * to agree to, and one held at an old version is moved on with the rest. To
+ * the newest version the app can run, from the marketplace copies on disk —
+ * what the start just pulled, or an offline start's copy when it lists one.
+ * One that cannot be updated stays off with its reason in Settings, and the
+ * next start tries again. The caller rescans the plugins afterwards; the
+ * answer is the ids updated.
+ */
+export async function updateTooOldPlugins(state: State, deps: TooOldDeps = {}): Promise<string[]> {
+  const log = deps.log ?? ((line) => console.log(`[plugins] ${line}`));
+  const old = (deps.installed ?? installedFromMarketplace)().filter(
+    (p) => p.install && pluginBelowMinimum(p.id, p.version) !== null,
+  );
+  if (old.length === 0) return [];
+  const marketplaces = deps.marketplaces ?? marketplaceEntries(profileSection(state));
+  const indexes = await (deps.indexes ?? cachedMarketplaceIndexes)(marketplaces);
+  const updated: string[] = [];
+  for (const { id, version, install } of old) {
+    const why = pluginBelowMinimum(id, version);
+    const row = indexes
+      .find((i) => i.entry.name === install!.marketplace)
+      ?.index.plugins.find((p) => p.name === install!.name);
+    const target = newestInstallable(row?.releases ?? [], appVersion);
+    if (!target) {
+      log(`${why}, and no marketplace here has one; ${id} stays off until the next start finds it`);
+      continue;
+    }
+    try {
+      await (deps.update ?? updatePlugin)(id, marketplaces, { version: target.version });
+      updated.push(id);
+      log(`${why}; updated to ${target.version}`);
+    } catch (e) {
+      log(`${why}; could not update it: ${(e as Error).message}; trying again next start`);
+    }
+  }
+  return updated;
+}
+
+/** The plugins installed from a marketplace, as the update checks read them. */
+function installedFromMarketplace(): InstalledForUpdate[] {
+  return pluginStates()
+    .filter((p) => p.installed && !p.builtin && p.source === "home")
+    .map((p) => ({ id: p.id, displayName: p.displayName, version: p.version, install: externalPlugin(p.id)?.install }));
 }
 
 /**
@@ -200,7 +257,7 @@ export async function ensureCommandPlugins(
   const commandFound = deps.commandFound ?? ((command) => which(command) !== null);
   const installed =
     deps.installed ??
-    (async () => (await discoverPlugins({ dataDir: null, paths: [], appVersion })).filter((p) => !p.error).map((p) => p.id));
+    (async () => (await discoverPlugins({ dataDir: null, paths: [], appVersion })).filter((p) => !p.error || p.tooOld).map((p) => p.id));
   const install = deps.install ?? confirmInstall;
   const indexes =
     deps.indexes ??
@@ -288,7 +345,7 @@ export async function ensureRetiredPlugins(
   if (wanted.length === 0) return result;
   const present = await (
     deps.installed ??
-    (async () => (await discoverPlugins({ dataDir: null, paths: [], appVersion })).filter((p) => !p.error).map((p) => p.id))
+    (async () => (await discoverPlugins({ dataDir: null, paths: [], appVersion })).filter((p) => !p.error || p.tooOld).map((p) => p.id))
   )();
   const due: PluginManifest[] = [];
   let changed = false;

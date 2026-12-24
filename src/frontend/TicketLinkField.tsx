@@ -15,6 +15,40 @@ import { ExternalLinkField } from "./ExternalLinkField";
 import { EMPTY_LINK_DRAFT, externalLinkLabel, isBlankLinkDraft, resolveLinkDraft, ticketAddProblem } from "./externallinks";
 import type { LinkDraft } from "./externallinks";
 
+/** Tickets as rows: each opens in its tool, and has a ✕. Nothing for none. */
+export function TicketRows({
+  links,
+  onRemove,
+  disabled = false,
+}: {
+  links: ExternalLink[];
+  onRemove: (link: ExternalLink) => void;
+  disabled?: boolean;
+}) {
+  if (links.length === 0) return null;
+  return (
+    <ul className="pr-list pr-edit-list ticket-list">
+      {links.map((l) => (
+        <li key={`${l.program}:${l.ticket}:${l.url}`}>
+          <a href={l.url} target="_blank" rel="noreferrer" title={l.url} data-ticket-link="">
+            {externalLinkLabel(l)}
+          </a>
+          <button
+            type="button"
+            className="link"
+            title={`Remove ${externalLinkLabel(l)}`}
+            aria-label={`Remove ${externalLinkLabel(l)}`}
+            disabled={disabled}
+            onClick={() => onRemove(l)}
+          >
+            <X size={12} aria-hidden="true" />
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export function TicketLinkField({
   links,
   onChange,
@@ -52,27 +86,7 @@ export function TicketLinkField({
 
   return (
     <div className="prs-field ticket-field">
-      {links.length > 0 && (
-        <ul className="pr-list pr-edit-list ticket-list">
-          {links.map((l) => (
-            <li key={`${l.program}:${l.ticket}:${l.url}`}>
-              <a href={l.url} target="_blank" rel="noreferrer" title={l.url} data-ticket-link="">
-                {externalLinkLabel(l)}
-              </a>
-              <button
-                type="button"
-                className="link"
-                title={`Remove ${externalLinkLabel(l)}`}
-                aria-label={`Remove ${externalLinkLabel(l)}`}
-                disabled={saving}
-                onClick={() => void onChange(links.filter((k) => k !== l))}
-              >
-                <X size={12} aria-hidden="true" />
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
+      <TicketRows links={links} disabled={saving} onRemove={(l) => void onChange(links.filter((k) => k !== l))} />
       {full ? (
         <p className="pr-hint">
           {links.length} of {MAX_FEATURE_TICKETS} tickets linked — remove one to link another.

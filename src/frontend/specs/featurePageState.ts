@@ -28,10 +28,6 @@ export interface FeaturePageState {
   featureTicketsOpen: boolean;
   featureTicketsError: string | null;
   featureTicketsSaving: boolean;
-  /** The feature's own qTest dialog (specs/external-links/qtest-test-cases.feature.md). */
-  featureQtestDraft: LinkDraft | null;
-  featureQtestError: string | null;
-  featureQtestSaving: boolean;
   /** The feature's "Pull requests" popover
       (specs/external-links/related-pull-requests.feature.md). */
   featurePrsOpen: boolean;
@@ -66,9 +62,6 @@ const store = createStore<FeaturePageState>(() => ({
   featureTicketsOpen: false,
   featureTicketsError: null,
   featureTicketsSaving: false,
-  featureQtestDraft: null,
-  featureQtestError: null,
-  featureQtestSaving: false,
   featurePrsOpen: false,
   featureFlagsOpen: false,
   featureAttributesOpen: false,
@@ -88,9 +81,6 @@ export const setRenaming = store.field("renaming");
 export const setFeatureTicketsOpen = store.field("featureTicketsOpen");
 export const setFeatureTicketsError = store.field("featureTicketsError");
 export const setFeatureTicketsSaving = store.field("featureTicketsSaving");
-export const setFeatureQtestDraft = store.field("featureQtestDraft");
-export const setFeatureQtestError = store.field("featureQtestError");
-export const setFeatureQtestSaving = store.field("featureQtestSaving");
 export const setFeaturePrsOpen = store.field("featurePrsOpen");
 export const setFeatureFlagsOpen = store.field("featureFlagsOpen");
 export const setFeatureAttributesOpen = store.field("featureAttributesOpen");

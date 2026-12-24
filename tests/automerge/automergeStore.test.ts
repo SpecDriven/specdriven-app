@@ -233,7 +233,7 @@ test("a v1 document migrates to status, specs, and type on load", async () => {
   await createFeatureDoc(root, FILE, v1 as unknown as Parameters<typeof createFeatureDoc>[2]);
 
   const loaded = (await loadFeatureDoc(root, FILE))!;
-  expect(loaded.doc.schemaVersion).toBe(3);
+  expect(loaded.doc.schemaVersion).toBe(4);
   const plain = A.toJS(loaded.doc);
   expect(Object.keys(plain)).not.toContain("scenarios");
   expect(plain.specs.map((s) => s.id)).toEqual(ids);
@@ -248,7 +248,7 @@ test("a v1 document migrates to status, specs, and type on load", async () => {
 
   await saveFeatureDoc(root, FILE, loaded.doc, loaded.heads);
   const reloaded = (await loadFeatureDoc(root, FILE))!;
-  expect(reloaded.doc.schemaVersion).toBe(3);
+  expect(reloaded.doc.schemaVersion).toBe(4);
   expect(reloaded.heads).toEqual(A.getHeads(reloaded.doc));
   expect(A.getHeads(reloaded.doc)).toEqual(A.getHeads(loaded.doc));
 });
@@ -269,11 +269,11 @@ test("a v2 document's scenarios become typed specs on load", async () => {
   await createFeatureDoc(root, FILE, v2 as unknown as Parameters<typeof createFeatureDoc>[2]);
 
   const loaded = (await loadFeatureDoc(root, FILE))!;
-  expect(loaded.doc.schemaVersion).toBe(3);
+  expect(loaded.doc.schemaVersion).toBe(4);
   const plain = A.toJS(loaded.doc);
   expect(Object.keys(plain)).not.toContain("scenarios");
   expect(plain.specs).toEqual([
-    { id, type: "Scenario", name: "Basic Quote", version: 1, status: "proposed", body: "quote", tests: [] },
+    { id, type: "Scenario", name: "Basic Quote", version: 1, status: "proposed", body: "quote", tests: [], externalLinks: [] },
   ]);
 
   // The migrated body is still collaborative text.
@@ -282,7 +282,7 @@ test("a v2 document's scenarios become typed specs on load", async () => {
   });
   await saveFeatureDoc(root, FILE, edited, loaded.heads);
   const reloaded = (await loadFeatureDoc(root, FILE))!;
-  expect(reloaded.doc.schemaVersion).toBe(3);
+  expect(reloaded.doc.schemaVersion).toBe(4);
   expect(reloaded.doc.specs[0]!.body).toBe("a quote");
   expect(reloaded.heads).toEqual(A.getHeads(reloaded.doc));
 });

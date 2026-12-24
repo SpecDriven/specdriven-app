@@ -27,7 +27,7 @@ const FEATURE = parseFeature(
 
 describe("a tool's link", () => {
   test("is read by the tool's name, whatever its case, on a feature and on a scenario", () => {
-    const feature: Feature = { ...FEATURE, qtest: testCase };
+    const feature: Feature = { ...FEATURE, links: [...FEATURE.links!, testCase] };
     expect(linkOfProgram(feature, "QTEST")).toEqual(testCase);
     expect(linkOfProgram(feature, "linear")).toEqual(linear);
     expect(linkOfProgram(feature, "GitHub")).toBeUndefined();
@@ -37,7 +37,7 @@ describe("a tool's link", () => {
 
   test("is set, replaced and cleared with every other link left alone, and the file round-trips", () => {
     const linked = withLinkOfProgram(FEATURE, "qTest", testCase);
-    expect(linked.links).toEqual([jira, linear]);
+    expect(linked.links).toEqual([jira, linear, testCase]);
     expect(linkOfProgram(parseFeature(serializeFeature(linked)), "qTest")).toEqual(testCase);
     expect(withLinkOfProgram(linked, "qTest", null)).toEqual(FEATURE);
 
@@ -46,14 +46,12 @@ describe("a tool's link", () => {
     expect(withLinkOfProgram(FEATURE, "Jira", null).links).toEqual([linear]);
 
     const scenario = withLinkOfProgram(FEATURE.scenarios[0]!, "qTest", testCase);
-    expect(scenario.link).toEqual(jira);
-    expect(scenario.qtest).toEqual(testCase);
+    expect(scenario.links).toEqual([jira, testCase]);
   });
 
-  test("is refused when it is no link, or another tool's, or the scenario's one ticket is", () => {
+  test("is refused when it is no link, or another tool's", () => {
     expect(() => withLinkOfProgram(FEATURE, "qTest", { ...testCase, url: "not a url" })).toThrow("Not a qTest link");
     expect(() => withLinkOfProgram(FEATURE, "qTest", jira)).toThrow("Not a qTest link");
-    expect(() => withLinkOfProgram(FEATURE.scenarios[0]!, "Linear", linear)).toThrow("already links Jira:ABC-1");
     // Clearing what is not there changes nothing.
     expect(withLinkOfProgram(FEATURE.scenarios[0]!, "Linear", null)).toEqual(FEATURE.scenarios[0]!);
   });
@@ -127,7 +125,7 @@ describe("on the server", () => {
     expect((await put("/api/state", { projectManagementTool: "Zephyr" })).status).toBe(200);
   });
 
-  test("a plugin's record is kept with the feature, out of the file, and one there is no place for is refused", async () => {
+  test("a plugin's record is kept with the feature, out of the file, each plugin its own", async () => {
     const view = (await readFeatureView(data, file))!;
     const linked = withLinkOfProgram(view.parsed, "qTest", { program: "qTest", ticket: "MD-66", url: MODULE_URL });
     await saveFeature(data, file, serializeFeature(linked));
@@ -137,6 +135,9 @@ describe("on the server", () => {
     expect(saved.content).not.toContain("object=0&id=1)");
     expect(featurePluginRecord((await readFeatureView(data, file))!.parsed, "qtest")).toEqual(record);
     expect(featurePluginRecord(saved.parsed, "zephyr")).toBeUndefined();
-    await expect(saveFeaturePluginRecord(data, file, "zephyr", record)).rejects.toThrow('the plugin "zephyr"');
+    const other = await saveFeaturePluginRecord(data, file, "zephyr", { cycle: "7" });
+    expect(featurePluginRecord(other.parsed, "zephyr")).toEqual({ cycle: "7" });
+    expect(featurePluginRecord(other.parsed, "qtest")).toEqual(record);
+    await expect(saveFeaturePluginRecord(data, file, "zephyr", { cycle: 7 } as never)).rejects.toThrow("holds text");
   });
 });

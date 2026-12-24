@@ -28,7 +28,7 @@ import { version as appVersion } from "../../../package.json";
 import { checkoutRef, clonePluginRepo, commitAllAndPublish, headCommit, pull } from "../../server/git";
 import { removeTree } from "../../server/fsx";
 import { bodyOf, json, type Handler } from "../../server/http";
-import { appServices, builtinManifests, profileManifests } from "../builtin/manifests";
+import { appServices, builtinManifests, pluginBelowMinimum, profileManifests } from "../builtin/manifests";
 import type { PluginManifest } from "../manifest";
 import { majorOf, unmet, type ServiceMap } from "../requirements";
 import {
@@ -211,7 +211,11 @@ async function readReleases(marketplaceDir: string, row: MarketplacePlugin): Pro
   }
   try {
     row.releases = parseReleases(JSON.parse(text), row.name).map((release) => {
-      const refusal = releaseRefusal(release, appVersion);
+      const refusal =
+        releaseRefusal(release, appVersion) ??
+        (pluginBelowMinimum(row.name, release.version)
+          ? `version ${release.version} is too old for this app`
+          : null);
       return refusal ? { ...release, refusal } : release;
     });
   } catch (e) {
@@ -230,7 +234,7 @@ function pickRelease(row: MarketplacePlugin, version: string | undefined): Plugi
   if (version !== undefined) {
     const release = releaseOf(releases, version);
     if (!release) throw new Error(`${row.name} has no released version ${version}`);
-    const refusal = releaseRefusal(release, appVersion);
+    const refusal = release.refusal ?? releaseRefusal(release, appVersion);
     if (refusal) throw new Error(refusal);
     return release;
   }
@@ -494,7 +498,7 @@ export async function confirmInstall(
   await ensureStaged(entry, name, opts.version);
   return exclusive(name, "installed", async () => {
     const found = await readPluginFolder(staging, "home", appVersion);
-    if (!found?.manifest) {
+    if (!found?.manifest || found.error) {
       await removeTree(staging);
       throw new Error(found?.error ?? "the staged plugin has no manifest");
     }

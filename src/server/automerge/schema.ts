@@ -10,22 +10,27 @@
 import type { ImmutableString } from "@automerge/automerge";
 import type {
   ConfluencePage,
-  QtestModule,
   EntryKind,
   ExternalLink,
   FeatureFlag,
+  FeaturePluginRecord,
   SpecAttribute,
   PullRequestLink,
   ResourceLink,
   ScenarioFile,
   ScenarioStatus,
 } from "../parser";
+import { plainLink, settledLinks, type LinkHolderKind } from "./links";
 
 // v2: `status` replaced the `published`/`proposed` booleans of v1 and added
 // the doc-only `draft` state.
 // v3: the `scenarios` list became `specs`, and each entry carries a `type`
-// (Scenario or Rule). loadFeatureDoc migrates v1 and v2 docs on load.
-export const SCHEMA_VERSION = 3;
+// (Scenario or Rule).
+// v4: every link to another tool stands in one `externalLinks` list, on a
+// feature and on a scenario, and what a plugin keeps on a feature under
+// `pluginRecords`; until then a ticket and a qTest test case each had keys of
+// their own. loadFeatureDoc converts older docs on load (storeLayout.ts).
+export const SCHEMA_VERSION = 4;
 
 /** What kind of spec an entry is. Entries migrated from v1/v2 are Scenarios. */
 export type SpecType = "Scenario" | "Rule";
@@ -75,19 +80,15 @@ export type SpecEntry = {
    */
   rank?: number;
   /**
-   * The ticket tracking this scenario in a project management tool
+   * The links to other tools this scenario carries — its ticket, a test case
+   * a plugin links it to — in written order, one per tool
    * (specs/external-links/project-management-jira-linear-etc.feature.md).
-   * Absent when there is none; set whole, so concurrent edits resolve to
-   * one link rather than a mix of two. Added after schema v2 as an optional
-   * key — older documents simply lack it, no migration needed.
+   * Changed link by link (./links.ts), so concurrent edits of two of them
+   * both stay; the list is there from the entry's first moment, empty, so
+   * two peers never race to create it. A merge can leave two of one tool:
+   * read it through `linksOf`.
    */
-  link?: ExternalLink;
-  /**
-   * The qTest test case covering this spec
-   * (specs/external-links/qtest-test-cases.feature.md). Set whole, like
-   * `link`. Optional key, no migration.
-   */
-  qtest?: ExternalLink;
+  externalLinks?: ExternalLink[];
   /**
    * The pull requests implementing this spec
    * (specs/external-links/related-pull-requests.feature.md). Document-only:
@@ -124,7 +125,7 @@ export type SpecEntry = {
   updatedBy?: string;
   /**
    * The feature flags gating this spec (specs/app/feature-flags.feature.md),
-   * in written order. Set whole, like `link`: they are bookkeeping around
+   * in written order. Set whole: they are bookkeeping around
    * the spec, editable while it is published, and concurrent edits resolve
    * to one list rather than a mix of two. Optional key, no migration.
    */
@@ -168,13 +169,12 @@ export function effectiveBody(e: {
 }
 
 /**
- * The feature's tickets as plain copies (Automerge hands out proxies): the
- * `links` list, or the one `link` of a document from before it, or none.
+ * The links a feature or a scenario carries, as plain copies (Automerge
+ * hands out proxies) and as a file can hold them: a repeat two peers' edits
+ * left behind dropped (./links.ts settledLinks), the same on every peer.
  */
-export function ticketLinksOf(doc: { links?: ExternalLink[]; link?: ExternalLink }): ExternalLink[] {
-  const plain = (l: ExternalLink): ExternalLink => ({ program: l.program, ticket: l.ticket, url: l.url });
-  if (doc.links) return doc.links.map(plain);
-  return doc.link ? [plain(doc.link)] : [];
+export function linksOf(holder: { externalLinks?: ExternalLink[] }, kind: LinkHolderKind): ExternalLink[] {
+  return settledLinks((holder.externalLinks ?? []).map(plainLink), kind);
 }
 
 export type FeatureDoc = {
@@ -186,24 +186,13 @@ export type FeatureDoc = {
   description: string;
   specs: SpecEntry[];
   /**
-   * The tickets tracking the feature as a whole, in written order — up to
-   * MAX_FEATURE_TICKETS from the editor (specs/external-links/project-
-   * management-jira-linear-etc.feature.md "Several tickets on a feature").
-   * Set whole, like `flags`: the list is also in the markdown, so every
-   * write arrives as a whole list and the side that changed it wins.
-   * Supersedes `link`, which is read until the first write that changes
-   * the list replaces it (reconcile.ts assignLinks). Optional key, no
-   * migration.
+   * The links to other tools the feature carries as a whole, in written
+   * order: its tickets, and what a plugin links it to
+   * (specs/external-links/project-management-jira-linear-etc.feature.md
+   * "Several tickets on a feature"). Changed link by link and always there,
+   * like SpecEntry.externalLinks.
    */
-  links?: ExternalLink[];
-  /**
-   * @deprecated The single ticket of documents from before `links`; read as
-   * a one-element list (ticketLinksOf) and removed by the first write that
-   * changes the tickets. Never written any more.
-   */
-  link?: ExternalLink;
-  /** The qTest test case covering the feature as a whole (see SpecEntry.qtest). */
-  qtest?: ExternalLink;
+  externalLinks?: ExternalLink[];
   /**
    * The Confluence page the feature was published to
    * (specs/external-links/confluence-wiki.feature.md). Set whole, like the
@@ -220,13 +209,12 @@ export type FeatureDoc = {
    */
   confluencePage?: ConfluencePage;
   /**
-   * The qTest module the test cases were last published into, with the
-   * parent module url it went under (specs/external-links/
-   * qtest-test-cases.feature.md), so the dialog offers each feature its own
-   * parent. Document-only and set whole, like `confluencePage`; optional,
-   * so documents from before it need no migration.
+   * What each plugin keeps on the feature, by plugin id (../programLinks.ts)
+   * — where it was last published, say. Document-only, never in the
+   * markdown; each record is set whole. The map is there from the document's
+   * first moment, empty, like `externalLinks`.
    */
-  qtestModule?: QtestModule;
+  pluginRecords?: Record<string, FeaturePluginRecord>;
   /** The pull requests implementing the feature as a whole (see SpecEntry.prs). */
   prs?: PullRequestLink[];
   /** The feature's Aha! records and Figma designs (see SpecEntry.aha). */
@@ -235,7 +223,7 @@ export type FeatureDoc = {
   /**
    * Name of the project member the feature is assigned to
    * (src/server/members.ts). Absent when nobody is assigned; set whole, like
-   * `link`, so concurrent assignments resolve to one member rather than a mix
+   * the flags, so concurrent assignments resolve to one member rather than a mix
    * of two names. Added after schema v3 as an optional key — older documents
    * simply lack it, no migration needed.
    */

@@ -7,7 +7,6 @@ import {
   ArrowUp,
   BookOpen,
   ChevronDown,
-  ClipboardCheck,
   CloudUpload,
   CopyPlus,
   Ellipsis,
@@ -27,10 +26,10 @@ import {
 } from "lucide-react";
 import { type CSSProperties } from "react";
 import { featureActions, visibleFeatureActions } from "../../plugins/client/featureActions";
-import { claimOnProgram, linkPrograms } from "../../plugins/client/linkPrograms";
+import { linkPrograms } from "../../plugins/client/linkPrograms";
 import { useRegistry, type TabApp } from "../../plugins/client/tabs";
 import { definitionsFor } from "../../server/customAttributes";
-import { QTEST_PROGRAM, scenarioNumbers, titleFromFileName } from "../../server/parser";
+import { scenarioNumbers, titleFromFileName } from "../../server/parser";
 import { linkOfProgram } from "../../server/programLinks";
 import { RESOURCE_LINK_KINDS, RESOURCE_LINK_TOOLS, resourceChipLabel } from "../../server/resourceLinks";
 import { StartSessionIcon } from "../ActionIcons";
@@ -44,7 +43,6 @@ import { Menu } from "../Menu";
 import { PolarityPill } from "../PolarityPill";
 import { Popover } from "../Popover";
 import { PullRequestField, PullRequestList } from "../PullRequestField";
-import { QtestLinkField } from "../QtestLinkField";
 import { ResourceLinkField, ResourceLinkList } from "../ResourceLinkField";
 import { ScenarioFileList } from "../ScenarioFilesField";
 import { StatusIcon } from "../StatusIcon";
@@ -52,7 +50,7 @@ import { TicketLinkField } from "../TicketLinkField";
 import { SaveIndicator } from "../Toasts";
 import { Tooltip } from "../Tooltip";
 import { authorshipLine } from "../authorship";
-import { externalLinkLabel, isBlankLinkDraft, linkDraftOf, ticketChipLabel } from "../externallinks";
+import { externalLinkLabel, ticketChipLabel, ticketLinks } from "../externallinks";
 import { initialsOf } from "../initials";
 import { renderMarkdown } from "../markdown";
 import { RESOURCE_LINK_ICON } from "../resourceLinkIcons";
@@ -72,8 +70,6 @@ import {
   setFeatureFlagsOpen,
   setFeatureMenuOpen,
   setFeaturePrsOpen,
-  setFeatureQtestDraft,
-  setFeatureQtestError,
   setFeatureResourceOpen,
   setFeatureTicketsError,
   setFeatureTicketsOpen,
@@ -106,9 +102,6 @@ export function FeaturePage({ app, actions }: { app: TabApp; actions: SpecsActio
     featureTicketsOpen,
     featureTicketsError,
     featureTicketsSaving,
-    featureQtestDraft,
-    featureQtestError,
-    featureQtestSaving,
     featurePrsOpen,
     featureFlagsOpen,
     featureAttributesOpen,
@@ -119,7 +112,6 @@ export function FeaturePage({ app, actions }: { app: TabApp; actions: SpecsActio
   } = useFeaturePageState();
   const { saving, savedAt, publishing } = useEditorState();
   const {
-    qtestLinks,
     assignments,
     projectManagement,
     projectManagementTool,
@@ -172,7 +164,6 @@ export function FeaturePage({ app, actions }: { app: TabApp; actions: SpecsActio
     saveFeatureAttributes,
     saveFeatureFlags,
     saveFeatureProgramLink,
-    saveFeatureQtest,
     saveFeatureTickets,
     savePullRequests,
     saveResourceLinks,
@@ -188,11 +179,10 @@ export function FeaturePage({ app, actions }: { app: TabApp; actions: SpecsActio
   // The description editor belongs to the feature it was opened on.
   const descOpen = descEdit !== null && descEdit.file === selected;
   const featureLinkOpen = featureTicketsOpen;
-  const featureQtestOpen = featureQtestDraft !== null;
-  // The app's own qTest chip and card link, until a plugin brings its own.
-  const ownQtest = qtestLinks && !claimOnProgram(QTEST_PROGRAM, claims);
   const hasProposed = feature?.scenarios.some((s) => s.status === "proposed") ?? false;
   if (!selected || !feature) return null;
+  // Every link no plugin claims is a ticket, whatever the tool.
+  const tickets = ticketLinks(feature.links, claims);
   return (
     <>
       <header className="editor-bar page-header">
@@ -568,7 +558,7 @@ export function FeaturePage({ app, actions }: { app: TabApp; actions: SpecsActio
                 takes another, up to five. */}
             <button
               type="button"
-              className={`chip${feature.links?.length ? "" : " muted"}`}
+              className={`chip${tickets.length ? "" : " muted"}`}
               aria-haspopup="dialog"
               aria-expanded={featureLinkOpen}
               onClick={() => {
@@ -577,16 +567,16 @@ export function FeaturePage({ app, actions }: { app: TabApp; actions: SpecsActio
               }}
             >
               <Ticket size={14} aria-hidden="true" />
-              {ticketChipLabel(feature.links)}
+              {ticketChipLabel(tickets)}
             </button>
-            {feature.links?.length === 1 && (
+            {tickets.length === 1 && (
               <a
                 className="chip-ext"
-                href={feature.links[0]!.url}
+                href={tickets[0]!.url}
                 target="_blank"
                 rel="noreferrer"
-                title={feature.links[0]!.url}
-                aria-label={`Open ${externalLinkLabel(feature.links[0]!)}`}
+                title={tickets[0]!.url}
+                aria-label={`Open ${externalLinkLabel(tickets[0]!)}`}
               >
                 <ExternalLink size={12} aria-hidden="true" />
               </a>
@@ -600,7 +590,7 @@ export function FeaturePage({ app, actions }: { app: TabApp; actions: SpecsActio
             >
               <p className="hint">The {projectManagementTool} tickets that track this feature.</p>
               <TicketLinkField
-                links={feature.links ?? []}
+                links={tickets}
                 tool={projectManagementTool}
                 error={featureTicketsError}
                 saving={featureTicketsSaving}
@@ -616,89 +606,6 @@ export function FeaturePage({ app, actions }: { app: TabApp; actions: SpecsActio
                   Close
                 </button>
               </div>
-            </Popover>
-          </span>
-        )}
-        {/* specs/external-links/qtest-test-cases.feature.md: the qTest
-            test case covering the feature as a whole. */}
-        {ownQtest && (
-          <span className="chip-anchor qtest-anchor">
-            <button
-              type="button"
-              className={`chip${feature.qtest ? "" : " muted"}`}
-              aria-haspopup="dialog"
-              aria-expanded={featureQtestOpen}
-              onClick={() => {
-                if (featureQtestOpen) {
-                  setFeatureQtestDraft(null);
-                } else {
-                  setFeatureQtestError(null);
-                  setFeatureQtestDraft(linkDraftOf(feature.qtest));
-                }
-              }}
-            >
-              <ClipboardCheck size={14} aria-hidden="true" />
-              {feature.qtest ? externalLinkLabel(feature.qtest) : "Link qTest"}
-            </button>
-            {feature.qtest && (
-              <a
-                className="chip-ext"
-                href={feature.qtest.url}
-                target="_blank"
-                rel="noreferrer"
-                title={feature.qtest.url}
-                aria-label={`Open ${externalLinkLabel(feature.qtest)}`}
-              >
-                <ExternalLink size={12} aria-hidden="true" />
-              </a>
-            )}
-            <Popover
-              open={featureQtestOpen}
-              onClose={() => setFeatureQtestDraft(null)}
-              label="qTest test case for this feature"
-              className="chip-popover"
-              containerSelector=".qtest-anchor"
-            >
-              {featureQtestDraft !== null && (
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    void saveFeatureQtest();
-                  }}
-                >
-                  <p className="hint">
-                    The qTest test case that covers this feature. Clear the fields to
-                    remove the link.
-                  </p>
-                  <div className="link-field">
-                    <QtestLinkField
-                      draft={featureQtestDraft}
-                      onChange={(draft) => {
-                        setFeatureQtestError(null);
-                        setFeatureQtestDraft(draft);
-                      }}
-                      error={featureQtestError}
-                      autoFocus
-                    />
-                  </div>
-                  <div className="dialog-actions">
-                    <button
-                      type="button"
-                      className="btn btn-secondary"
-                      onClick={() => setFeatureQtestDraft(null)}
-                    >
-                      Cancel
-                    </button>
-                    <button type="submit" className="btn btn-primary" disabled={featureQtestSaving}>
-                      {featureQtestSaving
-                        ? "Saving…"
-                        : feature.qtest && isBlankLinkDraft(featureQtestDraft)
-                          ? "Remove link"
-                          : "Save"}
-                    </button>
-                  </div>
-                </form>
-              )}
             </Popover>
           </span>
         )}
@@ -1091,33 +998,22 @@ export function FeaturePage({ app, actions }: { app: TabApp; actions: SpecsActio
                   {s.name}
                 </a>{" "}
                 <span className="version">v{s.version}</span>
-                {/* The scenario's ticket (specs/external-links/project-
+                {/* The scenario's tickets (specs/external-links/project-
                     management-jira-linear-etc.feature.md "Add link at
-                    spec level"), opening in a new tab. */}
-                {projectManagement && s.link && (
-                  <a
-                    className="ext-link"
-                    href={s.link.url}
-                    target="_blank"
-                    rel="noreferrer"
-                    title={s.link.url}
-                  >
-                    {externalLinkLabel(s.link)}
-                  </a>
-                )}
-                {/* Its qTest test case (specs/external-links/qtest-test-
-                    cases.feature.md), opening in a new tab. */}
-                {ownQtest && s.qtest && (
-                  <a
-                    className="ext-link"
-                    href={s.qtest.url}
-                    target="_blank"
-                    rel="noreferrer"
-                    title={s.qtest.url}
-                  >
-                    {externalLinkLabel(s.qtest)}
-                  </a>
-                )}
+                    spec level"), each opening in a new tab. */}
+                {projectManagement &&
+                  ticketLinks(s.links, claims).map((l) => (
+                    <a
+                      key={externalLinkLabel(l)}
+                      className="ext-link"
+                      href={l.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      title={l.url}
+                    >
+                      {externalLinkLabel(l)}
+                    </a>
+                  ))}
                 {/* The links plugins claim, each opening in a new tab. */}
                 {claims.map(({ id, program }) => {
                   const link = linkOfProgram(s, program);

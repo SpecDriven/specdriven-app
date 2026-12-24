@@ -60,6 +60,7 @@ import {
   discoverPlugins,
   pluginBuildHome,
   pluginsHome,
+  readPluginFolder,
   repoPluginsDir,
   safeId,
   type DiscoveredPlugin,
@@ -904,7 +905,27 @@ async function forget(entry: External): Promise<void> {
 
 // ---- building and mounting -------------------------------------------------
 
+/**
+ * Whether the folder holds a version this app does not load, read afresh:
+ * a rebuild follows the files, and they may have been put back to an older
+ * version since the folder was discovered. Then nothing of it stays mounted.
+ */
+async function tooOldNow(entry: External): Promise<boolean> {
+  if (!retiredManifest(entry.id)?.minVersion) return false;
+  const now = await readPluginFolder(entry.dir, entry.source, appVersion);
+  if (!now?.tooOld) return false;
+  entry.manifest = now.manifest;
+  entry.error = entry.discoveryError = now.error;
+  const current = mounted.get(entry.id);
+  if (current) {
+    mounted.delete(entry.id);
+    await current.scope.dispose();
+  }
+  return true;
+}
+
 async function mountExternal(entry: External): Promise<void> {
+  if (await tooOldNow(entry)) return;
   // Among every open folder's plugins: that is what is mounted.
   const gap = unmetFor(entry.id, wanted());
   if (await refuse(entry.id, gap)) return;

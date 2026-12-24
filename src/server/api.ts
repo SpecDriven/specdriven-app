@@ -252,7 +252,7 @@ import type { ProjectSettings } from "./members";
 import { CodeRepoHooksError, codeRepoHooksStatus, isCodeRepoHookId, setCodeRepoHook } from "./codeRepoHooks";
 import { createSpecsLink, removeSpecsLink, SpecsLinkError, specsLinkStatus } from "./specsLink";
 import { codeRepoCloneJob, CodeRepoCloneError, startCodeRepoClone, suggestedCloneUrl } from "./codeRepoClone";
-import { extractScenarios, QTEST_PROGRAM } from "./parser";
+import { extractScenarios } from "./parser";
 import type { ExternalLink } from "./parser";
 import { findOpenSpecSpecs, OPENSPEC_SPECS_DIR, parseOpenSpec, planOpenSpecImport, scenarioCount } from "./openspecImport";
 import { extractRoutes } from "./intentApi";
@@ -335,6 +335,7 @@ import {
   ensureRetiredPlugins,
   refreshMarketplacesOnStart,
   startupUpdates,
+  updateTooOldPlugins,
 } from "../plugins/host/autoInstall";
 import { marketplaceEntries, marketplaceRef, withDefaultMarketplaces } from "../plugins/marketplace";
 import { marketplaceRoutes } from "../plugins/host/marketplace";
@@ -813,7 +814,9 @@ export async function applyStartupState(): Promise<void> {
   // start"): offered once per run of the app.
   startupRefreshed = [];
   pluginUpdatesAnswered = false;
-  startupInstall = refreshStartupMarketplaces(state).then(() => installAgentPlugins(state));
+  startupInstall = refreshStartupMarketplaces(state)
+    .then(() => updateRefusedPlugins(state))
+    .then(() => installAgentPlugins(state));
 }
 
 let startupInstall: Promise<void> = Promise.resolve();
@@ -866,6 +869,21 @@ async function refreshStartupMarketplaces(state: SpecDrivenState): Promise<void>
     startupRefreshed = result?.refreshed ?? [];
   } catch (e) {
     console.error(`[plugins] refreshing the marketplaces: ${(e as Error).message}`);
+  }
+}
+
+/**
+ * Update the installed plugins this app is too new for
+ * (specs/app/plugins.feature.md "A plugin too old for the app is updated by
+ * itself"), then mount them. Before the installs, and before the update
+ * dialog asks about the rest. Same gates as the installs.
+ */
+async function updateRefusedPlugins(state: SpecDrivenState): Promise<void> {
+  if (!startupReachesMarketplaces()) return;
+  try {
+    if ((await updateTooOldPlugins(state as Record<string, unknown>)).length > 0) await rescanPlugins();
+  } catch (e) {
+    console.error(`[plugins] updating plugins too old for the app: ${(e as Error).message}`);
   }
 }
 
@@ -1556,7 +1574,6 @@ const putState: Handler = async (req) => {
     publishExternalLinks?: boolean;
     ahaLinks?: boolean;
     figmaLinks?: boolean;
-    qtestLinks?: boolean;
     jiraEnabled?: boolean;
     confluenceEnabled?: boolean;
     codeGen?: boolean;
@@ -1601,7 +1618,6 @@ const putState: Handler = async (req) => {
     body.publishExternalLinks === undefined &&
     body.ahaLinks === undefined &&
     body.figmaLinks === undefined &&
-    body.qtestLinks === undefined &&
     body.jiraEnabled === undefined &&
     body.confluenceEnabled === undefined &&
     body.codeGen === undefined &&
@@ -1624,7 +1640,7 @@ const putState: Handler = async (req) => {
     return json(
       {
         error:
-          "dataRepo, openCodeRepo, forgetCodeRepo, reloadFrequencySeconds, scenarioPreviewLines, autosaveIntervalSeconds, gitEngine, gitAccess, signedCommitRepos, showTestLinks, openTestsInIdea, ghostty, specsMcp, projectManagement, projectManagementTool, publishExternalLinks, ahaLinks, figmaLinks, qtestLinks, jiraEnabled, confluenceEnabled, codeGen, codeGenTarget, deletePublished, assignments, featureFlags, scenarioPolarity, githubAccount, plugins, pluginSettings, roadmap, tasks, notebook, models, testing, issues or syncServerUrl is required",
+          "dataRepo, openCodeRepo, forgetCodeRepo, reloadFrequencySeconds, scenarioPreviewLines, autosaveIntervalSeconds, gitEngine, gitAccess, signedCommitRepos, showTestLinks, openTestsInIdea, ghostty, specsMcp, projectManagement, projectManagementTool, publishExternalLinks, ahaLinks, figmaLinks, jiraEnabled, confluenceEnabled, codeGen, codeGenTarget, deletePublished, assignments, featureFlags, scenarioPolarity, githubAccount, plugins, pluginSettings, roadmap, tasks, notebook, models, testing, issues or syncServerUrl is required",
       },
       400,
     );
@@ -1914,15 +1930,7 @@ const putState: Handler = async (req) => {
         400,
       );
     }
-    // `qTest` is the program the test case links are written under
-    // (specs/external-links/qtest-test-cases.feature.md).
-    if (tool.toLowerCase() === QTEST_PROGRAM.toLowerCase()) {
-      return json(
-        { error: "qTest links test cases, not tickets — switch on qTest links instead" },
-        400,
-      );
-    }
-    // Nor a tool whose links a plugin here takes as its own
+    // Not a tool whose links a plugin here takes as its own
     // (specs/app/plugins.feature.md "A plugin takes a tool's links as its own").
     const claim = linkClaims.claimOn(tool, pluginGate());
     if (claim) return json({ error: claim.refusal }, 400);
@@ -1945,10 +1953,8 @@ const putState: Handler = async (req) => {
   // Aha! and Figma links (specs/external-links/aha-and-figma-links
   // .feature.md): opt-in — the default OFF is an absent key. Off only takes
   // the chips and fields away; links already recorded stay in the documents.
-  // qTest test case links (`qtestLinks`) are the qTest
-  // plugin's switch, an alias of its profile entry (below).
   // The Jira import (`jiraEnabled`) and Confluence (`confluenceEnabled`) are
-  // those plugins' switches, aliases of their profile entries like qTest's.
+  // those plugins' switches, aliases of their profile entries (below).
   for (const key of ["ahaLinks", "figmaLinks"] as const) {
     const value = body[key];
     if (value === undefined) continue;
@@ -2140,8 +2146,7 @@ const putState: Handler = async (req) => {
   // off answers 404 from here on, one turned on has its routes. A folder
   // just picked has its plugins picked from its data, the first time.
   await syncHostPlugins(state, { seed: true });
-  // A retired built-in switched on while it is not installed — qTest from
-  // Settings → qTest — is installed from the marketplace, not awaited: the
+  // A retired built-in switched on while it is not installed is installed from the marketplace, not awaited: the
   // switch stands either way, and the plugin mounts once it is in.
   const retiredOn = retiredManifests.filter((m) => m.autoInstall && nowOn(m.id)).map((m) => m.id);
   if (retiredOn.length > 0) switchInstall = installRetiredPlugins(state, retiredOn);
@@ -2957,7 +2962,8 @@ const putTickets = withDataDir(async (dir, req, params) => {
   const claim = links.map((l) => linkClaims.claimOn(l.program, allow)).find((c) => c !== null);
   if (claim) return json({ error: claim.refusal }, 400);
   try {
-    return json(await saveFeatureTickets(dir, params.file!, links));
+    const claimed = (program: string) => linkClaims.claimOn(program, allow) !== null;
+    return json(await saveFeatureTickets(dir, params.file!, links, claimed));
   } catch (e) {
     return json({ error: (e as Error).message }, 400);
   }

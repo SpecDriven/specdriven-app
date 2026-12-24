@@ -3,7 +3,7 @@
 // from the halves so the server, the demo and the browser can all read it
 // without pulling in a plugin's code.
 
-import type { PluginManifest } from "../manifest";
+import { compareVersions, type PluginManifest } from "../manifest";
 import type { ServiceMap } from "../requirements";
 import { manifest as ai } from "./ai/manifest";
 import { manifest as issues } from "./issues/manifest";
@@ -60,10 +60,11 @@ export const retiredManifests: readonly PluginManifest[] = [
     legacyKey: "models",
   },
   // qTest (specs/external-links/qtest-test-cases.feature.md): built in until
-  // 0.1.306, now the `qtest` plugin of the SpecDriven/plugins index. Its
-  // links — the chip, the field, `[qTest:…](url)` in the files — stayed in
-  // the core and show while it is on; `qtestLinks` is still the core's
-  // Settings → qTest switch.
+  // 0.1.306, now the `qtest` plugin of the SpecDriven/plugins index, which
+  // brings everything about qTest; `qtestLinks` is the switch from before.
+  // A version before 2.0.0 looks for a test case where this app no longer
+  // keeps it: publishing would create every test case again and delete the
+  // ones it had made. So it is never loaded.
   {
     id: "qtest",
     api: "1",
@@ -72,6 +73,7 @@ export const retiredManifests: readonly PluginManifest[] = [
     defaultEnabled: false,
     legacyKey: "qtestLinks",
     autoInstall: true,
+    minVersion: "2.0.0",
   },
   // Jira (specs/jira-integration/jira-plugin.feature.md): built in as a
   // plugin in 0.1.324, now the `jira` plugin of the SpecDriven/plugins
@@ -198,6 +200,17 @@ export const retiredManifests: readonly PluginManifest[] = [
 /** A retired built-in's manifest, by id. */
 export function retiredManifest(id: string): PluginManifest | undefined {
   return retiredManifests.find((m) => m.id === id);
+}
+
+/**
+ * Why this app does not load a plugin at a version, or null: older than the
+ * oldest one the app works with (PluginManifest.minVersion). One that names
+ * no version cannot be told from an old one, and is refused too.
+ */
+export function pluginBelowMinimum(id: string, version: string | undefined): string | null {
+  const row = retiredManifest(id);
+  if (!row?.minVersion || (version && compareVersions(version, row.minVersion) >= 0)) return null;
+  return `SpecDriven needs ${row.displayName} ${row.minVersion} or newer; this is ${version || "a copy that names no version"}`;
 }
 
 /** What the profile reads the legacy switches through: the built-ins and the retired ones. */

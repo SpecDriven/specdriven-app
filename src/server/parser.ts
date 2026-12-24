@@ -28,22 +28,17 @@
 //   <scenario body — any markdown up to the next scenario heading;
 //    Gherkin tables are written as markdown tables>
 //
-// A feature or a scenario may carry a link to the ticket tracking it
+// A feature or a scenario may carry links to other tools — the ticket
+// tracking it, a test case a plugin links it to
 // (specs/external-links/project-management-jira-linear-etc.feature.md): one
-// `[<program>:<ticket>](<url>)` line right under its heading, e.g.
-// `[Jira:ABC-123](https://acme.atlassian.net/browse/ABC-123)`. The parser
-// lifts it into `link`; whether the projection writes it is the "Publish
-// external links" setting.
-//
-// A feature or a scenario may also link the qTest test case that covers it
-// (specs/external-links/qtest-test-cases.feature.md): a second link line of
-// the same form whose program is `qTest`, e.g.
-// `[qTest:TC-42](https://acme.qtestnet.com/p/1/portal/project#tab=testdesign&object=1&id=9)`.
-// The parser lifts it into `qtest`; it is an external link like the ticket,
-// so the same "Publish external links" setting decides whether it is written.
+// `[<program>:<ticket>](<url>)` line each right under its heading, e.g.
+// `[Jira:ABC-123](https://acme.atlassian.net/browse/ABC-123)`. A feature
+// takes any number, a scenario one per tool. The parser lifts them into
+// `links`; whether the projection writes them is the "Publish external
+// links" setting.
 //
 // A feature may also link the Confluence page it was published to
-// (specs/external-links/confluence-wiki.feature.md): a third link line whose
+// (specs/external-links/confluence-wiki.feature.md): a link line whose
 // program is `Confluence` and whose ticket is the page id, e.g.
 // `[Confluence:99999](https://wiki.acme.com/spaces/ABC/pages/99999/Quotes)`.
 // The parser lifts it into `confluence` — on the feature only; under a
@@ -130,16 +125,9 @@ export function externalLinkTypeOf(program: string): ExternalLinkType {
   return EXTERNAL_LINK_TYPES.find((t) => t !== "Other" && t.toLowerCase() === name) ?? "Other";
 }
 
-/**
- * The program a qTest test case link is written under — `[qTest:TC-42](url)`
- * (specs/external-links/qtest-test-cases.feature.md). A link line under this
- * program is the test case, never the ticket, whatever the case it is in.
- */
-export const QTEST_PROGRAM = "qTest";
-
-/** Whether a link is a qTest test case rather than a ticket. */
-export function isQtestLink(link: ExternalLink): boolean {
-  return link.program.trim().toLowerCase() === QTEST_PROGRAM.toLowerCase();
+/** Whether two tool names are the same one: case and outer spaces aside. */
+export function sameLinkProgram(a: string, b: string): boolean {
+  return a.trim().toLowerCase() === b.trim().toLowerCase();
 }
 
 /**
@@ -165,23 +153,12 @@ export interface ConfluencePage {
   parentUrl?: string;
 }
 
-/**
- * The qTest module a feature's test cases were last published into
- * (specs/external-links/qtest-test-cases.feature.md "Create qTest test cases
- * from a feature"): `id` is the module's, the same as the link's, so a
- * record left by an earlier module never stands for the one linked now;
- * `parentUrl` is the parent module url the feature was last published
- * under, as the user pasted it, offered again by the publish dialog — each
- * feature its own, as features may live under different parents.
- */
-export interface QtestModule {
-  id: string;
-  parentUrl: string;
-}
+/** What a plugin keeps on a feature (./programLinks.ts): a flat record. */
+export type FeaturePluginRecord = Record<string, string>;
 
 /** Whether a link is a feature's Confluence page rather than a ticket. */
 export function isConfluenceLink(link: ExternalLink): boolean {
-  return link.program.trim().toLowerCase() === CONFLUENCE_PROGRAM.toLowerCase();
+  return sameLinkProgram(link.program, CONFLUENCE_PROGRAM);
 }
 
 /**
@@ -244,13 +221,13 @@ export interface Scenario {
    * to the document: never parsed from or written to markdown.
    */
   id?: string;
-  /** The ticket tracking this scenario, if it has one. */
-  link?: ExternalLink;
   /**
-   * The qTest test case covering this scenario, if it has one
-   * (specs/external-links/qtest-test-cases.feature.md) — program `qTest`.
+   * The links to other tools the scenario carries, in written order and one
+   * per tool at most: its ticket, and whatever a plugin links it to
+   * (specs/external-links/project-management-jira-linear-etc.feature.md).
+   * Absent when there are none.
    */
-  qtest?: ExternalLink;
+  links?: ExternalLink[];
   /**
    * The pull requests implementing this scenario. Document-only, like `id`:
    * carried on what the editor reads from the server, never serialized.
@@ -291,14 +268,15 @@ export interface Feature {
   description: string;
   scenarios: Scenario[];
   /**
-   * The tickets tracking the feature as a whole, in written order — up to
-   * `MAX_FEATURE_TICKETS` of them from the editor, one `[Jira:ABC-123](url)`
-   * line each (specs/external-links/project-management-jira-linear-etc.
-   * feature.md). Absent when there are none.
+   * The links to other tools the feature carries as a whole, in written
+   * order, one `[Jira:ABC-123](url)` line each
+   * (specs/external-links/project-management-jira-linear-etc.feature.md):
+   * its tickets — up to `MAX_FEATURE_TICKETS` of them from the editor — and
+   * whatever a plugin links it to. Which is which is the plugins' to say
+   * (src/plugins/client/linkPrograms.ts), never the file's. Absent when
+   * there are none.
    */
   links?: ExternalLink[];
-  /** The qTest test case covering the feature as a whole, if it has one. */
-  qtest?: ExternalLink;
   /**
    * The Confluence page the feature was published to, if it was
    * (specs/external-links/confluence-wiki.feature.md) — program
@@ -312,10 +290,10 @@ export interface Feature {
    */
   confluencePage?: ConfluencePage;
   /**
-   * The qTest module the feature's test cases were last published into and
-   * the parent it went under; document-only, like the page above.
+   * What each plugin keeps on the feature, by plugin id (./programLinks.ts);
+   * document-only, like the page above.
    */
-  qtestModule?: QtestModule;
+  pluginRecords?: Record<string, FeaturePluginRecord>;
   /** The pull requests implementing the feature as a whole; document-only. */
   prs?: PullRequestLink[];
   /** The feature's Aha! records and Figma designs; document-only. */
@@ -542,9 +520,15 @@ function testsLines(tests: string[]): string {
  * `[Jira:ABC-123](https://acme.atlassian.net/browse/ABC-123)` — right under
  * the heading it belongs to: the feature's `# <name>` or the scenario's.
  * Plain markdown, so GitHub renders it as a clickable ticket link. The
- * parser lifts that first line out into `link`; serializeFeature writes it
- * back, and the projection leaves it out when "Publish external links" is
+ * parser lifts such lines out into `links`; serializeFeature writes them
+ * back, and the projection leaves them out when "Publish external links" is
  * off in Settings.
+ *
+ * The rule is one for every tool: a line of this form at the top of a
+ * feature or a scenario is a link, whatever the name in front of the colon
+ * — only `Confluence`, a feature's published page, is read apart. A feature
+ * takes any number; a scenario one per tool, a second one staying text. No
+ * plugin is asked, so every copy of the app reads a file the same way.
  */
 const EXTERNAL_LINK_RE = /^\s{0,3}\[([^\[\]:\n]+):([^\[\]\n]+)\]\((https?:\/\/[^\s()]+)\)\s*$/;
 
@@ -612,6 +596,31 @@ export function dedupeTicketLinks(links: ExternalLink[]): ExternalLink[] {
   const kept: ExternalLink[] = [];
   for (const link of links) if (!kept.some((k) => sameTicket(k, link))) kept.push(link);
   return kept;
+}
+
+/**
+ * A scenario's links with a second one of the same tool dropped — the first
+ * kept, order preserved. The file holds one per tool; only a merge of two
+ * peers' documents can bring a second.
+ */
+export function oneLinkPerTool(links: readonly ExternalLink[]): ExternalLink[] {
+  const kept: ExternalLink[] = [];
+  for (const link of links) if (!kept.some((k) => sameLinkProgram(k.program, link.program))) kept.push(link);
+  return kept;
+}
+
+/**
+ * The lines a list of links is written as: one per link, the links of one
+ * tool together and a blank line where the tool changes.
+ */
+export function formatLinkLines(links: readonly ExternalLink[]): string {
+  return links
+    .map((link, i) => {
+      const before = links[i - 1];
+      const gap = before === undefined ? "" : sameLinkProgram(before.program, link.program) ? "\n" : "\n\n";
+      return gap + formatExternalLink(link);
+    })
+    .join("");
 }
 
 /**
@@ -1061,30 +1070,6 @@ export function splitPageMeta(text: string): {
 }
 
 /**
- * The link a metadata line holds, sorted by what it is: a `qTest` link is the
- * test case (specs/external-links/qtest-test-cases.feature.md), a
- * `Confluence` link the published page
- * (specs/external-links/confluence-wiki.feature.md), any other the ticket.
- * The qTest and Confluence links are taken once — a second line of a kind
- * already lifted is not metadata, so it ends the metadata like any other
- * content line. A ticket is taken while `takeTicket` says so: once for a
- * scenario, any number of times for a feature, which carries a list.
- */
-function metaLinks(
-  line: string,
-  takeTicket: boolean,
-  qtest: ExternalLink | undefined,
-  confluence: ExternalLink | undefined,
-): { nextLink: ExternalLink | null; nextQtest: ExternalLink | null; nextConfluence: ExternalLink | null } {
-  const none = { nextLink: null, nextQtest: null, nextConfluence: null };
-  const parsed = parseExternalLinkLine(line);
-  if (!parsed) return none;
-  if (isQtestLink(parsed)) return { ...none, nextQtest: qtest === undefined ? parsed : null };
-  if (isConfluenceLink(parsed)) return { ...none, nextConfluence: confluence === undefined ? parsed : null };
-  return { ...none, nextLink: takeTicket ? parsed : null };
-}
-
-/**
  * The negative marker (specs/ui/scenario-polarity.feature.md): a line of
  * nothing but `[negative]`. It has no `:` segment, so the attribute grammar
  * (parseMetadataTokens) never claims it, and a release from before the
@@ -1104,7 +1089,7 @@ export function formatNegative(): string {
 
 /**
  * Lift a feature's metadata lines — its feature flags and custom attributes,
- * its ticket link, its assignment and its authorship — off the top of the
+ * its links, its assignment and its authorship — off the top of the
  * text under the `#` heading. They may come in any order, and anything else
  * ends the metadata: a line further down, or one with more on it, is
  * ordinary description.
@@ -1112,7 +1097,6 @@ export function formatNegative(): string {
 export function splitFeatureMeta(text: string): {
   text: string;
   links?: ExternalLink[];
-  qtest?: ExternalLink;
   confluence?: ExternalLink;
   assigned?: string;
   createdBy?: string;
@@ -1121,34 +1105,34 @@ export function splitFeatureMeta(text: string): {
   attributes?: SpecAttribute[];
 } {
   let rest = text;
-  // The tickets, in written order: a feature takes any number of ticket
-  // lines (the editor stops at MAX_FEATURE_TICKETS), repeats dropped below.
+  // The links, in written order: a feature takes any number of them (the
+  // editor stops at MAX_FEATURE_TICKETS tickets), repeats dropped below.
   const links: ExternalLink[] = [];
-  let qtest: ExternalLink | undefined;
   let confluence: ExternalLink | undefined;
   let assigned: string | undefined;
   let createdBy: string | undefined;
   let updatedBy: string | undefined;
   const flags: FeatureFlag[] = [];
   const attributes: SpecAttribute[] = [];
-  // At most one line of each kind but flags and attributes, which may take
-  // several lines, so the loop ends at the first line that is none of them.
+  // At most one line of each kind but flags, attributes and links, which may
+  // take several lines, so the loop ends at the first line that is none of them.
   for (;;) {
     const lines = rest.split("\n");
     const at = lines.findIndex((line) => line.trim() !== "");
     if (at === -1) break;
     const line = lines[at]!;
     const nextTokens = parseMetadataTokens(line);
-    const { nextLink, nextQtest, nextConfluence } = metaLinks(line, true, qtest, confluence);
+    // The Confluence page is taken once: a second such line is description.
+    const nextLink = parseExternalLinkLine(line);
+    const nextPage = nextLink !== null && isConfluenceLink(nextLink);
     const nextAssigned = assigned === undefined ? parseAssignedLine(line) : null;
     const nextCreated = createdBy === undefined ? parseCreatedByLine(line) : null;
     const nextUpdated = updatedBy === undefined ? parseUpdatedByLine(line) : null;
     if (nextTokens) {
       addFlags(flags, nextTokens.flags);
       addAttributes(attributes, nextTokens.attributes);
-    } else if (nextLink) links.push(nextLink);
-    else if (nextQtest) qtest = nextQtest;
-    else if (nextConfluence) confluence = nextConfluence;
+    } else if (nextLink && !nextPage) links.push(nextLink);
+    else if (nextLink && confluence === undefined) confluence = nextLink;
     else if (nextAssigned) assigned = nextAssigned;
     else if (nextCreated) createdBy = nextCreated;
     else if (nextUpdated) updatedBy = nextUpdated;
@@ -1158,7 +1142,6 @@ export function splitFeatureMeta(text: string): {
   return {
     text: rest,
     ...(links.length ? { links: dedupeTicketLinks(links) } : {}),
-    ...(qtest ? { qtest } : {}),
     ...(confluence ? { confluence } : {}),
     ...(assigned ? { assigned } : {}),
     ...(createdBy ? { createdBy } : {}),
@@ -1170,13 +1153,12 @@ export function splitFeatureMeta(text: string): {
 
 /**
  * Lift a scenario's metadata lines — its feature flags and custom
- * attributes, its negative marker, its ticket link and its authorship — off
- * the top of its body, in any order; the rest is the body.
+ * attributes, its negative marker, its links and its authorship — off the
+ * top of its body, in any order; the rest is the body.
  */
 export function splitScenarioMeta(text: string): {
   text: string;
-  link?: ExternalLink;
-  qtest?: ExternalLink;
+  links?: ExternalLink[];
   createdBy?: string;
   updatedBy?: string;
   flags?: FeatureFlag[];
@@ -1184,8 +1166,7 @@ export function splitScenarioMeta(text: string): {
   negative?: true;
 } {
   let rest = text;
-  let link: ExternalLink | undefined;
-  let qtest: ExternalLink | undefined;
+  const links: ExternalLink[] = [];
   let createdBy: string | undefined;
   let updatedBy: string | undefined;
   let negative: true | undefined;
@@ -1198,17 +1179,21 @@ export function splitScenarioMeta(text: string): {
     if (at === -1) break;
     const line = lines[at]!;
     const nextTokens = parseMetadataTokens(line);
-    // A Confluence line belongs to the feature: under a scenario it is content.
-    const { nextLink, nextQtest } = metaLinks(line, link === undefined, qtest, undefined);
+    // One link per tool: a second is content, and so is a Confluence line,
+    // which belongs to the feature.
+    const parsed = parseExternalLinkLine(line);
+    const nextLink =
+      parsed && !isConfluenceLink(parsed) && !links.some((l) => sameLinkProgram(l.program, parsed.program))
+        ? parsed
+        : null;
     const nextCreated = createdBy === undefined ? parseCreatedByLine(line) : null;
     const nextUpdated = updatedBy === undefined ? parseUpdatedByLine(line) : null;
-    // Taken once, like the links: a second marker is content.
+    // Taken once: a second marker is content.
     const nextNegative = negative === undefined && parseNegativeLine(line);
     if (nextTokens) {
       addFlags(flags, nextTokens.flags);
       addAttributes(attributes, nextTokens.attributes);
-    } else if (nextLink) link = nextLink;
-    else if (nextQtest) qtest = nextQtest;
+    } else if (nextLink) links.push(nextLink);
     else if (nextCreated) createdBy = nextCreated;
     else if (nextUpdated) updatedBy = nextUpdated;
     else if (nextNegative) negative = true;
@@ -1219,8 +1204,7 @@ export function splitScenarioMeta(text: string): {
   if (!lifted) return { text };
   return {
     text: rest,
-    ...(link ? { link } : {}),
-    ...(qtest ? { qtest } : {}),
+    ...(links.length > 0 ? { links } : {}),
     ...(createdBy ? { createdBy } : {}),
     ...(updatedBy ? { updatedBy } : {}),
     ...(flags.length > 0 ? { flags } : {}),
@@ -1402,15 +1386,14 @@ export function parseFeature(text: string): Feature {
   const flush = () => {
     if (current) {
       const split = splitTests(trimBlankLines(bodyLines.join("\n")));
-      const { text, link, qtest, createdBy, updatedBy, flags, attributes, negative } =
+      const { text, links, createdBy, updatedBy, flags, attributes, negative } =
         splitScenarioMeta(split.body);
       current.body = text;
       current.tests = split.tests;
       if (negative) current.negative = true;
       if (flags) current.flags = flags;
       if (attributes) current.attributes = attributes;
-      if (link) current.link = link;
-      if (qtest) current.qtest = qtest;
+      if (links) current.links = links;
       if (createdBy) current.createdBy = createdBy;
       if (updatedBy) current.updatedBy = updatedBy;
       scenarios.push(current);
@@ -1447,7 +1430,7 @@ export function parseFeature(text: string): Feature {
   }
   flush();
 
-  const { text: description, links, qtest, confluence, assigned, createdBy, updatedBy, flags, attributes } =
+  const { text: description, links, confluence, assigned, createdBy, updatedBy, flags, attributes } =
     splitFeatureMeta(trimBlankLines(preamble.join("\n")));
   const feature: Feature = {
     name,
@@ -1457,7 +1440,6 @@ export function parseFeature(text: string): Feature {
   if (flags) feature.flags = flags;
   if (attributes) feature.attributes = attributes;
   if (links) feature.links = links;
-  if (qtest) feature.qtest = qtest;
   if (confluence) feature.confluence = confluence;
   if (assigned) feature.assigned = assigned;
   if (createdBy) feature.createdBy = createdBy;
@@ -1491,10 +1473,10 @@ export interface SerializeOptions {
    */
   numbers?: boolean;
   /**
-   * Whether the feature's and scenarios' external links — tickets and qTest
-   * test cases — are written (default true). The `.feature.md` projection passes the "Publish
-   * external links" setting here; everything else — the editor wire format,
-   * the conflict dialog — always carries the links.
+   * Whether the feature's and scenarios' links to other tools are written
+   * (default true). The `.feature.md` projection passes the "Publish external
+   * links" setting here; everything else — the editor wire format, the
+   * conflict dialog — always carries the links.
    */
   links?: boolean;
   /**
@@ -1513,10 +1495,7 @@ export function serializeFeature(
   if (feature.flags?.length) parts.push(formatFeatureFlags(feature.flags));
   const featureAttributes = formatAttributeLines(feature.attributes ?? []);
   if (featureAttributes) parts.push(featureAttributes);
-  // One line per ticket, as one block: the parser takes them in any order,
-  // the canonical form keeps them together.
-  if (links && feature.links?.length) parts.push(feature.links.map(formatExternalLink).join("\n"));
-  if (links && feature.qtest) parts.push(formatExternalLink(feature.qtest));
+  if (links && feature.links?.length) parts.push(formatLinkLines(feature.links));
   if (links && feature.confluence) parts.push(formatExternalLink(feature.confluence));
   if (feature.assigned) parts.push(formatAssigned(feature.assigned));
   if (authors && feature.createdBy) parts.push(formatCreatedBy(feature.createdBy));
@@ -1534,8 +1513,7 @@ export function serializeFeature(
     if (s.flags?.length) chunks.push(formatFeatureFlags(s.flags));
     const attributes = formatAttributeLines(s.attributes ?? []);
     if (attributes) chunks.push(attributes);
-    if (links && s.link) chunks.push(formatExternalLink(s.link));
-    if (links && s.qtest) chunks.push(formatExternalLink(s.qtest));
+    if (links && s.links?.length) chunks.push(formatLinkLines(s.links));
     if (authors && s.createdBy) chunks.push(formatCreatedBy(s.createdBy));
     if (authors && s.updatedBy) chunks.push(formatUpdatedBy(s.updatedBy));
     if (s.body) chunks.push(s.body);

@@ -8,8 +8,8 @@
 // marketplace, so an app that finds one on in a profile — a folder's list,
 // or `qtestLinks: true` / `jiraEnabled: true` / `confluenceEnabled: true`
 // from before plugins — and not installed installs it at start, once,
-// remembered only when it worked; turning qTest's Settings switch on
-// installs it too. The Event Models, retired without the flag, are left to
+// remembered only when it worked; turning qTest on in Settings installs it
+// too. The Event Models, retired without the flag, are left to
 // "Find in marketplace". One flagged "everyone" (specs/app/plugins.feature.md
 // "A plugin everyone had is installed on the first start") is installed
 // whatever the profiles say, just as once. Driven with fakes for the marketplace and the
@@ -305,7 +305,7 @@ async function standIn(_entry: MarketplaceRef, name: string): Promise<void> {
     join(dir, "package.json"),
     JSON.stringify({
       name,
-      version: "1.0.0",
+      version: name === "qtest" ? "2.0.0" : "1.0.0",
       specdriven: { id: name, api: "1", displayName: name, description: name, host: "./dist/host.js", defaultEnabled: true, ...(name === "drawing" ? { autoEnable: true } : {}) },
     }),
   );
@@ -381,7 +381,7 @@ test("a start with qTest on from when it was built in installs it, mounts it and
   });
 });
 
-test("turning Settings → qTest on installs the plugin and mounts it", async () => {
+test("turning qTest on in Settings → Plugins installs the plugin and mounts it", async () => {
   await withApp(async (root, data) => {
     await writeState({ dataRepo: data, reloadFrequencySeconds: 0, plugins: { format: 2, repos: { [data]: { enabled: ["specs"] } } } } as never, root);
     await applyStartupState();
@@ -391,7 +391,7 @@ test("turning Settings → qTest on installs the plugin and mounts it", async ()
       new Request("http://localhost/api/state", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ qtestLinks: true }),
+        body: JSON.stringify({ plugins: { enabled: ["specs", "qtest"] } }),
       }),
     );
     expect(res!.status).toBe(200);

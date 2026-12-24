@@ -33,9 +33,6 @@ export interface SpecsSettings {
   /** Which of Aha! and Figma features and scenarios link to
       (specs/external-links/aha-and-figma-links.feature.md). */
   resourceLinksOn: ResourceLinkSwitches;
-  /** Whether features and scenarios link qTest test cases
-      (specs/external-links/qtest-test-cases.feature.md); default OFF. */
-  qtestLinks: boolean;
   // Deleting published scenarios (specs/editor/spec-editor.feature.md "Delete
   // Published Spec"): opt-in — published scenarios stay immutable until the
   // Settings switch turns deletion on.
@@ -58,7 +55,6 @@ const store = createStore<SpecsSettings>(() => ({
   projectManagement: true,
   projectManagementTool: DEFAULT_PROJECT_MANAGEMENT_TOOL,
   resourceLinksOn: NO_RESOURCE_LINKS,
-  qtestLinks: false,
   deletePublished: false,
   assignments: false,
   featureFlags: false,
@@ -71,7 +67,6 @@ export const setPublishExternalLinks = store.field("publishExternalLinks");
 export const setProjectManagement = store.field("projectManagement");
 export const setProjectManagementTool = store.field("projectManagementTool");
 export const setResourceLinksOn = store.field("resourceLinksOn");
-export const setQtestLinks = store.field("qtestLinks");
 export const setDeletePublished = store.field("deletePublished");
 export const setAssignments = store.field("assignments");
 export const setFeatureFlags = store.field("featureFlags");

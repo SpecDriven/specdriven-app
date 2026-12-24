@@ -1,6 +1,6 @@
 // The Specs tab's own dialogs — a publish the server refused over a merge
-// conflict, a plugin's dialogs for a feature or a folder (Confluence's and
-// qTest's publishing, the import-specs plugin's imports, say), and the
+// conflict, a plugin's dialogs for a feature or a folder (Confluence's
+// publishing, the import-specs plugin's imports, say), and the
 // OpenSpec import into a spec folder — rendered whatever the pane shows: an
 // import opens from the tree or the palette while the pane is the folder's
 // README (src/plugins/client/tabs.ts Overlay). Which one is open is in

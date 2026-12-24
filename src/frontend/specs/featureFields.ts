@@ -1,7 +1,6 @@
 // What a feature and a scenario link to and carry, saved from their fields
-// and popovers: the editor's tests, ticket and qTest drafts, and a
-// feature's or a scenario's flags, attributes, tickets, qTest case, pull
-// requests, Aha! and Figma links, files and assignee. Moved out of App.tsx
+// and popovers: the editor's tests and ticket draft, and a feature's or a
+// scenario's flags, attributes, tickets, plugins' links, pull requests, Aha! and Figma links, files and assignee. Moved out of App.tsx
 // as they were, into a hook App.tsx calls: each handler sees the same
 // render's values it saw there.
 
@@ -20,21 +19,18 @@ import {
 } from "../../server/parser";
 import { RESOURCE_LINK_TOOLS, type ResourceLinkKind } from "../../server/resourceLinks";
 import { withLinkOfProgram } from "../../server/programLinks";
-import { type LinkDraft, externalLinkLabel, resolveLinkDraft, resolveQtestDraft } from "../externallinks";
+import { type LinkDraft, externalLinkLabel, resolveLinkDraft, ticketLinks, withScenarioTicket } from "../externallinks";
 import { type ConfirmOptions } from "../ModalPrompts";
 import { toast } from "../Toasts";
-import { setLinkDraft, setQtestDraft } from "./editorState";
+import { setLinkDraft } from "./editorState";
 import {
   setAssignedSaving,
-  setFeatureQtestDraft,
-  setFeatureQtestError,
-  setFeatureQtestSaving,
   setFeatureTicketsError,
   setFeatureTicketsSaving,
-  useFeaturePageState,
 } from "./featurePageState";
 import { setDirty, setEditing, setFeature, useOpenFeature } from "./openFeature";
 import { featureFromResponse } from "./scenarioEdit";
+import { useSpecsSettings } from "./settings";
 
 export interface FeatureFieldsDeps {
   confirm: (opts: ConfirmOptions) => Promise<boolean>;
@@ -45,7 +41,7 @@ export interface FeatureFieldsDeps {
 
 export function useFeatureFields(deps: FeatureFieldsDeps) {
   const { editing, feature, selected } = useOpenFeature();
-  const { featureQtestDraft } = useFeaturePageState();
+  const { projectManagementTool } = useSpecsSettings();
   const {
     confirm,
     markSaved,
@@ -69,20 +65,7 @@ export function useFeatureFields(deps: FeatureFieldsDeps) {
     if (!editing) return;
     const resolved = resolveLinkDraft(draft);
     if (resolved.error) return;
-    const { link: _previous, ...rest } = editing.scenario;
-    setEditing({ ...editing, scenario: resolved.link ? { ...rest, link: resolved.link } : rest });
-  };
-
-  // The dialog's "qTest test case" fields
-  // (specs/external-links/qtest-test-cases.feature.md), following the
-  // scenario the same way as the ticket link's.
-  const changeQtestDraft = (draft: LinkDraft) => {
-    setQtestDraft(draft);
-    if (!editing) return;
-    const resolved = resolveQtestDraft(draft);
-    if (resolved.error) return;
-    const { qtest: _previous, ...rest } = editing.scenario;
-    setEditing({ ...editing, scenario: resolved.link ? { ...rest, qtest: resolved.link } : rest });
+    setEditing({ ...editing, scenario: withScenarioTicket(editing.scenario, projectManagementTool, resolved.link) });
   };
 
   /**
@@ -171,7 +154,7 @@ export function useFeatureFields(deps: FeatureFieldsDeps) {
    */
   const saveFeatureTickets = async (links: TicketLink[]) => {
     if (!feature || !selected) return;
-    const before = feature.links ?? [];
+    const before = ticketLinks(feature.links);
     const added = links.find((l) => !before.includes(l));
     const removed = before.find((l) => !links.includes(l));
     setFeatureTicketsSaving(true);
@@ -201,48 +184,6 @@ export function useFeatureFields(deps: FeatureFieldsDeps) {
       setFeatureTicketsError("Could not save the tickets — is the server running?");
     } finally {
       setFeatureTicketsSaving(false);
-    }
-  };
-
-  /**
-   * Save the feature's own qTest test case link
-   * (specs/external-links/qtest-test-cases.feature.md), the way
-   * saveFeatureLink saves its ticket.
-   */
-  const saveFeatureQtest = async () => {
-    if (!feature || !selected || featureQtestDraft === null) return;
-    const resolved = resolveQtestDraft(featureQtestDraft);
-    if (resolved.error) {
-      setFeatureQtestError(resolved.error);
-      return;
-    }
-    const { qtest: _previous, ...rest } = feature;
-    const next: Feature = resolved.link ? { ...rest, qtest: resolved.link } : rest;
-    setFeatureQtestSaving(true);
-    try {
-      const res = await fetch(`/api/features/${encodeURIComponent(selected)}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ content: serializeFeature(next), save: true }),
-      });
-      const data = await res.json();
-      if (res.ok) {
-        setFeature(featureFromResponse(data, selected));
-        setDirty(false);
-        setFeatureQtestDraft(null);
-        toast.success(
-          resolved.link
-            ? `Linked ${externalLinkLabel(resolved.link)} — ${data.message}.`
-            : `Test case link removed — ${data.message}.`,
-        );
-        markSaved();
-      } else {
-        setFeatureQtestError(data.error ?? "Could not save the test case link");
-      }
-    } catch {
-      setFeatureQtestError("Could not save the test case link — is the server running?");
-    } finally {
-      setFeatureQtestSaving(false);
     }
   };
 
@@ -495,12 +436,10 @@ export function useFeatureFields(deps: FeatureFieldsDeps) {
     assignableMembers,
     changeLinkDraft,
     changeProgramLink,
-    changeQtestDraft,
     saveAssigned,
     saveFeatureAttributes,
     saveFeatureFlags,
     saveFeatureProgramLink,
-    saveFeatureQtest,
     saveFeatureTickets,
     savePullRequests,
     saveResourceLinks,

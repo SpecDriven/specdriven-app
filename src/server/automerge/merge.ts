@@ -23,6 +23,7 @@ import {
   type SpecAttribute,
   type Supersedes,
 } from "../parser";
+import { mergeLinks } from "./links";
 import { interleaveDrafts } from "./project";
 
 export type ThreeWayResult =
@@ -139,9 +140,9 @@ function mergeStatus(
 }
 
 /**
- * An external link is one value, not text: the side that changed it wins,
- * ours when both did (specs/external-links/project-management-jira-linear-
- * etc.feature.md). A qTest test case link merges the same way.
+ * A feature's Confluence page is one value, not text: the side that changed
+ * it wins, ours when both did. The links in the lists merge one by one the
+ * same way (./links.ts).
  */
 function mergeLink(
   base: ExternalLink | undefined,
@@ -151,19 +152,6 @@ function mergeLink(
   const winner =
     linkKey(theirs) !== linkKey(base) && linkKey(ours) === linkKey(base) ? theirs : ours;
   return winner ? { ...winner } : undefined;
-}
-
-/**
- * A feature's tickets are one list, set whole like the flags: the side that
- * changed it wins, ours when both did.
- */
-function mergeLinks(
-  base: ExternalLink[] | undefined,
-  ours: ExternalLink[] | undefined,
-  theirs: ExternalLink[] | undefined,
-): ExternalLink[] | undefined {
-  const winner = linksKey(theirs) !== linksKey(base) && linksKey(ours) === linksKey(base) ? theirs : ours;
-  return winner?.length ? winner.map((l) => ({ ...l })) : undefined;
 }
 
 /**
@@ -243,8 +231,7 @@ function mergeScenario(
     theirs.tests.join("\n") !== baseTests && ours.tests.join("\n") === baseTests
       ? theirs.tests
       : ours.tests;
-  const link = mergeLink(base?.link, ours.link, theirs.link);
-  const qtest = mergeLink(base?.qtest, ours.qtest, theirs.qtest);
+  const links = mergeLinks(base?.links, ours.links, theirs.links, "scenario");
   const flags = mergeFlags(base?.flags, ours.flags, theirs.flags);
   const attributes = mergeAttributes(base?.attributes, ours.attributes, theirs.attributes);
   const negative = mergeNegative(base?.negative, ours.negative, theirs.negative);
@@ -257,8 +244,7 @@ function mergeScenario(
     ...(negative ? { negative } : {}),
     ...(flags ? { flags } : {}),
     ...(attributes ? { attributes } : {}),
-    ...(link ? { link } : {}),
-    ...(qtest ? { qtest } : {}),
+    ...(links ? { links } : {}),
     ...mergeAuthors(base, ours, theirs),
   };
 }
@@ -336,8 +322,7 @@ export function threeWayFeature(
   const scenarios = mergeOrder([...b.keys()], [...o.keys()], [...t.keys()], merged).map(
     (k) => merged.get(k)!,
   );
-  const links = mergeLinks(base.links, ours.links, theirs.links);
-  const qtest = mergeLink(base.qtest, ours.qtest, theirs.qtest);
+  const links = mergeLinks(base.links, ours.links, theirs.links, "feature");
   const confluence = mergeLink(base.confluence, ours.confluence, theirs.confluence);
   const flags = mergeFlags(base.flags, ours.flags, theirs.flags);
   const attributes = mergeAttributes(base.attributes, ours.attributes, theirs.attributes);
@@ -356,7 +341,6 @@ export function threeWayFeature(
       ...(flags ? { flags } : {}),
       ...(attributes ? { attributes } : {}),
       ...(links ? { links } : {}),
-      ...(qtest ? { qtest } : {}),
       ...(confluence ? { confluence } : {}),
       ...(assigned ? { assigned } : {}),
       ...mergeAuthors(base, ours, theirs),
@@ -369,8 +353,7 @@ function sameScenario(a: Scenario, b: Scenario): boolean {
     a.body === b.body &&
     a.status === b.status &&
     a.tests.join("\n") === b.tests.join("\n") &&
-    linkKey(a.link) === linkKey(b.link) &&
-    linkKey(a.qtest) === linkKey(b.qtest) &&
+    linksKey(a.links) === linksKey(b.links) &&
     featureFlagsKey(a.flags) === featureFlagsKey(b.flags) &&
     attributesKey(a.attributes) === attributesKey(b.attributes) &&
     !!a.negative === !!b.negative

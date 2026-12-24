@@ -70,8 +70,7 @@ describe("the Confluence line", () => {
   test("is lifted into confluence, beside the ticket and the test case", () => {
     const feature = parseFeature(SAMPLE);
     expect(feature.confluence).toEqual(PAGE);
-    expect(feature.links).toEqual([JIRA]);
-    expect(feature.qtest?.ticket).toBe("TC-42");
+    expect(feature.links?.map((l) => l.ticket)).toEqual([JIRA.ticket, "TC-42"]);
     expect(feature.description).toBe("Quotes for potential customers.");
   });
 
@@ -93,7 +92,7 @@ describe("the Confluence line", () => {
   test("under a scenario heading it is content, not the scenario's ticket", () => {
     const feature = parseFeature(`# F\n\n## S @v1 [proposed]\n\n${PAGE_LINE}\n\n- a step\n`);
     const s = feature.scenarios[0]!;
-    expect(s.link).toBeUndefined();
+    expect(s.links).toBeUndefined();
     expect(s.body).toBe(`${PAGE_LINE}\n\n- a step`);
     expect(feature.confluence).toBeUndefined();
   });
@@ -133,11 +132,11 @@ describe("the document", () => {
     moved.confluence = { ...PAGE, ticket: "9" };
     doc = reconcile(doc, moved);
     expect(docToFeature(doc).confluence!.ticket).toBe("9");
-    expect(docToFeature(doc).links).toEqual([JIRA]);
+    expect(docToFeature(doc).links).toEqual(parseFeature(SAMPLE).links);
 
     doc = reconcile(doc, plain);
     expect(docToFeature(doc).confluence).toBeUndefined();
-    expect(docToFeature(doc).links).toEqual([JIRA]);
+    expect(docToFeature(doc).links).toEqual(parseFeature(SAMPLE).links);
   });
 
   test("a three-way merge keeps the side that changed it, ours when both did", () => {

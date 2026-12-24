@@ -15,7 +15,7 @@ import { join } from "node:path";
 import { applyStartupState, handleApi, matchApi, reloader, syncedOnStart } from "../src/server/api";
 import { pluginStates, rescanPlugins, stopWatching, syncPlugins } from "../src/plugins/host/loader";
 import { profileManifests } from "../src/plugins/builtin/manifests";
-import { dataChecked, readProfile, seedFromData } from "../src/plugins/profile";
+import { dataChecked, migrateProfile, readProfile, seedFromData } from "../src/plugins/profile";
 import { hasSpecs } from "../src/plugins/builtin/specs/host";
 import { SETTINGS_VERSION, statePath, writeState } from "../src/server/state";
 import { readSettings } from "./helpers/settingsFile";
@@ -531,4 +531,24 @@ test("a folder used before the check is looked at once, its tasks go on and its 
     format: 2,
     repos: { [a]: { enabled: ["self-fix", "tasks"], checked: true } },
   });
+});
+
+// specs/external-links/qtest-test-cases.feature.md "The qTest plugin switches
+// everything about qTest on".
+test("a settings file from when qTest was built in keeps it on, in every folder's list", () => {
+  const state: Record<string, unknown> = {
+    qtestLinks: true,
+    plugins: { format: 2, repos: { "/a": { enabled: ["specs"] }, "/b": { enabled: ["specs", "notebook"] } } },
+  };
+  expect(migrateProfile(state, profileManifests)).toBe(true);
+  expect(state).toEqual({
+    plugins: {
+      format: 2,
+      repos: { "/a": { enabled: ["specs", "qtest"] }, "/b": { enabled: ["specs", "notebook", "qtest"] } },
+    },
+  });
+  // Off, the switch just goes.
+  const off: Record<string, unknown> = { qtestLinks: false, plugins: { format: 2, repos: { "/a": { enabled: ["specs"] } } } };
+  expect(migrateProfile(off, profileManifests)).toBe(true);
+  expect(off).toEqual({ plugins: { format: 2, repos: { "/a": { enabled: ["specs"] } } } });
 });

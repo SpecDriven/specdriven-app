@@ -12,6 +12,7 @@
 import { homedir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 import { readdir, readFile, stat } from "node:fs/promises";
+import { pluginBelowMinimum } from "../builtin/manifests";
 import { parsePackageManifest, type PluginManifest } from "../manifest";
 import { INSTALL_RECORD_FILE, parseInstallRecord, type InstallRecord } from "../marketplace";
 
@@ -26,8 +27,10 @@ export interface DiscoveredPlugin {
   manifest?: PluginManifest;
   /** Where a marketplace install came from, for a folder that has the record. */
   install?: InstallRecord;
-  /** Why the folder cannot load: no manifest, one the app refuses, a duplicate id. */
+  /** Why the folder cannot load: no manifest, one the app refuses, a version too old for it, a duplicate id. */
   error?: string;
+  /** The error is its version, older than the oldest this app loads (pluginBelowMinimum). */
+  tooOld?: true;
   /** The image's own list lets a hosted worker run this plugin's server half (imageServerHalves). */
   serverHalfAllowed?: boolean;
 }
@@ -174,7 +177,16 @@ export async function readPluginFolder(
   const install = await readInstallRecord(dir);
   try {
     const manifest = parsePackageManifest(raw, appVersion);
-    return { id: manifest.id, dir, source, manifest, ...(install ? { install } : {}) };
+    // Kept with its manifest: Settings names the plugin and the version it is at.
+    const old = pluginBelowMinimum(manifest.id, manifest.version);
+    return {
+      id: manifest.id,
+      dir,
+      source,
+      manifest,
+      ...(install ? { install } : {}),
+      ...(old ? { error: old, tooOld: true as const } : {}),
+    };
   } catch (e) {
     const named = (raw as { specdriven?: { id?: unknown }; name?: unknown } | null)?.specdriven?.id;
     const id = typeof named === "string" && named ? named : folderName(dir);

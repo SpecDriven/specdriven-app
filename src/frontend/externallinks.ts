@@ -8,14 +8,13 @@
 import {
   isConfluenceLink,
   isExternalLink,
-  isQtestLink,
   MAX_FEATURE_TICKETS,
-  QTEST_PROGRAM,
+  sameLinkProgram,
   sameTicket,
 } from "../server/parser";
 import { cleanLine } from "../server/text";
-import type { ExternalLink } from "../server/parser";
-import { claimOnProgram } from "../plugins/client/linkPrograms";
+import type { ExternalLink, Scenario } from "../server/parser";
+import { claimOnProgram, linkPrograms, type LinkProgram } from "../plugins/client/linkPrograms";
 
 /** The three fields as typed, before they make a link. */
 export interface LinkDraft {
@@ -56,20 +55,11 @@ export function resolveLinkDraft(draft: LinkDraft): ResolvedLink {
   // .feature.md "A plugin takes a tool's links as its own").
   const claim = claimOnProgram(draft.program);
   if (claim) return { link: null, error: claim.refusal };
-  // `qTest` is the test case's program (resolveQtestDraft): a ticket under
-  // it would read back as the test case.
-  if (isQtestLink({ program: draft.program, ticket: "", url: "" })) {
-    return { link: null, error: "qTest test cases have their own field — not a ticket tool." };
-  }
   // `Confluence` is the published page's program
   // (specs/external-links/confluence-wiki.feature.md).
   if (isConfluenceLink({ program: draft.program, ticket: "", url: "" })) {
     return { link: null, error: "The Confluence page link is set by Publish to Confluence — not a ticket tool." };
   }
-  return resolveDraft(draft);
-}
-
-function resolveDraft(draft: LinkDraft): ResolvedLink {
   const program = cleanLine(draft.program);
   const ticket = draft.ticket.trim();
   const url = draft.url.trim();
@@ -224,55 +214,36 @@ export function withLinkUrl(draft: LinkDraft, url: string): LinkDraft {
   };
 }
 
-// qTest test cases (specs/external-links/qtest-test-cases.feature.md): the
-// same three-part link under the fixed program `qTest`, so the field asks
-// for the test case's url and its id (TC-42). A qTest url names the test
-// case by its internal object id, not by the TC-42 id people know it by, so
-// the id is read off the url only when the url spells it out.
-
-/** A qTest test case id: TC-42, as qTest mints them. */
-const QTEST_CASE_RE = /\b(TC-\d+)\b/i;
-
-/** The TC-42 id a qTest url gives away, or "" when it names none. */
-export function qtestCaseFromUrl(url: string): string {
-  let text = url.trim();
-  try {
-    text = decodeURIComponent(text);
-  } catch {
-    // A malformed escape: read the url as typed.
-  }
-  return text.match(QTEST_CASE_RE)?.[1]?.toUpperCase() ?? "";
+/**
+ * A feature's or a scenario's tickets: its links but the ones whose tool a
+ * plugin takes as its own (src/plugins/client/linkPrograms.ts), which the
+ * plugin shows. With that plugin off, its links are tickets like any other.
+ */
+export function ticketLinks(
+  links: readonly ExternalLink[] | undefined,
+  claims: readonly LinkProgram[] = linkPrograms.list(),
+): ExternalLink[] {
+  return (links ?? []).filter((l) => !claimOnProgram(l.program, claims));
 }
 
 /**
- * The draft with a new url: always under `qTest`, and the test case id
- * following the url while it is still empty or still the one the old url
- * gave — an id typed by hand stays.
+ * The scenario's ticket in the tool Settings names, the one the editor's
+ * "Ticket link" field holds. Its other tickets are listed under the field.
  */
-export function withQtestUrl(draft: LinkDraft, url: string): LinkDraft {
-  const derived = qtestCaseFromUrl(url);
-  const followed = !draft.ticket.trim() || draft.ticket === qtestCaseFromUrl(draft.url);
-  return { program: QTEST_PROGRAM, url, ticket: followed ? derived : draft.ticket };
+export function scenarioTicket(links: readonly ExternalLink[] | undefined, tool: string): ExternalLink | undefined {
+  return links?.find((l) => sameLinkProgram(l.program, tool));
 }
 
 /**
- * The qTest link a draft makes, like resolveLinkDraft — the program is
- * always `qTest`, and the messages speak of test cases, not tickets.
+ * The scenario with that ticket set, or cleared for null; every other link
+ * stays. A new one is written first, above what plugins link.
  */
-export function resolveQtestDraft(draft: LinkDraft): ResolvedLink {
-  const ticket = draft.ticket.trim();
-  const url = draft.url.trim();
-  if (!ticket && !url) return { link: null };
-  if (!url) return { link: null, error: "Enter the test case's url." };
-  if (!ticket) return { link: null, error: "Enter the test case id (TC-42)." };
-  const resolved = resolveDraft({ program: QTEST_PROGRAM, ticket, url });
-  if (resolved.error && !resolved.error.startsWith("Not a web link")) {
-    return {
-      link: null,
-      error: "The test case id can't contain brackets, and the url can't contain spaces or parentheses.",
-    };
-  }
-  return resolved;
+export function withScenarioTicket(scenario: Scenario, tool: string, ticket: ExternalLink | null): Scenario {
+  const { links: before = [], ...rest } = scenario;
+  const at = before.findIndex((l) => sameLinkProgram(l.program, tool));
+  const others = before.filter((l, i) => i !== at && !(ticket && sameLinkProgram(l.program, ticket.program)));
+  const links = ticket ? others.toSpliced(Math.max(at, 0), 0, ticket) : others;
+  return links.length > 0 ? { ...rest, links } : rest;
 }
 
 /**

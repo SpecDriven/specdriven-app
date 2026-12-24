@@ -108,8 +108,6 @@ export { whenText } from "../../frontend/FailureDetails";
 // Why the open data folder cannot be edited, or null: its remote turned this
 // computer down.
 export { useRepoReadOnly } from "../../frontend/repoReadOnly";
-// qTest's urls, kept in the core because feature and scenario links carry them.
-export { normalizeQtestBase, parseModuleUrl, sameQtestBase } from "../../server/qtestUrl";
 // Jira's urls, kept in the core because ticket links and the import's source
 // list read them (the Jira plugin's token form normalizes a site with them).
 export { normalizeJiraBase } from "../../server/jiraUrl";

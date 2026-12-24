@@ -13,9 +13,7 @@
 // projection only while "Publish external links" is on in Settings. That
 // setting is per user, so peers can legitimately disagree on the bytes — a
 // file holding either form is a faithful projection (isProjectionOf), and
-// neither peer rewrites the other's form just to flip the links. qTest test
-// case links (specs/external-links/qtest-test-cases.feature.md) are external
-// links too, and follow the same setting.
+// neither peer rewrites the other's form just to flip the links.
 //
 // Authorship (specs/app/specs-authorship.feature.md) is the same kind of
 // exception, decided per data repo instead of per user: who created and last
@@ -31,17 +29,19 @@
 
 import type * as A from "@automerge/automerge";
 import {
+  parseExternalLinkLine,
+  parseMetadataTokens,
   plainAttributes,
   plainFeatureFlags,
   serializeFeature,
-  type ExternalLink,
   type Feature,
   type PullRequestLink,
   type ResourceLink,
   type ScenarioFile,
 } from "../parser";
 import { readProjectSettings } from "../members";
-import { effectiveBody, ticketLinksOf, type FeatureDoc } from "./schema";
+import { plainLink } from "./links";
+import { effectiveBody, linksOf, type FeatureDoc } from "./schema";
 
 export interface ProjectionOptions {
   /** Write external links into the `.feature.md` (Settings, default ON). */
@@ -75,11 +75,6 @@ export function projectionOptions(): ProjectionOptions {
 export async function projectionFor(dataDir: string): Promise<ProjectionOptions> {
   const { authorsInMarkdown } = await readProjectSettings(dataDir);
   return { ...projection, publishAuthors: authorsInMarkdown };
-}
-
-/** A plain copy of a link held in the doc (Automerge hands out proxies). */
-function plainLink(link: ExternalLink | undefined): ExternalLink | undefined {
-  return link ? { program: link.program, ticket: link.ticket, url: link.url } : undefined;
 }
 
 /** Plain copies of the pull request links held in the doc; undefined when none. */
@@ -171,8 +166,7 @@ export function docToFeature(doc: A.Doc<FeatureDoc>): Feature {
           body: effectiveBody(s),
           tests: [...s.tests],
         };
-        const link = plainLink(s.link);
-        const qtest = plainLink(s.qtest);
+        const links = linksOf(s, "scenario");
         const prs = plainPrs(s.prs);
         const aha = plainResources(s.aha);
         const figma = plainResources(s.figma);
@@ -184,8 +178,7 @@ export function docToFeature(doc: A.Doc<FeatureDoc>): Feature {
           ...(s.negative ? { negative: true as const } : {}),
           ...(flags ? { flags } : {}),
           ...(attributes ? { attributes } : {}),
-          ...(link ? { link } : {}),
-          ...(qtest ? { qtest } : {}),
+          ...(links.length > 0 ? { links } : {}),
           ...(prs ? { prs } : {}),
           ...(aha ? { aha } : {}),
           ...(figma ? { figma } : {}),
@@ -199,19 +192,16 @@ export function docToFeature(doc: A.Doc<FeatureDoc>): Feature {
   if (flags) feature.flags = flags;
   const attributes = plainAttributes(doc.attributes);
   if (attributes) feature.attributes = attributes;
-  // The tickets: the list, or the single link of a document from before it.
-  const links = ticketLinksOf(doc);
+  const links = linksOf(doc, "feature");
   if (links.length) feature.links = links;
-  const qtest = plainLink(doc.qtest);
-  if (qtest) feature.qtest = qtest;
-  const confluence = plainLink(doc.confluence);
-  if (confluence) feature.confluence = confluence;
+  if (doc.confluence) feature.confluence = plainLink(doc.confluence);
   if (doc.confluencePage) {
     const { id, version, parentUrl } = doc.confluencePage;
     feature.confluencePage = { id, version, ...(typeof parentUrl === "string" ? { parentUrl } : {}) };
   }
-  if (doc.qtestModule && typeof doc.qtestModule.parentUrl === "string") {
-    feature.qtestModule = { id: String(doc.qtestModule.id), parentUrl: doc.qtestModule.parentUrl };
+  const records = Object.entries(doc.pluginRecords ?? {});
+  if (records.length > 0) {
+    feature.pluginRecords = Object.fromEntries(records.map(([plugin, record]) => [plugin, { ...record }]));
   }
   const prs = plainPrs(doc.prs);
   if (prs) feature.prs = prs;
@@ -254,17 +244,45 @@ export function projectFeature(
  * external edit, and the two never take turns rewriting the same file. The
  * numberless form is the file as written before the scenario numbers: it is
  * not an edit either, and keeps its form until something in it is saved
- * (parser.ts: numbers are a label for the order, regenerated on write).
+ * (parser.ts: numbers are a label for the order, regenerated on write). So
+ * is the blank line between a feature's links: files from before data format
+ * 5 wrote tickets of several tools without one.
  */
 export function isProjectionOf(text: string, doc: A.Doc<FeatureDoc>): boolean {
+  const read = closeLinkGaps(text);
   for (const publishExternalLinks of [true, false]) {
     for (const publishAuthors of [false, true]) {
       for (const numbers of [true, false]) {
-        if (text === projectFeature(doc, { publishExternalLinks, publishAuthors }, numbers)) {
+        const projected = projectFeature(doc, { publishExternalLinks, publishAuthors }, numbers);
+        if (text === projected || read === closeLinkGaps(projected)) {
           return true;
         }
       }
     }
   }
   return false;
+}
+
+/** A feature file with no blank line between the link lines at its top. */
+function closeLinkGaps(text: string): string {
+  const lines = text.split("\n");
+  const kept: string[] = [];
+  let i = 0;
+  let afterLink = false;
+  let blanks: string[] = [];
+  for (; i < lines.length; i++) {
+    const line = lines[i]!;
+    if (line.trim() === "") {
+      blanks.push(line);
+      continue;
+    }
+    const link = parseExternalLinkLine(line) !== null;
+    // The heading, the flag and attribute lines, the links: then the rest.
+    if (!link && (afterLink || (kept.length > 0 && parseMetadataTokens(line) === null))) break;
+    if (!(link && afterLink)) kept.push(...blanks);
+    blanks = [];
+    kept.push(line);
+    afterLink = link;
+  }
+  return [...kept, ...blanks, ...lines.slice(i)].join("\n");
 }

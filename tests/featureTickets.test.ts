@@ -103,13 +103,13 @@ describe("saveFeatureTickets", () => {
     expect(saved.parsed.scenarios.map((s) => s.name)).toEqual(["Basic Quote"]);
   });
 
-  test("refuses a sixth, a repeat, a malformed ticket and a qTest or Confluence link", async () => {
+  test("refuses a sixth, a repeat, a malformed ticket, a claimed tool's link and a Confluence one", async () => {
     const six = [1, 2, 3, 4, 5, 6].map(ticket);
     await expect(saveFeatureTickets(data, FILE, six)).rejects.toThrow(`up to ${MAX_FEATURE_TICKETS}`);
     await expect(saveFeatureTickets(data, FILE, six.slice(0, 5))).resolves.toBeDefined();
     await expect(saveFeatureTickets(data, FILE, [T1, { ...T1, ticket: "abc-1" }])).rejects.toThrow("twice");
     await expect(saveFeatureTickets(data, FILE, [{ ...T1, ticket: "a]b" }])).rejects.toThrow("Not a ticket");
-    await expect(saveFeatureTickets(data, FILE, [{ ...T1, program: "qTest" }])).rejects.toThrow("not tickets");
+    await expect(saveFeatureTickets(data, FILE, [{ ...T1, program: "qTest" }], (p) => p === "qTest")).rejects.toThrow("not tickets");
     await expect(saveFeatureTickets(data, FILE, [{ ...T1, program: "Confluence" }])).rejects.toThrow("not tickets");
     // The five stayed.
     expect((await docLinks())!.length).toBe(5);
@@ -118,13 +118,15 @@ describe("saveFeatureTickets", () => {
   test("a document from before the list is migrated by the first change", async () => {
     const loaded = (await loadFeatureDoc(data, FILE))!;
     const legacy = A.change(loaded.doc, (d) => {
-      d.link = { ...T1 };
+      const old = d as unknown as { link?: typeof T1; externalLinks?: unknown };
+      delete old.externalLinks;
+      old.link = { ...T1 };
     });
     await saveFeatureDoc(data, FILE, legacy, loaded.heads);
     expect((await readFeatureView(data, FILE))!.parsed.links).toEqual([T1]);
     await saveFeatureTickets(data, FILE, [T1, T2]);
     const after = (await loadFeatureDoc(data, FILE))!.doc;
-    expect(after.link).toBeUndefined();
+    expect((after as unknown as { link?: unknown }).link).toBeUndefined();
     expect(docToFeature(after).links).toEqual([T1, T2]);
   });
 });

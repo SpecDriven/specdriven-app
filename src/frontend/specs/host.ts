@@ -83,9 +83,8 @@ export interface SpecsActions {
   startTestEdit(index: number): void;
   commitTestEdit(): void;
   cancelTestLookup(): void;
-  // The ticket and qTest link fields as typed.
+  // The ticket link field as typed.
   changeLinkDraft(draft: LinkDraft): void;
-  changeQtestDraft(draft: LinkDraft): void;
   /** The scenario's link under a plugin's tool, as its field makes it; null for none. */
   changeProgramLink(program: string, link: TicketLink | null): void;
   // What a scenario (a target) or the feature (null) links to and carries.
@@ -130,7 +129,6 @@ export interface SpecsActions {
   assignableMembers(): ProjectMember[];
   saveAssigned(name: string): Promise<void>;
   saveFeatureTickets(links: TicketLink[]): Promise<void>;
-  saveFeatureQtest(): Promise<void>;
   /** Save the feature's link under a plugin's tool: null once saved, or why it was not. */
   saveFeatureProgramLink(program: string, link: TicketLink | null): Promise<string | null>;
   saveFeatureFlags(flags: FeatureFlag[]): Promise<void>;

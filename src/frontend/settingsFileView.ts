@@ -245,8 +245,6 @@ const KNOWN: Record<string, Known> = {
   ahaLinks: { section: "Integrations", label: "Aha! links" },
   ahaImport: { section: "Integrations", label: "Import features from Aha!" },
   figmaLinks: { section: "Integrations", label: "Figma links" },
-  qtestLinks: { section: "Integrations", label: "qTest test cases" },
-  qtestParentUrl: { section: "Integrations", label: "Last qTest parent module" },
   jiraEnabled: { section: "Integrations", label: "Import issues from Jira" },
   confluenceEnabled: { section: "Integrations", label: "Publish pages to Confluence" },
   confluencePauseSeconds: {

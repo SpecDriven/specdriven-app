@@ -2,10 +2,11 @@
 // "A plugin takes a tool's links as its own"), in the page itself: the real
 // App, mounted in happy-dom over the real API and a folder kept on this
 // computer, with a fixture plugin that claims qTest as the qTest plugin does
-// — its chip and its field in the place of the app's own, the link on the
-// card, and the app's own back once the plugin is gone. What the server
+// — its chip and its field, the link on the card, and the links shown among
+// the tickets, to open or remove, once the plugin is gone. What the server
 // refuses, and how a link is read and written, is in programLinks.test.ts.
 
+import { readFileSync } from "node:fs";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from "bun:test";
 import { Window } from "happy-dom";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
@@ -221,15 +222,15 @@ const all = (selector: string) => [...host!.querySelectorAll<HTMLElement>(select
 const one = (selector: string) => all(selector)[0] ?? null;
 const click = (el: HTMLElement | null) => act(async () => el!.click());
 const file = () => readFile(join(root, "data", FILE), "utf8");
+const fileNow = () => readFileSync(join(root, "data", FILE), "utf8");
 const untilFile = async (text: string) => {
   let now = "";
   await until(() => now.includes(text) || (void file().then((t) => (now = t)), false), `"${text}" in the file`);
 };
 /** The links on the scenario cards. */
 const cardLinks = () => all("a.ext-link").map((a) => a.textContent);
-/** The app's own qTest chip and field. */
-const ownChip = () => one(".qtest-anchor");
-const ownField = () => one('input[aria-label="Test case url"]');
+/** The links listed with a ✕ among the tickets: in the header's popover, or under a scenario's field. */
+const ticketRows = () => all("[data-ticket-link]").map((a) => a.textContent);
 const fields = () => all(".link-field .field-label").map((label) => label.textContent);
 
 const plugIn = async () => {
@@ -245,12 +246,11 @@ const openEditor = async (name: string) => {
   await until(() => one('[aria-label="Scenario name"]') !== null, "the editor");
 };
 
-test("the plugin's chip takes the place of the app's own, and saves and removes the feature's link", async () => {
+test("the plugin's chip saves and removes the feature's link", async () => {
   await plugIn();
   await open();
   await until(() => one(".fixture-chip") !== null, "the plugin's chip");
   expect(all(".fixture-chip").map((c) => [c.title, c.textContent])).toEqual([[FILE, "No test case"]]);
-  expect(ownChip()).toBeNull();
   // The scenario's, once, on its card.
   expect(cardLinks()).toEqual(["qTest:TC-1"]);
 
@@ -268,7 +268,6 @@ test("the plugin's field makes the scenario's link, and a half-filled one stops 
   await open();
   await openEditor("Second");
   expect(fields()).toEqual(["Ticket link", "Fixture test case"]);
-  expect(ownField()).toBeNull();
 
   await click(one(".fixture-field .half"));
   expect(one(".fixture-field .error")).toBeNull();
@@ -292,20 +291,49 @@ test("the plugin's field makes the scenario's link, and a half-filled one stops 
   expect(await file()).toContain(`## S1: First @v1 [proposed]\n\n${line("TC-1")}\n`);
 });
 
-test("a ticket can't go under the plugin's tool, and without the plugin the app's own chip and field are back", async () => {
+test("a ticket can't go under the plugin's tool, and without the plugin its links are tickets like any other", async () => {
   expect(claimOnProgram("qTest")).toBeUndefined();
   await plugIn();
   expect(resolveLinkDraft({ program: "QTEST", ticket: "TC-1", url: testCase("TC-1").url })).toEqual({ link: null, error: REFUSAL });
   await open();
   await until(() => one(".fixture-chip") !== null, "the plugin's chip");
+  await click(one(".fixture-chip"));
+  await until(() => one(".fixture-chip")!.textContent === "TC-7", "the saved link");
+  expect(host!.textContent).toContain("Link ticket");
+  await openEditor("First");
+  expect(ticketRows()).toEqual([]);
+  await act(async () => {
+    await dispose!();
+    dispose = null;
+  });
+  expect(one(".fixture-field")).toBeNull();
+  // Under the scenario's ticket field, to open or remove.
+  expect(fields()).toEqual(["Ticket link"]);
+  expect(ticketRows()).toEqual(["qTest:TC-1"]);
+  await click(labelled("Remove qTest:TC-1")[0]!);
+  expect(ticketRows()).toEqual([]);
+  await click(labelled("Next scenario")[0]!);
+  await until(() => !fileNow().includes("TC-1]"), "the scenario's link gone from the file");
+  // The feature's stands on the ticket chip.
+  expect(await file()).toContain(line("TC-7"));
+});
+
+test("without the plugin the feature's ticket chip shows and removes its link", async () => {
+  await plugIn();
+  await open();
+  await until(() => one(".fixture-chip") !== null, "the plugin's chip");
+  await click(one(".fixture-chip"));
+  await until(() => one(".fixture-chip")!.textContent === "TC-7", "the saved link");
   await act(async () => {
     await dispose!();
     dispose = null;
   });
   expect(one(".fixture-chip")).toBeNull();
-  expect(ownChip()).not.toBeNull();
   expect(cardLinks()).toEqual(["qTest:TC-1"]);
-  await openEditor("First");
-  expect(one(".fixture-field")).toBeNull();
-  expect((ownField() as HTMLInputElement).value).toBe(testCase("TC-1").url);
+  const chip = all("button").find((b) => b.textContent === "qTest:TC-7");
+  await click(chip!);
+  await until(() => ticketRows().length === 1, "the tickets");
+  await click(labelled("Remove qTest:TC-7")[0]!);
+  await until(() => !fileNow().includes("TC-7"), "the link gone from the file");
+  expect(await file()).toContain(line("TC-1"));
 });
