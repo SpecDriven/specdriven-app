@@ -63,9 +63,9 @@ export const IMAGE_PLUGINS: readonly ImagePlugin[] = [
   // and the sign-in, and reads the images an issue embeds from the data folder.
   {
     id: "github-issues",
-    version: "1.0.0",
-    commit: "3e0b2ae541fe71374c64956ef057993da1218874",
-    sha256: "01ad5c233c4d9063d64aa7d8ce54667177e401c69c18d2b651e412309dedf5a3",
+    version: "1.0.1",
+    commit: "acaa5bc57a8bb3e5206e89fc1d939c06060d3c6c",
+    sha256: "ca290cf62e055b30a3bbc0de0d5d213939a20cb6a6d3d84bbb0ada574c518516",
     serverHalf: true,
   },
 ];
