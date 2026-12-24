@@ -1,1 +1,1 @@
-plugins = ["python", "typescript", "java", "generic"]
+plugins = ["typescript", "java", "generic"]
