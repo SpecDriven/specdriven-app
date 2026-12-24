@@ -125,14 +125,9 @@ session, and a failure ends the script without closing their window. It is
 ASCII only: Windows PowerShell 5.1 reads a script file without a BOM in the
 legacy code page.
 
-[tests/installPs1.test.ts](../tests/installPs1.test.ts) runs it under
-PowerShell 7 against the same loopback releases. Each run starts a
-PowerShell, which is too slow for every pull request, so those tests run only
-when `SPECDRIVEN_TEST_PWSH` names a `pwsh` —
-`SPECDRIVEN_TEST_PWSH=$(command -v pwsh) bun test tests/installPs1.test.ts` —
-and otherwise skip. The
-[install.ps1 workflow](../.github/workflows/install-ps1.yml) runs them on
-pushes and pull requests that change the installer or those tests.
+[tests/installPs1.test.ts](../tests/installPs1.test.ts) reads the script
+without running it: that it is ASCII, and where its releases come from. No
+test runs it under PowerShell.
 
 ## Updating
 

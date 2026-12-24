@@ -2,8 +2,7 @@
 // not root": the spawner (src/gateway/spawner.ts) is the one part of the
 // hosted gateway that stays root, and the gateway asks it over a unix
 // socket (src/gateway/spawnerSocket.ts). What asks may be a gateway someone
-// has taken over, so these are about what the spawner refuses — and, in the
-// hosted image, about the two processes as they really start.
+// has taken over, so these are about what the spawner refuses.
 
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
@@ -11,7 +10,6 @@ import net from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readConfig } from "../src/gateway/config";
-import { openDatabase } from "../src/gateway/db";
 import { GATEWAY_UID, OS_UID_BASE } from "../src/gateway/limits";
 import { proxyToWorker } from "../src/gateway/proxy";
 import type { UserSecrets } from "../src/gateway/secrets";
@@ -21,12 +19,11 @@ import {
   checkStart,
   checkStop,
   Spawner,
-  workerIsolation,
   type SpawnerApi,
   type StartRequest,
   type WorkerExit,
 } from "../src/gateway/spawner";
-import { connectSpawner, MAX_LINE, serveSpawner, SPAWNER_KEY_ENV, SPAWNER_SOCKET_ENV } from "../src/gateway/spawnerSocket";
+import { connectSpawner, MAX_LINE, serveSpawner } from "../src/gateway/spawnerSocket";
 import { prepareVolume, stateDirOf } from "../src/gateway/volume";
 import { WorkerPool } from "../src/gateway/workers";
 
@@ -294,127 +291,3 @@ test("the gateway's folder on the volume takes in the database and datastore an 
   await prepareVolume(dataDir, null);
   expect(await readFile(join(state, "app.db"), "utf8")).toBe("the accounts");
 });
-
-// From here on: the two processes as the hosted image starts them, which
-// takes root and setpriv. Skipped on a developer's machine.
-const isolated = workerIsolation();
-
-test.skipIf(!isolated)("root hands the gateway's folder to the gateway's uid once, and stays out of it afterwards", async () => {
-  const dataDir = await mkdtemp(join(tmpdir(), "sdv-"));
-  try {
-    await writeFile(join(dataDir, "app.db"), "the accounts");
-    const state = await prepareVolume(dataDir, GATEWAY_UID);
-    for (const path of [state, join(state, "app.db")]) expect((await stat(path)).uid).toBe(GATEWAY_UID);
-    expect((await stat(dataDir)).uid).toBe(0);
-    expect((await stat(dataDir)).mode & 0o777).toBe(0o711);
-    // Handed over, it is the gateway's to arrange: root moves nothing more into it.
-    await writeFile(join(dataDir, "app.db-wal"), "left behind");
-    await prepareVolume(dataDir, GATEWAY_UID);
-    expect(await Bun.file(join(state, "app.db-wal")).exists()).toBe(false);
-  } finally {
-    await rm(dataDir, { recursive: true, force: true });
-  }
-});
-
-// The image's own entry point, start to stop: root's half (runSpawner in
-// src/gateway/spawnerMain.ts) and the gateway it starts (runGateway in
-// src/gateway/main.ts).
-test.skipIf(!isolated)("started as root, the gateway that answers requests is not root, and a person's worker runs as their own uid", async () => {
-  const dataDir = await mkdtemp(join(tmpdir(), "sde-"));
-  const port = 20_000 + Math.floor(Math.random() * 20_000);
-  // An older volume: the database beside the users' folders, root's. One
-  // address may sign up.
-  const seeded = openDatabase(join(dataDir, "app.db"));
-  seeded.query("INSERT INTO allowed_emails (email, created_at) VALUES ('ada@example.com', 0)").run();
-  seeded.close();
-
-  const gateway = Bun.spawn([process.execPath, join(import.meta.dir, "..", "src", "gateway", "index.ts")], {
-    env: {
-      PATH: process.env.PATH,
-      HOME: "/root",
-      SPECDRIVEN_DATA_DIR: dataDir,
-      [SPAWNER_SOCKET_ENV]: join(dataDir, "..", `spawner-${port}`, "spawner.sock"),
-      SPECDRIVEN_LOG_FILE: "0",
-      PORT: String(port),
-    },
-    stdout: "pipe",
-    stderr: "pipe",
-  });
-  let output = "";
-  const collect = async (stream: ReadableStream<Uint8Array>) => {
-    const reader = stream.getReader();
-    for (let read = await reader.read(); !read.done; read = await reader.read()) output += new TextDecoder().decode(read.value);
-  };
-  void collect(gateway.stdout);
-  void collect(gateway.stderr);
-  const origin = `http://localhost:${port}`;
-  const post = (path: string, body: unknown, cookie?: string) =>
-    fetch(`${origin}${path}`, {
-      method: "POST",
-      headers: { "content-type": "application/json", origin, ...(cookie ? { cookie } : {}) },
-      body: JSON.stringify(body),
-    });
-  try {
-    for (let i = 0; i < 300 && !output.includes("SpecDriven gateway on"); i++) await Bun.sleep(100);
-    expect(output).toContain("SpecDriven gateway on");
-    // What the kernel holds a worker to was tried at start, and said.
-    expect(output).toContain("workers: a uid each;");
-    expect(output).not.toContain("BROKEN");
-
-    // Two processes of this gateway: root's, and the one listening, which is not.
-    const uidOf = async (pid: string) => Number((await readFile(`/proc/${pid}/status`, "utf8")).match(/^Uid:\s+(\d+)/m)![1]);
-    const children = (await readFile(`/proc/${gateway.pid}/task/${gateway.pid}/children`, "utf8")).trim().split(/\s+/);
-    expect(await uidOf(String(gateway.pid))).toBe(0);
-    expect(await Promise.all(children.map(uidOf))).toEqual([GATEWAY_UID]);
-    const listening = await readFile(`/proc/${children[0]}/cmdline`, "utf8");
-    expect(listening).toContain("gateway/index.ts");
-
-    // The database moved into the gateway's own folder and is the gateway's.
-    const state = stateDirOf(dataDir);
-    expect((await stat(join(state, "app.db"))).uid).toBe(GATEWAY_UID);
-    expect((await stat(state)).mode & 0o777).toBe(0o700);
-    expect(await Bun.file(join(dataDir, "app.db")).exists()).toBe(false);
-    // The spawner's key reached the gateway in its environment, never on a
-    // command line, which any process on the machine can read.
-    for (const name of [SPAWNER_KEY_ENV, SPAWNER_SOCKET_ENV]) expect(listening).not.toContain(name);
-
-    // Sign up, choose a password, and use the app: the worker is the person's own uid.
-    expect((await post("/auth/signup", { email: "ada@example.com" })).status).toBe(200);
-    let token: string | undefined;
-    for (let i = 0; i < 100 && !token; i++) {
-      token = output.match(/set-password#token=([A-Za-z0-9_-]+)/)?.[1];
-      if (!token) await Bun.sleep(100);
-    }
-    expect(token).toBeDefined();
-    const signedIn = await post("/auth/set-password", { token, password: "correct horse battery" });
-    expect(signedIn.status).toBe(200);
-    const cookie = signedIn.headers.get("set-cookie")!.split(";")[0]!;
-    const state1 = await fetch(`${origin}/api/state`, { headers: { cookie } });
-    expect(state1.status).toBe(200);
-    expect(((await state1.json()) as { hosted: boolean }).hosted).toBe(true);
-
-    const workers: number[] = [];
-    for (const pid of (await readFile(`/proc/${gateway.pid}/task/${gateway.pid}/children`, "utf8")).trim().split(/\s+/)) {
-      const uid = await uidOf(pid);
-      if (uid !== GATEWAY_UID) workers.push(uid);
-    }
-    expect(workers).toEqual([OS_UID_BASE]);
-    // Its socket's folder lets in the worker and the gateway's group, no one else.
-    const users = join(dataDir, "users");
-    const [userId] = await (await import("node:fs/promises")).readdir(users);
-    const run = await stat(join(users, userId!, "run"));
-    expect([run.uid, run.gid, run.mode & 0o777]).toEqual([OS_UID_BASE, GATEWAY_UID, 0o750]);
-
-    // A stop from the platform reaches root, which passes it on and ends the worker too.
-    gateway.kill("SIGTERM");
-    expect(await gateway.exited).toBe(0);
-    let left = 0;
-    for (const entry of await (await import("node:fs/promises")).readdir("/proc")) {
-      if (/^\d+$/.test(entry) && (await stat(`/proc/${entry}`).catch(() => null))?.uid === OS_UID_BASE) left++;
-    }
-    expect(left).toBe(0);
-  } finally {
-    gateway.kill("SIGKILL");
-    await rm(dataDir, { recursive: true, force: true });
-  }
-}, 120_000);

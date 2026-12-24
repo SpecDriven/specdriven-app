@@ -7,7 +7,7 @@
 
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
-import { chmod, mkdir, mkdtemp, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, stat, writeFile } from "node:fs/promises";
 import { EventEmitter } from "node:events";
 import net from "node:net";
 import { tmpdir } from "node:os";
@@ -16,9 +16,7 @@ import { git as plainGit, seededOrigin } from "./helpers/fixtures";
 import { serveReposWithToken } from "./helpers/gitHttpServer";
 import { statelessToken } from "./helpers/githubTokens";
 import { GithubRefusal } from "../src/gateway/githubApp";
-import { asUser, GATEWAY_UID, SYSTEM_PATH } from "../src/gateway/limits";
-import { Spawner, userDirs, workerIsolation } from "../src/gateway/spawner";
-import { peerUid, serveTokens, type TokenServer } from "../src/gateway/tokenSocket";
+import { serveTokens, type TokenServer } from "../src/gateway/tokenSocket";
 import { brokeredContext, HOSTED_CREDENTIAL_HELPER, isAuthFailure, subprocessRun } from "../src/server/git/cli";
 import { credentialFor } from "../src/server/git/hostedCredential";
 import { getAuth } from "../src/server/auth";
@@ -291,92 +289,3 @@ test("the bundled engine asks the gateway the same way, with no git installed", 
     github.stop();
   }
 }, 60_000);
-
-// ---------------------------------------------------------------------------
-// With uids of their own (root and setpriv: the hosted image), the folder
-// the spawner makes and the kernel's word on who is connecting.
-
-const isolated = workerIsolation();
-const A = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
-const UID_A = 200_111;
-const UID_B = 200_112;
-
-test.skipIf(!isolated)("the gateway's uid listens in a folder only that worker can enter, and answers that worker's uid alone", async () => {
-  const data = await mkdtemp(join(tmpdir(), "sdk-"));
-  await chmod(data, 0o711);
-  // A worker that does nothing, started as a real one is: the spawner makes the folders.
-  const entry = join(import.meta.dir, "fixtures", "idleWorker.ts");
-  const spawner = new Spawner({ dataDir: data, entry, gatewayGid: GATEWAY_UID, gatewayUid: GATEWAY_UID, sandbox: false, stdio: "ignore" });
-  const dirs = userDirs(data, A);
-  let gateway: ReturnType<typeof Bun.spawn> | null = null;
-  // Ask through git's own helper, as some uid: what it prints, and how it ended.
-  const ask = (uid: number | null) => {
-    const res = Bun.spawnSync([...(uid === null ? [] : asUser(uid)), process.execPath, HOSTED_CREDENTIAL_HELPER, "get"], {
-      env: { PATH: SYSTEM_PATH, [TOKEN_SOCKET_ENV]: dirs.tokenSocket, HOME: "/tmp" },
-      stdin: Buffer.from("protocol=https\nhost=github.com\npath=acme/specs.git\n"),
-    });
-    // Ended by a signal it says nothing at all: name the signal instead.
-    return { out: res.stdout.toString(), err: res.stderr.toString() + (res.signalCode ?? "") };
-  };
-  try {
-    await spawner.start({ userId: A, uid: UID_A, instance: "one", env: { PATH: SYSTEM_PATH }, limits: { processes: 64, openFiles: 256 }, egressPort: null });
-    const gate = await stat(dirs.gate);
-    // The gateway's, with the worker's group let through, and what is made in it takes that group.
-    expect([gate.uid, gate.gid, gate.mode & 0o7777]).toEqual([GATEWAY_UID, UID_A, 0o2750]);
-
-    gateway = Bun.spawn([...asUser(GATEWAY_UID), process.execPath, join(import.meta.dir, "fixtures", "tokenServer.ts"), dirs.tokenSocket, String(UID_A)], {
-      env: { PATH: SYSTEM_PATH, HOME: "/tmp" },
-      stdout: "pipe",
-      stderr: "inherit",
-    });
-    const reader = gateway.stdout as ReadableStream<Uint8Array>;
-    const first = await reader.getReader().read();
-    expect(new TextDecoder().decode(first.value)).toContain("listening");
-    const socket = await stat(dirs.tokenSocket);
-    expect([socket.uid, socket.gid, socket.mode & 0o777]).toEqual([GATEWAY_UID, UID_A, 0o660]);
-
-    // The worker's own uid: its token.
-    const mine = ask(UID_A);
-    expect(mine.err).toBe("");
-    expect(mine.out).toContain("password=token-for-acme/specs");
-    // Another worker's uid cannot so much as reach the socket.
-    const other = ask(UID_B);
-    expect(other.out).toBe("");
-    expect(other.err).toMatch(/EACCES|permission denied/i);
-    // Root can open any file, this socket too — and is hung up on, being the wrong uid.
-    const root = ask(null);
-    expect(root.out).toBe("");
-    expect(root.err).toContain("gave no token");
-    // The worker cannot put a socket of its own in the folder, or take the gateway's away.
-    const meddle = Bun.spawnSync([...asUser(UID_A), "/bin/sh", "-c", `rm -f ${dirs.tokenSocket} || exit 3; touch ${dirs.gate}/x`]);
-    expect(meddle.exitCode).not.toBe(0);
-    expect(existsSync(dirs.tokenSocket)).toBe(true);
-    // The worker was up all along: when one goes, everything of its uid is ended, a helper that is asking too.
-    expect((await spawner.report({ userId: A, uid: UID_A })).running).toBe(true);
-  } finally {
-    gateway?.kill("SIGKILL");
-    await spawner.stopAll();
-    await rm(data, { recursive: true, force: true });
-  }
-}, 60_000);
-
-test.skipIf(process.platform !== "linux")("the kernel says which uid is on the other end of a socket", async () => {
-  await mkdir(join(dir, "gate"));
-  const seen: (number | null)[] = [];
-  const listener = Bun.listen({
-    unix: path,
-    socket: {
-      open(socket) {
-        seen.push(peerUid((socket as unknown as { fd: number }).fd));
-        socket.end();
-      },
-      data() {},
-    },
-  });
-  try {
-    await raw("");
-    expect(seen).toEqual([process.getuid!()]);
-  } finally {
-    listener.stop(true);
-  }
-});

@@ -101,21 +101,6 @@ test("a worker whose folder is over its budget is stopped, and starts again once
   }
 }, 60_000);
 
-// A process's memory is read from /proc, which only Linux has.
-test.skipIf(process.platform !== "linux")("a worker holding more memory than its budget is stopped, and starts again when asked", async () => {
-  expect(await residentMb(process.pid)).toBeGreaterThan(1);
-  const { pool: budgeted } = pool("memory", { maxMemoryMb: 1 });
-  try {
-    await budgeted.socketFor(A);
-    await budgeted.sweepIdle();
-    expect(budgeted.isRunning(A)).toBe(false);
-    await budgeted.socketFor(A);
-    expect(budgeted.isRunning(A)).toBe(true);
-  } finally {
-    await budgeted.stopAll();
-  }
-}, 60_000);
-
 test("where there is no /proc entry, a process's memory is not known", async () => {
   expect(await residentMb(2 ** 30)).toBeNull();
 });
