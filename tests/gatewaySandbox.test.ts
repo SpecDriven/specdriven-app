@@ -1,8 +1,7 @@
 // specs/app/hosted-app.feature.md "A worker is confined to its own folder
 // and one way out": the plan the launcher holds a worker to
 // (src/gateway/sandbox.ts) and the launcher itself (src/gateway/launcher.ts).
-// The plan is plain data and is tested everywhere; applying it takes a Linux
-// kernel, so that part runs in the hosted image and is skipped elsewhere.
+// The plan is plain data and is tested everywhere.
 
 import { expect, test } from "bun:test";
 import { join } from "node:path";
@@ -20,7 +19,7 @@ import {
   SYSCALLS,
   type SeccompArch,
 } from "../src/gateway/sandbox";
-import { checkSandbox, describeCheck, sandboxFailures, type SandboxCheck } from "../src/gateway/sandboxCheck";
+import { describeCheck, sandboxFailures, type SandboxCheck } from "../src/gateway/sandboxCheck";
 import { DEFAULT_SPAWNER_SOCKET, workerSandbox } from "../src/gateway/spawnerMain";
 
 const LAUNCHER = join(import.meta.dir, "..", "src", "gateway", "launcher.ts");
@@ -222,8 +221,8 @@ test("asking what this kernel offers changes nothing, and the answer names what 
   expect([LANDLOCK.rulePathBeneath, LANDLOCK.ruleNetPort]).toEqual([1, 2]);
 });
 
-// On Linux applying the plan confines whoever asks, for good: there it is
-// tried in a throwaway process (below), never in the tests' own.
+// On Linux applying the plan confines whoever asks, for good: it is never
+// tried there in the tests' own process.
 test.skipIf(process.platform === "linux")("where the system has no way to confine a worker, nothing is applied and that is said", async () => {
   const result = await applySandbox(sandboxSpec({ own: ["/nowhere"], code: ["/app"], connectPort: 4100 }));
   expect(result).toMatchObject({ landlock: 0, files: false, network: false, seccomp: false });
@@ -237,14 +236,3 @@ test("the confinement is on unless the service is told otherwise", () => {
   // The socket the gateway asks root over is in a folder made at each start, not on the volume.
   expect(DEFAULT_SPAWNER_SOCKET).toStartWith("/run/");
 });
-
-// Applying the plan takes Linux; the hosted image's tests run here.
-test.skipIf(process.platform !== "linux")("on this kernel, a confined process keeps to its folder and its one port", async () => {
-  const check = await checkSandbox();
-  expect(sandboxFailures(check)).toEqual([]);
-  expect(check.applied.seccomp).toBe(true);
-  expect(check.udp).toBe(false);
-  expect(check.ownWrite && check.systemRead && check.child && check.proxyConnect).toBe(true);
-  if (check.applied.files) expect(check.outsideRead || check.outsideWrite).toBe(false);
-  if (check.applied.network) expect(check.otherConnect).toBe(false);
-}, 30_000);

@@ -151,10 +151,8 @@ host.
 
 The tests are in `tests/gatewayWorkers.test.ts`, `tests/gatewayLimits.test.ts`,
 `tests/gatewayWorkerStart.test.ts`, `tests/hostedGit.test.ts` and
-`tests/gatewayServer.test.ts`. The ones about uids need root and `setpriv`,
-so they run in the hosted image and are skipped on a developer's machine.
-One of them plants the symlinks from rows 1 to 3 and checks that root's
-file is untouched.
+`tests/gatewayServer.test.ts`. No test runs workers under uids of their
+own, which takes root and `setpriv`.
 
 ## Step 2: separate privileges and origins
 
@@ -319,12 +317,8 @@ The split and the worker's key need nothing. The other two parts do:
 
 The tests are in `tests/gatewaySpawner.test.ts`, `tests/gatewaySandbox.test.ts`,
 `tests/gatewayEgress.test.ts`, `tests/gatewayHosts.test.ts` and
-`tests/gatewayWorkers.test.ts`. As in step 1, the ones about uids and the
-kernel run in the hosted image and are skipped on a developer's machine. One
-starts the image's own entry point as root and checks that the process
-listening is not root. Another starts a stand-in worker exactly as a real
-one is started and has it try to read a file anyone may read, write to
-`/tmp`, connect to a second port and reach a host that is not on the list.
+`tests/gatewayWorkers.test.ts`. As in step 1, none of them runs as root, and
+none confines a process on a real kernel.
 
 ## Step 3: make a stolen token worth little
 
@@ -464,9 +458,7 @@ The tests are in `tests/gatewayGithubApp.test.ts`,
 `tests/gatewayWorkerGithub.test.ts`. One starts the real app as a worker
 with no GitHub token of any kind and has it open a repository on a stand-in
 GitHub that lets in the hour's token only; in the hosted image that worker
-is also confined as in step 2. Another, in the hosted image only, has the
-gateway's uid listen in the folder the spawner made and asks as the worker's
-uid, as another worker's, and as root.
+is also confined as in step 2.
 
 ## Alternatives held back
 

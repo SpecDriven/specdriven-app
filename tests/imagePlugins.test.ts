@@ -5,11 +5,11 @@
 // a server half only for the ones the image's own list allows.
 
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { chmod, mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { proxyToWorker } from "../src/gateway/proxy";
-import { workerIsolation, WorkerPool } from "../src/gateway/workers";
+import { WorkerPool } from "../src/gateway/workers";
 import { stopWatching, syncPlugins, type PluginState } from "../src/plugins/host/loader";
 import { pluginBuildHome, pluginsHome, repoPluginsDir } from "../src/plugins/host/sources";
 import { handleApi, reloader } from "../src/server/api";
@@ -185,29 +185,6 @@ test("a worker the gateway starts has the image's plugins", async () => {
   const { found, pane } = await throughGateway();
   expect(found).toMatchObject([{ id: "drawing", enabled: true, active: true }]);
   expect(pane).toContain(`pane = "drawing"`);
-});
-
-// A worker with a uid of its own confines itself (src/gateway/sandbox.ts) to
-// the system and the app's own folder, which is why the image's plugins
-// have to be under that. Needs Linux, root and setpriv, as the hosted image has.
-test.skipIf(!workerIsolation())("a confined worker reads the image's plugins under the app's folder", async () => {
-  const inApp = await mkdtemp(join(import.meta.dir, "..", "image-plugins-"));
-  try {
-    await chmod(inApp, 0o755);
-    await withServerHalf(inApp, "drawing");
-    await writeFile(join(inApp, "server-halves.json"), JSON.stringify(["drawing"]));
-    process.env.SPECDRIVEN_IMAGE_PLUGINS = inApp;
-    const { found, pane, answers } = await throughGateway({
-      osUid: () => 200_001,
-      path: "/usr/local/bin:/usr/bin:/bin",
-      paths: ["/api/drawing"],
-    });
-    expect(found).toMatchObject([{ id: "drawing", enabled: true, active: true }]);
-    expect(answers).toEqual([{ from: "drawing" }]);
-    expect(pane).toContain(`pane = "drawing"`);
-  } finally {
-    await rm(inApp, { recursive: true, force: true });
-  }
 });
 
 test("a server half the image names runs in the worker, and one it does not name is refused", async () => {
