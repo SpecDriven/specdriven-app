@@ -1,7 +1,8 @@
 // The special folders' shared host code (specs/app/roadmap.feature.md,
 // specs/app/tasks.feature.md, specs/app/engineering-notebook.feature.md) —
-// not a plugin itself. The roadmap, tasks and notebook plugins
-// (src/plugins/builtin/<folder>/host.ts) each register their routes from
+// not a plugin itself. The notebook (src/plugins/builtin/notebook/host.ts)
+// and the marketplace's `roadmap` and `tasks` plugins, which take it from the
+// SDK (`pageFolderHost`), each register their routes from
 // the groups below, parameterized by the folder's PageFolder descriptor
 // (src/server/pages.ts), and add what only they have: a task's estimate, an
 // entry's date, author, kind and supersession. The routes exist only while

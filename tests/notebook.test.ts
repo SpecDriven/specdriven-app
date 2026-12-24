@@ -39,6 +39,7 @@ import {
 } from "../src/server/notebook";
 import { git, stopServers, twoClones } from "./helpers/fixtures";
 import { installFakeGit } from "./helpers/fakeGit";
+import { withPageFolder } from "./helpers/pageFolder";
 import { builtinManifests } from "../src/plugins/builtin/manifests";
 import { readProfile } from "../src/plugins/profile";
 
@@ -87,10 +88,10 @@ test("a sync tick never creates the notebook folder", async () => {
     await syncDataDir(root);
     expect(await exists(join(root, NOTEBOOK_FOLDER))).toBe(false);
     // Even with every folder's plugin mounted, the notebook is not made.
-    await syncPlugins({ tasks: true, notebook: true });
-    await syncDataDir(root);
+    await syncPlugins({ notebook: true });
+    await withPageFolder("tasks", () => syncDataDir(root));
   } finally {
-    await syncPlugins({ tasks: false });
+    await syncPlugins({ notebook: false });
     fakeGit.restore();
   }
   expect(await exists(join(root, NOTEBOOK_FOLDER))).toBe(false);

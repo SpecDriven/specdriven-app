@@ -34,7 +34,7 @@ import {
 } from "../src/server/pages";
 import { syncDataDir } from "../src/server/reload";
 import { writeState } from "../src/server/state";
-import { syncPlugins } from "../src/plugins/host/loader";
+import { withPageFolder } from "./helpers/pageFolder";
 import { dropPlacement, pageGroups, stepPlacement } from "../src/frontend/pages/pages";
 import type { PageListing } from "../src/server/pages";
 import { git, stopServers, twoClones } from "./helpers/fixtures";
@@ -288,39 +288,39 @@ test("the tasks routes list folders, move a task and manage a folder", async () 
     return { status: res.status, body: (await res.json()) as Record<string, unknown> };
   };
   try {
-    await writeState({ dataRepo: data, tasks: true }, root);
-    await syncPlugins({ tasks: true });
-    await seed(data);
+    await writeState({ dataRepo: data }, root);
+    await withPageFolder("tasks", async () => {
+      await seed(data);
 
-    expect((await call("POST", "/api/tasks-folders", { path: "Later" })).body).toEqual({
-      path: "tasks/later",
-    });
-    const moved = await call("POST", `/api/tasks/${encodeURIComponent("tasks/bravo.md")}/move`, {
-      folder: "tasks",
-      before: "tasks/alpha.md",
-    });
-    expect(moved.status).toBe(200);
-    const list = await call("GET", "/api/tasks");
-    expect((list.body.pages as PageListing[]).map((p) => p.fileName)).toEqual([
-      "tasks/bravo.md",
-      "tasks/alpha.md",
-      "tasks/charlie.md",
-    ]);
-    expect(list.body.folders).toEqual(["tasks/later"]);
-    expect((await call("POST", `/api/tasks/${encodeURIComponent("tasks/bravo.md")}/move`, {})).status).toBe(400);
+      expect((await call("POST", "/api/tasks-folders", { path: "Later" })).body).toEqual({
+        path: "tasks/later",
+      });
+      const moved = await call("POST", `/api/tasks/${encodeURIComponent("tasks/bravo.md")}/move`, {
+        folder: "tasks",
+        before: "tasks/alpha.md",
+      });
+      expect(moved.status).toBe(200);
+      const list = await call("GET", "/api/tasks");
+      expect((list.body.pages as PageListing[]).map((p) => p.fileName)).toEqual([
+        "tasks/bravo.md",
+        "tasks/alpha.md",
+        "tasks/charlie.md",
+      ]);
+      expect(list.body.folders).toEqual(["tasks/later"]);
+      expect((await call("POST", `/api/tasks/${encodeURIComponent("tasks/bravo.md")}/move`, {})).status).toBe(400);
 
-    const renamed = await call("POST", `/api/tasks-folders/${encodeURIComponent("tasks/later")}/rename`, {
-      name: "Someday",
+      const renamed = await call("POST", `/api/tasks-folders/${encodeURIComponent("tasks/later")}/rename`, {
+        name: "Someday",
+      });
+      expect(renamed.body.path).toBe("tasks/someday");
+      expect((await call("DELETE", `/api/tasks-folders/${encodeURIComponent("tasks/someday")}`)).body).toEqual({
+        message: "folder deleted",
+        pages: 0,
+      });
+      expect((await call("GET", "/api/tasks")).body.folders).toEqual([]);
     });
-    expect(renamed.body.path).toBe("tasks/someday");
-    expect((await call("DELETE", `/api/tasks-folders/${encodeURIComponent("tasks/someday")}`)).body).toEqual({
-      message: "folder deleted",
-      pages: 0,
-    });
-    expect((await call("GET", "/api/tasks")).body.folders).toEqual([]);
   } finally {
     reloader.stop();
-    await syncPlugins({ tasks: false });
     await rm(home, { recursive: true, force: true });
     for (const [name, value] of [
       ["SPECDRIVEN_ROOT", realRoot],

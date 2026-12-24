@@ -3,7 +3,7 @@
 // `**Estimate:** 1h 30m` — which the page parser (src/server/parser.ts)
 // reads and writes. Pure, so the browser reads it with the same code. What
 // proposes an estimate and what makes a calendar event of one are the tasks
-// plugin's (src/plugins/builtin/tasks).
+// plugin's, in the SpecDriven/plugins repository.
 
 /** The longest estimate a task can carry: a week, in minutes. */
 export const MAX_ESTIMATE_MINUTES = 7 * 24 * 60;

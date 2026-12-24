@@ -49,6 +49,7 @@ import {
   type Workspace,
 } from "../src/server/workspace";
 import { fakeProvider, type FakeSession } from "./helpers/fakeAgent";
+import { installFolderPlugin } from "./helpers/pageFolder";
 
 let root: string;
 let alpha: string;
@@ -94,6 +95,9 @@ afterEach(async () => {
   await syncPlugins({});
   for (const dispose of disposers.splice(0)) await dispose();
   await rm(root, { recursive: true, force: true });
+  // Nor listed: a look at the settings home finds no installed one.
+  await syncPlugins({ plugins: { enabled: [] } }, { sources: true, dataDir: null });
+  await syncPlugins({});
   for (const [name, value] of Object.entries(saved)) {
     if (value === undefined) delete process.env[name];
     else process.env[name] = value;
@@ -294,6 +298,7 @@ async function status(workspace: Workspace, path: string): Promise<number> {
 test("a plugin switched on for one open folder shows in that folder's window alone", async () => {
   const one = openWorkspace("1", { dataRepo: alpha });
   const two = openWorkspace("2", { dataRepo: beta });
+  await installFolderPlugin(join(root, "home"), "tasks");
   await applyStartupState();
   await syncedOnStart();
   expect((await api(one, "/api/state", "PUT", { plugins: { enabled: ["tasks"] } })).status).toBe(200);
@@ -310,6 +315,7 @@ test("a plugin switched on for one open folder shows in that folder's window alo
 test("a plugin's files are created in the folder that has it on, and in no other", async () => {
   const one = openWorkspace("1", { dataRepo: alpha });
   const two = openWorkspace("2", { dataRepo: beta });
+  await installFolderPlugin(join(root, "home"), "tasks");
   await applyStartupState();
   await syncedOnStart();
   expect((await api(one, "/api/state", "PUT", { plugins: { enabled: ["tasks"] } })).status).toBe(200);
@@ -323,6 +329,7 @@ test("a plugin's files are created in the folder that has it on, and in no other
 test("a plugin stays loaded while any open folder uses it", async () => {
   const one = openWorkspace("1", { dataRepo: alpha });
   const two = openWorkspace("2", { dataRepo: beta });
+  await installFolderPlugin(join(root, "home"), "tasks");
   await applyStartupState();
   await syncedOnStart();
   for (const window of [one, two]) {
@@ -339,6 +346,7 @@ test("a plugin stays loaded while any open folder uses it", async () => {
 test("a window that closes takes the plugins only its folder used with it", async () => {
   const one = openWorkspace("1", { dataRepo: alpha });
   const two = openWorkspace("2", { dataRepo: beta });
+  await installFolderPlugin(join(root, "home"), "tasks");
   await applyStartupState();
   await syncedOnStart();
   expect((await api(two, "/api/state", "PUT", { plugins: { enabled: ["tasks"] } })).status).toBe(200);
@@ -528,6 +536,7 @@ test("a plugin's routes and sync hooks are its own, and answer only where it is 
 test("each window is let through to its own folder's plugins, and a tick to its folder's", async () => {
   const one = openWorkspace("1", { dataRepo: alpha });
   const two = openWorkspace("2", { dataRepo: beta });
+  await installFolderPlugin(join(root, "home"), "tasks");
   await applyStartupState();
   await syncedOnStart();
   expect((await api(one, "/api/state", "PUT", { plugins: { enabled: ["tasks"] } })).status).toBe(200);

@@ -192,7 +192,8 @@ plugins in that folder and in no other.
   `server-halves.json` in the plugins' folder. A plugin that is not in that
   file is refused if its manifest names a server half, and its code is not
   run. The worker's own limits (uid, Landlock, seccomp, the proxy) are around
-  the plugin as they are around the app. The roadmap is named there.
+  the plugin as they are around the app. The roadmap and the
+  tasks are named there.
 - **The page treats them as before.** Their script comes from this host and
   runs under the policy above, as a built-in's does. Row 10 is no wider: a
   worker under attack could already answer a plugin's url with its own script.

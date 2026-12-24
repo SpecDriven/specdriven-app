@@ -170,7 +170,6 @@ test("Specs alone, and every other optional setting on except IntelliJ IDEA", as
     (state.plugins as { id: string; enabled: boolean; active: boolean }[]).map((p) => [p.id, p.enabled, p.active]),
   ).toEqual([
     ["specs", true, true],
-    ["tasks", false, false],
     ["notebook", false, false],
     ["github-issues", false, false],
     ["self-fix", false, false],

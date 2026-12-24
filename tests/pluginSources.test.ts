@@ -282,7 +282,7 @@ test("a manifest the app cannot accept is refused with the reason, and loads not
   await fixture(join(pluginsHome(), "future"), "future", { manifest: { api: "2" } });
   await fixture(join(pluginsHome(), "newer"), "newer", { manifest: { minAppVersion: "99.0.0" } });
   await fixture(join(pluginsHome(), "off"), "off", { manifest: { defaultEnabled: false } });
-  await fixture(join(pluginsHome(), "twin"), "tasks");
+  await fixture(join(pluginsHome(), "twin"), "notebook");
   await mkdir(join(pluginsHome(), "notaplugin"), { recursive: true });
   await writeFile(join(pluginsHome(), "broken", "package.json").replace("/broken/", "/"), "");
   const state: Record<string, unknown> = {};
@@ -295,8 +295,8 @@ test("a manifest the app cannot accept is refused with the reason, and loads not
   expect(row("off")).toMatchObject({ installed: true, enabled: false });
   expect((state.plugins as { seen: string[] }).seen).toEqual(["off"]);
   // A built-in's id is taken.
-  expect(row("tasks")).toMatchObject({ builtin: true, source: "builtin" });
-  expect(pluginStates().filter((p) => p.id === "tasks")).toHaveLength(1);
+  expect(row("notebook")).toMatchObject({ builtin: true, source: "builtin" });
+  expect(pluginStates().filter((p) => p.id === "notebook")).toHaveLength(1);
   expect(matchApi("GET", "/api/future")).toBeNull();
   expect(matchApi("GET", "/api/newer")).toBeNull();
   expect(row("notaplugin")).toBeUndefined();
