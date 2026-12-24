@@ -4,6 +4,13 @@ What changed in each release of SpecDriven, newest first. `bun run bump` writes
 each version's section from the pull requests merged since the version before
 it ([docs/releasing.md](docs/releasing.md)).
 
+## v0.1.346 — 2026-12-23
+
+- Tasks is a marketplace plugin, and no longer part of the app ([#617](https://github.com/SpecDriven/specdriven-app/pull/617))
+- GitHub issues is built on the plugin SDK alone, and its id is github-issues ([#616](https://github.com/SpecDriven/specdriven-app/pull/616))
+- Remove the tests that are skipped on a developer's machine ([#615](https://github.com/SpecDriven/specdriven-app/pull/615))
+- A plugin keeps its updates when the SpecDriven marketplace is renamed ([#614](https://github.com/SpecDriven/specdriven-app/pull/614))
+
 ## v0.1.345 — 2026-12-23
 
 - Links of every tool are one kind of link, and qTest leaves the app ([#613](https://github.com/SpecDriven/specdriven-app/pull/613))
