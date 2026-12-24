@@ -556,6 +556,24 @@ export function isDefaultMarketplace(entry: MarketplaceRef): boolean {
 }
 
 /**
+ * The marketplace an install record names, among the ones the settings list
+ * now. A record keeps the name the marketplace had when the plugin was
+ * installed, and the SpecDriven index goes by whatever name the settings
+ * give its url: under its own name in the record, it is found by the url.
+ */
+export function marketplaceOfRecord<M extends MarketplaceRef>(
+  record: Pick<InstallRecord, "marketplace">,
+  marketplaces: readonly M[],
+): M | undefined {
+  const named = marketplaces.find((m) => m.name === record.marketplace);
+  if (named) return named;
+  const source = permanent.find((m) => m.name === record.marketplace)?.source;
+  return source === undefined
+    ? undefined
+    : marketplaces.find((m) => normalizedSource(m.source) === normalizedSource(source));
+}
+
+/**
  * Compare two dotted versions numerically, part by part — `1.10.0` is newer
  * than `1.9.2`; a pre-release (`1.2.0-beta`) sorts before its release; a
  * leading `v` is ignored. Negative when a < b, positive when a > b.
@@ -617,9 +635,10 @@ export function pluginUpdates(
   for (const plugin of installed) {
     const record = plugin.install;
     if (!record) continue;
-    const index = indexes.find((i) => i.entry.name === record.marketplace)?.index;
+    const entry = marketplaceOfRecord(record, indexes.map((i) => i.entry));
+    const index = indexes.find((i) => i.entry === entry)?.index;
     const row = index?.plugins.find((p) => p.name === record.name);
-    if (!row || indexRowRefusal(row)) continue;
+    if (!entry || !row || indexRowRefusal(row)) continue;
     const from = plugin.version || record.version || undefined;
     if (row.releasesError) continue;
     if (row.releases) {
@@ -632,7 +651,7 @@ export function pluginUpdates(
       out.push({
         id: plugin.id,
         displayName: plugin.displayName || plugin.id,
-        marketplace: record.marketplace,
+        marketplace: entry.name,
         ...(from ? { from } : {}),
         to: target.version,
       });
@@ -644,7 +663,7 @@ export function pluginUpdates(
     out.push({
       id: plugin.id,
       displayName: plugin.displayName || plugin.id,
-      marketplace: record.marketplace,
+      marketplace: entry.name,
       ...(from ? { from } : {}),
       to: (newer ? row.version : undefined) ?? row.ref!,
     });

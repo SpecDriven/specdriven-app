@@ -41,6 +41,7 @@ import {
   isDefaultMarketplace,
   isExperimental,
   marketplaceEntries,
+  marketplaceOfRecord,
   newestInstallable,
   pluginUpdates,
   type InstalledForUpdate,
@@ -216,9 +217,8 @@ export async function updateTooOldPlugins(state: State, deps: TooOldDeps = {}): 
   const updated: string[] = [];
   for (const { id, version, install } of old) {
     const why = pluginBelowMinimum(id, version);
-    const row = indexes
-      .find((i) => i.entry.name === install!.marketplace)
-      ?.index.plugins.find((p) => p.name === install!.name);
+    const entry = marketplaceOfRecord(install!, indexes.map((i) => i.entry));
+    const row = indexes.find((i) => i.entry === entry)?.index.plugins.find((p) => p.name === install!.name);
     const target = newestInstallable(row?.releases ?? [], appVersion);
     if (!target) {
       log(`${why}, and no marketplace here has one; ${id} stays off until the next start finds it`);

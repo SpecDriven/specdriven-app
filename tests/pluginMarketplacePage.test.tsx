@@ -50,6 +50,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { PluginMarketplace, newestOffered, switchPluginVersion, versionItems } from "../src/frontend/PluginMarketplace";
 import type { PluginStatus } from "../src/plugins/client/loader";
+import { setPermanentMarketplacesForTests } from "../src/plugins/marketplace";
 
 function click(el: Element) {
   const key = Object.keys(el).find((k) => k.startsWith("__reactProps$"))!;
@@ -254,6 +255,19 @@ describe("a released plugin's row", () => {
     await act(async () => click(buttonNamed(rowOf(fresh, "plain"), "Install")));
     await flush();
     expect(requests[0]!.body).toEqual({ marketplace: "local", name: "plain", step: "stage" });
+  });
+
+  test("a plugin installed while the marketplace had another name is still shown as installed, with its update", async () => {
+    setPermanentMarketplacesForTests([{ name: "specdriven", source: "https://example.test/plugins" }]);
+    try {
+      const container = await mount([installed("1.0.0", { marketplace: "specdriven" })]);
+      const row = rowOf(container, "hello");
+      expect(chip(row).textContent).toBe("v1.0.0");
+      expect(buttonLabels(row).some((l) => l?.startsWith("Update"))).toBe(true);
+      expect(buttonLabels(row)).not.toContain("Install");
+    } finally {
+      setPermanentMarketplacesForTests([]);
+    }
   });
 
   test("an installed plugin switches to the version picked at once; held, it says so and Update names where it goes", async () => {

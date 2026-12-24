@@ -42,6 +42,7 @@ import {
   isPrerelease,
   marketplaceEntries,
   marketplaceNameFor,
+  marketplaceOfRecord,
   newestInstallable,
   parseMarketplaceIndex,
   parseReleases,
@@ -659,7 +660,7 @@ export async function updatePlugin(
     if (!known.install) throw new Error(`${id} was not installed from a marketplace`);
     await assertUnderHome(known.dir);
     const record = known.install;
-    const entry = entries.find((m) => m.name === record.marketplace);
+    const entry = marketplaceOfRecord(record, entries);
     if (!entry) throw new Error(`the marketplace "${record.marketplace}" is no longer configured`);
     const asked = opts.version;
     // A version this machine already has the zip of needs no pull.
@@ -708,6 +709,8 @@ export async function updatePlugin(
     const previous = previousOf(before, version, kept);
     const next: InstallRecord = {
       ...carried,
+      // The name the settings give it now, when it was renamed since.
+      marketplace: entry.name,
       source: row.source,
       ...(row.ref ? { ref: row.ref } : {}),
       ...(version ? { version } : {}),
