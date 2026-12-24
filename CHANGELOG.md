@@ -4,6 +4,11 @@ What changed in each release of SpecDriven, newest first. `bun run bump` writes
 each version's section from the pull requests merged since the version before
 it ([docs/releasing.md](docs/releasing.md)).
 
+## v0.1.345 — 2026-12-23
+
+- Links of every tool are one kind of link, and qTest leaves the app ([#613](https://github.com/SpecDriven/specdriven-app/pull/613))
+- `bun run test` runs the test files in parallel, on half the cores ([#612](https://github.com/SpecDriven/specdriven-app/pull/612))
+
 ## v0.1.344 — 2026-12-23
 
 - A plugin can take a tool's links as its own ([#611](https://github.com/SpecDriven/specdriven-app/pull/611))
