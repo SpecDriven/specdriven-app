@@ -51,7 +51,7 @@ import { FONT_SCALES, applyFontScale, stepFontScale, useFontScale } from "./font
 import { entityFields, useEntityFields } from "./entityFields";
 import { SourceEditor } from "./SourceEditor";
 import type { TextSurface } from "./SourceEditor";
-import { isOpenLinkClick, openWebLink, webLinkAt } from "./weblinks";
+import { openWebLink, webLinkAt } from "./weblinks";
 import { FindBar } from "./find/FindBar";
 import { findMatches, firstFrom } from "./find/findText";
 import { useFind, useFindInDom } from "./find/useFind";

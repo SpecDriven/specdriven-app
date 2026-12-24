@@ -1142,7 +1142,7 @@ export function SpecsSidebar(props: SpecsSidebarProps) {
           not a kind of session. */
       actions={!locked && (<>
         <Tooltip label={selectedFolder ? `New folder in "${selectedFolder}"` : "New folder"}>
-          <button type="button" className="ibtn" aria-label="New folder" onClick={createFolder}>
+          <button type="button" className="ibtn" aria-label="New folder" onClick={() => void createFolder()}>
             <NewFolderIcon size={15} />
           </button>
         </Tooltip>
@@ -1150,7 +1150,7 @@ export function SpecsSidebar(props: SpecsSidebarProps) {
           label={selectedFolder ? `New feature in "${selectedFolder}"` : "New feature"}
           keys="c"
         >
-          <button type="button" className="ibtn" aria-label="New feature" onClick={createFeature}>
+          <button type="button" className="ibtn" aria-label="New feature" onClick={() => void createFeature()}>
             <NewFeatureIcon size={15} />
           </button>
         </Tooltip>

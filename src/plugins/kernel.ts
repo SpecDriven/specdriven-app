@@ -15,15 +15,12 @@
 export type Disposer = () => void | Promise<void>;
 
 /** Declaration-merged by whoever provides a service (`ctx.<key>`). */
-// eslint-disable-next-line @typescript-eslint/no-empty-object-type
 export interface Services {}
 
 /** Declaration-merged by whoever emits an event; the listener type drives
     the typing of `emit`, `serial`, `parallel` and `bail`. */
-// eslint-disable-next-line @typescript-eslint/no-empty-object-type
 export interface Events {}
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Listener = (...args: any[]) => any;
 type ServiceKey = keyof Services & string;
 type EventKey = keyof Events & string;

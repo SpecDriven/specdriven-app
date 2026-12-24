@@ -896,7 +896,7 @@ if (!app.requestSingleInstanceLock()) {
   // launch; macOS sends open-url to the running instance instead.
   app.on("second-instance", (_event, argv) => links.secondLaunch(argv));
 
-  app.whenReady().then(async () => {
+  void app.whenReady().then(async () => {
     // The renderer only ever loads local content; the one browser
     // permission it needs is writing "Copy link" urls to the clipboard.
     session.defaultSession.setPermissionRequestHandler((_wc, permission, respond) => {

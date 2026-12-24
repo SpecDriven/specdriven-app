@@ -62,13 +62,14 @@ function remembered<T>(ask: () => Promise<{ value: T; stopped?: boolean }>) {
   let asking = 0;
 
   const askAgainLater = (mine: number) => {
-    retry = setTimeout(async () => {
+    const askAgain = async () => {
       retry = null;
       const next = await ask();
       if (mine !== asking) return;
       if (next.stopped) askAgainLater(mine);
       else answer = Promise.resolve(next.value);
-    }, gitTimeouts().retryMs);
+    };
+    retry = setTimeout(() => void askAgain(), gitTimeouts().retryMs);
     retry.unref?.();
   };
 

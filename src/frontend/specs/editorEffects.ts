@@ -66,12 +66,13 @@ export function useEditorEffects(deps: EditorEffectsDeps) {
     // A plugin's link field is new with each pane, and says itself what is
     // wrong with it: only the pane's end clears that.
     if (!editingOpen) setLinkFieldProblems({});
-  }, [editingOpen]);
+  }, [editingOpen, testLookup]);
 
   // The ticket-link field opens showing the scenario's ticket in the tool
   // Settings names, if any — which may be read only after the pane is open.
   useEffect(() => {
     setLinkDraft(linkDraftOf(scenarioTicket(editing?.scenario.links, projectManagementTool)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- what is typed in the field stays when the links are saved
   }, [editingOpen, projectManagementTool]);
 
   // The tree reads the open feature's scenarios from its live state, every
@@ -97,6 +98,7 @@ export function useEditorEffects(deps: EditorEffectsDeps) {
     // The delete that closed the dialog may still be in flight, but with no
     // dialog open there is no tick for the flag to hold back.
     deletingScenario.current = false;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the scenario as the pane opened with it, not as typed since
   }, [editingOpen]);
 
   // A scenario deep link honored above left its scenario here: open its page
@@ -131,7 +133,7 @@ export function useEditorEffects(deps: EditorEffectsDeps) {
         if (prev.has(selected)) return prev;
         return new Set(prev).add(selected);
       });
-  }, [selected, paneKey]);
+  }, [selected, paneKey, revealPending]);
 
   // After every commit: the pending reveal scrolls the tree's highlighted
   // row — the open scenario's while a pane is open, else the feature's —
@@ -156,8 +158,8 @@ export function useEditorEffects(deps: EditorEffectsDeps) {
   // request is pending — opening a hit closes the previous pane first, and
   // the request above is what carries the new terms in.
   useEffect(() => {
-    if (editing === null && paneRequest === null) setSearchTerms(null);
-  }, [editing === null, paneRequest]);
+    if (!editingOpen && paneRequest === null) setSearchTerms(null);
+  }, [editingOpen, paneRequest]);
 
   // A "Save was blocked" message stops applying the moment the tests widgets
   // change — typing, adding, or opening/closing an ✎ row.
@@ -181,7 +183,7 @@ export function useEditorEffects(deps: EditorEffectsDeps) {
   useEffect(() => {
     if (selectedScenario !== null)
       scenarioRefs.current[selectedScenario]?.scrollIntoView({ block: "nearest" });
-  }, [selectedScenario, editingOpen]);
+  }, [selectedScenario, editingOpen, scenarioRefs]);
   return {
     editingOpen,
     paneScenario,

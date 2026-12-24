@@ -63,7 +63,7 @@ import {
   addressNote,
   answeredBy,
   offeredFor,
-  useProblem,
+  hasUseProblem,
   firstThatAnswers,
   followsDefault,
   serverLine,
@@ -199,8 +199,8 @@ describe("Settings → AI", () => {
   test("a use answered only by its own pick says what is done without one, and offers only what can answer it", () => {
     const unset = { resolved: null, unpicked: "Claude Code's own sign-in" };
     expect(answeredBy(unset)).toBe("Not set — Claude Code's own sign-in");
-    expect(useProblem(unset)).toBe(false);
-    expect(useProblem({ resolved: null, problem: "Codex is no Anthropic API server" })).toBe(true);
+    expect(hasUseProblem(unset)).toBe(false);
+    expect(hasUseProblem({ resolved: null, problem: "Codex is no Anthropic API server" })).toBe(true);
     const proxy = { id: "endpoint:proxy", label: "Proxy", kind: "endpoint" as const, available: true, capabilities: { schema: true, tools: true, anthropic: true } };
     const all = [connection("claude", "Claude", true), connection("codex", "Codex", true), proxy];
     const code = { needs: ["anthropic" as const], unpicked: "Claude Code's own sign-in", override: null };

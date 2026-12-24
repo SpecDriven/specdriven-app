@@ -44,7 +44,7 @@ import {
 } from "./state";
 import type { SpecDrivenState } from "./state";
 import { upgradeSettingsFile } from "./settingsUpgrade";
-import { onePerRepo, sameRepoAs } from "./sameRepo";
+import { onePerRepo } from "./sameRepo";
 import { dataRepoDir, ensureDataRepoFolder, MissingDataRepoError, parseGitHubUrl, resolveDataRepo } from "./repo";
 import { folderKind, initSpecFolder, setUpSpecFolder, specsSetUpRefusal } from "./folderKind";
 import { isDemoMode, reseedDemo } from "./demo";
@@ -167,7 +167,6 @@ import {
   checkRefs,
   claudeDesktopAvailable,
   launchDesktopSession,
-  SESSION_TITLE_MAX,
   sessionsDirectory,
   sessionWorkDir,
 } from "./agent";

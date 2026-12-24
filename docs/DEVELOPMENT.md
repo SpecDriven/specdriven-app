@@ -45,8 +45,8 @@ and the code and its tests point back at it.
 3. **Cover it with a test that names the same spec.** Each test file opens
    with a comment citing the spec it automates; assertions follow the
    scenarios.
-4. **Run `bun run test`** — the suite is fast and expected to be green before
-   commit.
+4. **Run `bun run test`, `bun run typecheck` and `bun run lint`** — the suite is
+   fast, and all three are expected to be green before commit; CI runs them too.
 5. **Commit with the spec in the subject** when a change is driven by one:
    `feat: links to automated tests per scenario (specs/editor/traceability.feature.md)`.
 

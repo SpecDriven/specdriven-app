@@ -64,6 +64,7 @@ export function createStore<S extends object>(initial: () => S): Store<S> {
         // Set between this render and the subscription: render again.
         if (state !== rendered) rerender();
         return subscribe(rerender);
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- one subscription for as long as the component is there
       }, []);
       return state;
     },

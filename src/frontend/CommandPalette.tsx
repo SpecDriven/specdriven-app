@@ -114,7 +114,7 @@ export function CommandPalette({
     }
     const controller = new AbortController();
     setLoading(true);
-    const timer = window.setTimeout(async () => {
+    const search = async () => {
       try {
         setFound(await resolve(q, controller.signal));
         setError(null);
@@ -124,7 +124,8 @@ export function CommandPalette({
       } finally {
         if (!controller.signal.aborted) setLoading(false);
       }
-    }, 150);
+    };
+    const timer = window.setTimeout(() => void search(), 150);
     return () => {
       window.clearTimeout(timer);
       controller.abort();

@@ -48,7 +48,6 @@ import { listKeyDown, useRevealActive } from "../sidebarList";
 import { EntryKindGlyph, dayOf, entryGroups, entryKindOf } from "../notebook";
 import { SidebarRow } from "../SidebarRow";
 import { createPromiseQueue } from "../promiseQueue";
-import { shareUrl } from "../shareLink";
 import { cleanLine } from "../../server/text";
 import {
   dropPlacement,

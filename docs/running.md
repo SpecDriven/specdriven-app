@@ -28,6 +28,7 @@ bun run demo           # public self-resetting demo, see deployment-modes.md
 bun run dev:hosted     # multi-user gateway, see deployment-modes.md
 bun run test           # the test suite, on half the cores
 bun run typecheck      # tsc --noEmit
+bun run lint           # ESLint: lost promises, stale React effects, unused names
 ```
 
 The server listens on <http://localhost:3000>, loopback only; set `PORT` to

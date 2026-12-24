@@ -421,7 +421,7 @@ export function useSpecs(deps: SpecsShell) {
    * — and no feature is open.
    */
   const leaveFeature = () => {
-    editorRef.current.close();
+    void editorRef.current.close();
     setSelected(null);
     setFeature(null);
     setSelectedScenario(null);

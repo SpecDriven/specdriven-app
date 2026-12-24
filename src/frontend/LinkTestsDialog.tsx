@@ -91,6 +91,7 @@ export function LinkTestsDialog({
     return () => {
       live = false;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the choices are read once, as the dialog opens
   }, []);
 
   const chosenRepo = choices?.repos.find((r) => r.dir === repo) ?? null;

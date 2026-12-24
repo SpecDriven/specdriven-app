@@ -1115,19 +1115,9 @@ export function App() {
   // The tree's own state (src/frontend/specs/treeState.ts): folds, outlines,
   // the folder picked, drags, the row menu, scenario picks and the filter.
   const {
-    collapsed,
-    outlined,
     selectedFolder,
-    dragging,
     treePicks,
     treeMenu,
-    dropTarget,
-    featureDropAt,
-    scenarioDrag,
-    scenarioDropAt,
-    scenarioDropInto,
-    folderDrag,
-    folderDropAt,
     filter,
     filterMenuOpen,
   } = useTreeState();
@@ -1613,6 +1603,7 @@ export function App() {
       booting.current = false;
       setLoading(false);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- boot reads the entry url, once; openFromLocation is new with every render
   }, [loadFeatures, loadReadme]);
 
   useEffect(() => {
@@ -2638,7 +2629,7 @@ export function App() {
     readOnlyAnnounced.current.add(dataDir);
     storeReadOnlyAnnounced(readOnlyAnnounced.current);
     setReadOnlyDialogOpen(true);
-  }, [repoReadOnly, dataDir, modalOpen, repoAccessFor]);
+  }, [repoReadOnly, dataDir, dataRepo, modalOpen, repoAccessFor]);
   const checkRepoAccessAgain = async (): Promise<RepoReadOnly | null> => {
     try {
       const res = await fetch("/api/repo-access", { method: "POST" });
@@ -2948,7 +2939,7 @@ export function App() {
     setSessionNotice(`Building the prompt for "${name}"…`);
     try {
       const outcome = await started;
-      setSessionNotice(<ClaudeWebNote outcome={outcome} desktop={env.desktop} onCopy={copyClaudeWebPrompt} />);
+      setSessionNotice(<ClaudeWebNote outcome={outcome} desktop={env.desktop} onCopy={(prompt) => void copyClaudeWebPrompt(prompt)} />);
       // A prompt that went nowhere leaves the selection to try again with.
       if (outcome.kind !== "copy") setSpecSelection(new Map());
     } catch (e) {
@@ -2970,7 +2961,7 @@ export function App() {
       <ClaudeWebNote
         outcome={{ kind: "link", url: CLAUDE_CODE_WEB_URL, paste: true }}
         desktop={claudeWebEnv(navigator.userAgent).desktop}
-        onCopy={copyClaudeWebPrompt}
+        onCopy={(prompt) => void copyClaudeWebPrompt(prompt)}
       />,
     );
     setSpecSelection(new Map());
@@ -3402,7 +3393,7 @@ export function App() {
   useEffect(() => {
     if (!webConnecting) return;
     let stopped = false;
-    const id = setInterval(async () => {
+    const poll = async () => {
       const res = await fetch("/api/auth/github/web/poll", { method: "POST" });
       const data = await res.json();
       if (stopped) return;
@@ -3422,17 +3413,20 @@ export function App() {
         setWebConnecting(false);
         setAuthStatus("The sign-in expired — try again.");
       }
-    }, 2000);
+    };
+    // The server out of reach for a moment: the next poll asks again.
+    const id = setInterval(() => void poll().catch(() => {}), 2000);
     return () => {
       stopped = true;
       clearInterval(id);
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- refreshUser is new with every render, which would restart the timer
   }, [webConnecting]);
 
   useEffect(() => {
     if (!deviceFlow) return;
     let stopped = false;
-    const id = setInterval(async () => {
+    const poll = async () => {
       const res = await fetch("/api/auth/github/poll", { method: "POST" });
       const data = await res.json();
       if (stopped) return;
@@ -3452,11 +3446,14 @@ export function App() {
         setDeviceFlow(null);
         setAuthStatus("The sign-in code expired — try again.");
       }
-    }, deviceFlow.interval * 1000);
+    };
+    // The server out of reach for a moment: the next poll asks again.
+    const id = setInterval(() => void poll().catch(() => {}), deviceFlow.interval * 1000);
     return () => {
       stopped = true;
       clearInterval(id);
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- refreshUser is new with every render, which would restart the timer
   }, [deviceFlow]);
 
   // Settings save themselves the moment a control changes (macOS style —
@@ -3868,9 +3865,10 @@ export function App() {
   // page, say), the scenario editor — and when the window grows back into
   // two panes.
   const pluginViewKey = pluginView && activeTab ? activeTab.route.key(pluginView.view) : null;
+  const scenarioOpen = editing !== null;
   useEffect(() => {
     setDrawerOpen(false);
-  }, [compact, selected, pluginViewKey, editing !== null]);
+  }, [compact, selected, pluginViewKey, scenarioOpen]);
   // ESC closes whatever is on top (specs/ui/ui.feature.md "Dialogs"): a dialog;
   // then the editor pane — its way back, leaving the scenario autosaved
   // (specs/editor/spec-editor.feature.md "Spec editor pane") — unless the
@@ -4696,6 +4694,18 @@ export function App() {
       </main>
     );
 
+  const checkOutdatedAgain = async () => {
+    setCheckingOutdated(true);
+    try {
+      // One sync tick re-reads the marker after a pull; boot then
+      // reports the verdict and, if it cleared, loads the folder.
+      await fetch("/api/reload", { method: "POST" }).catch(() => {});
+      await boot();
+    } finally {
+      setCheckingOutdated(false);
+    }
+  };
+
   // specs/app/data-format.feature.md: the folder holds data a newer app
   // wrote; nothing else is shown until the user updates.
   if (outdated && !needsRepo)
@@ -4704,17 +4714,7 @@ export function App() {
         appVersion={appVersion}
         minAppVersion={outdated.minAppVersion}
         checking={checkingOutdated}
-        onCheckAgain={async () => {
-          setCheckingOutdated(true);
-          try {
-            // One sync tick re-reads the marker after a pull; boot then
-            // reports the verdict and, if it cleared, loads the folder.
-            await fetch("/api/reload", { method: "POST" }).catch(() => {});
-            await boot();
-          } finally {
-            setCheckingOutdated(false);
-          }
-        }}
+        onCheckAgain={() => void checkOutdatedAgain()}
       />
     );
 
@@ -5126,7 +5126,7 @@ export function App() {
                 Signed in as <strong>{auth.login}</strong>
                 {auth.host && auth.host !== GITHUB_HOST ? <> on {auth.host}</> : null}
               </span>
-              <button className="secondary" onClick={signOutGitHub}>
+              <button className="secondary" onClick={() => void signOutGitHub()}>
                 Sign out
               </button>
             </div>
@@ -5150,7 +5150,7 @@ export function App() {
                 Signed in as <strong>{auth.login}</strong>
                 {auth.host && auth.host !== GITHUB_HOST ? <> on {auth.host}</> : null}
               </span>
-              <button className="secondary" onClick={signOutGitHub}>
+              <button className="secondary" onClick={() => void signOutGitHub()}>
                 Sign out
               </button>
             </div>
@@ -5179,11 +5179,11 @@ export function App() {
               {/* Browser OAuth needs an http(s) callback; the desktop
                   app:// pages offer the device code only. */}
               {canConnectViaBrowser && (
-                <button className="secondary" onClick={connectGitHub}>
+                <button className="secondary" onClick={() => void connectGitHub()}>
                   Connect to GitHub
                 </button>
               )}
-              <button className={canConnectViaBrowser ? "link" : "secondary"} onClick={startSignIn}>
+              <button className={canConnectViaBrowser ? "link" : "secondary"} onClick={() => void startSignIn()}>
                 {canConnectViaBrowser ? "Use a device code instead" : "Sign in with GitHub"}
               </button>
             </div>
@@ -7078,7 +7078,7 @@ export function App() {
                   <dt>Settings file</dt>
                   <dd className="user-info-settings-file">
                     <code>~/.specdriven/settings.yaml</code>
-                    <button type="button" className="btn btn-secondary" onClick={openSettingsFile}>
+                    <button type="button" className="btn btn-secondary" onClick={() => void openSettingsFile()}>
                       View settings file…
                     </button>
                   </dd>

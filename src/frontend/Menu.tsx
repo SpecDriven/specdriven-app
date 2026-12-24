@@ -85,10 +85,12 @@ export function Menu({
       const back = opener.current;
       const active = document.activeElement;
       // Give focus back to the trigger unless the user has moved on.
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- the menu as it is now, at the close
+      const inMenu = ref.current?.contains(active) === true;
       if (
         back instanceof HTMLElement &&
         back.isConnected &&
-        (active === null || active === document.body || ref.current?.contains(active))
+        (active === null || active === document.body || inMenu)
       ) {
         back.focus();
       }

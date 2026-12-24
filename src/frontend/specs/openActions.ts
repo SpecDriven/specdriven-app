@@ -63,7 +63,7 @@ export function useOpenFeatureActions(deps: OpenFeatureActionsDeps) {
       // it belongs to with a synchronous setFeature, which the feature opened
       // here must land on top of, not under. And not before the fetch, or
       // the old feature page would show for the duration of the request.
-      editorRef.current.close();
+      void editorRef.current.close();
       // A move / rename-file sealed the editors so the close above could not
       // PUT the retired path after git-mv. This is a live feature again.
       unsealFeatureEditors();

@@ -331,7 +331,7 @@ export function useScenarioOps(deps: ScenarioOpsDeps) {
    */
   const backToFeature = () => {
     if (!editing || !feature) {
-      closeEditor();
+      void closeEditor();
       return;
     }
     const s = { ...editing.scenario, version: draftVersion };

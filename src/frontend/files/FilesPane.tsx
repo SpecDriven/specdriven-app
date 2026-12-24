@@ -331,7 +331,7 @@ function MarkdownPreview({
             (target) => filesApi(`/image?path=${encodeURIComponent(target)}`),
           ),
       }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- a tab's urls are the same from render to render
+    // A tab's urls are the same from render to render
     [path, text, hrefOf],
   );
   // A link to a file of the repository opens it here, not in a new window

@@ -446,7 +446,6 @@ export const SourceEditor = forwardRef<TextSurface, SourceEditorProps>(function 
   useEffect(() => {
     const v = view.current;
     if (v) showFind(v, findQuery === null ? null : { query: findQuery, index: findIndex });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [findQuery, findIndex, termsKey, placeholder, readOnly]);
 
   useEffect(() => {

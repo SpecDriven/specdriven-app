@@ -73,7 +73,7 @@ export function PullRequestField({
       return;
     }
     setHint("Reading the pull request from GitHub…");
-    const timer = setTimeout(async () => {
+    const look = async () => {
       try {
         const res = await fetch(`/api/pull-request?url=${encodeURIComponent(url.trim())}`);
         if (serial !== lookup.current) return;
@@ -88,7 +88,8 @@ export function PullRequestField({
       } catch {
         if (serial === lookup.current) setHint("Could not reach the server to read the title.");
       }
-    }, 300);
+    };
+    const timer = setTimeout(() => void look(), 300);
     return () => clearTimeout(timer);
   }, [url]);
 

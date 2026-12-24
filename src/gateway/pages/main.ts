@@ -33,8 +33,7 @@ function show(node: Element | null, text: string | null): void {
 
 /** Wire a form: collect its fields, run `submit`, show its error or notice. */
 function onSubmit(form: HTMLFormElement, submit: (fields: Record<string, string>) => Promise<string | void>): void {
-  form.addEventListener("submit", async (e) => {
-    e.preventDefault();
+  const send = async () => {
     const button = form.querySelector<HTMLButtonElement>('button[type="submit"]');
     show(form.querySelector(".error"), null);
     show(form.querySelector(".notice"), null);
@@ -50,7 +49,16 @@ function onSubmit(form: HTMLFormElement, submit: (fields: Record<string, string>
     } finally {
       if (button) button.disabled = false;
     }
+  };
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    void send();
   });
+}
+
+/** Wire a button to what it does. */
+function onClick(selector: string, run: () => Promise<void>): void {
+  el(selector).addEventListener("click", () => void run());
 }
 
 /** How a trip to GitHub and back ended badly, as the account page says it (src/gateway/server.ts). */
@@ -130,7 +138,7 @@ const pages: Record<string, () => void> = {
       location.assign("/login?next=/account");
       return;
     }
-    el("#sign-out").addEventListener("click", async () => {
+    onClick("#sign-out", async () => {
       await call("/auth/logout", "POST");
       location.assign("/login");
     });
@@ -148,7 +156,7 @@ const pages: Record<string, () => void> = {
       githubForm.reset();
       await refresh();
     });
-    el("#github-remove").addEventListener("click", async () => {
+    onClick("#github-remove", async () => {
       if (!confirm("Remove the GitHub token? SpecDriven stops syncing your specs until you add one again.")) return;
       await call("/auth/secrets/github", "DELETE");
       await refresh();
@@ -156,17 +164,17 @@ const pages: Record<string, () => void> = {
 
     // GitHub through the service's own app (src/gateway/githubApp.ts): the
     // way there and back is a page load, and how it ended comes back in the url.
-    el("#github-connect").addEventListener("click", async () => {
+    onClick("#github-connect", async () => {
       const { ok, data } = await call("/auth/github/connect", "POST", {});
       if (ok && typeof data.url === "string") location.assign(data.url);
       else show(el("#github-app-error"), errorOf(data));
     });
-    el("#github-disconnect").addEventListener("click", async () => {
+    onClick("#github-disconnect", async () => {
       if (!confirm("Disconnect GitHub? SpecDriven stops syncing your specs until you connect again.")) return;
       await call("/auth/github/link", "DELETE");
       await refresh();
     });
-    el("#github-old-remove").addEventListener("click", async () => {
+    onClick("#github-old-remove", async () => {
       await call("/auth/secrets/github", "DELETE");
       await refresh();
     });

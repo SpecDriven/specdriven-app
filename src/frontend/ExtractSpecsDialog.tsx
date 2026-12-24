@@ -347,13 +347,14 @@ export function ExtractSpecsDialog({
     if (started.current || initialAnalysis || !initialDir) return;
     started.current = true;
     void analyse(initialDir);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only what the dialog was opened on is read by itself
   }, []);
 
   // A regrouping takes an agent a while: asked for, then polled until it ends.
   useEffect(() => {
     if (!refining) return;
     let live = true;
-    const timer = setInterval(async () => {
+    const poll = async () => {
       try {
         const res = await fetch(`/api/extract/refine/${refining}`);
         const job = (await res.json()) as RefineJob & { error?: string };
@@ -370,7 +371,8 @@ export function ExtractSpecsDialog({
         setRefining(null);
         setError(NO_SERVER);
       }
-    }, 1500);
+    };
+    const timer = setInterval(() => void poll(), 1500);
     return () => {
       live = false;
       clearInterval(timer);
