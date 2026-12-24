@@ -3,8 +3,6 @@
 
 import type { Context, Plugin } from "../kernel";
 import type { PluginManifest } from "../manifest";
-import issues from "./github-issues/client";
-import { manifest as issuesManifest } from "./github-issues/manifest";
 import notebook from "./notebook/client";
 import { manifest as notebookManifest } from "./notebook/manifest";
 import project from "./project/client";
@@ -23,7 +21,6 @@ export const builtinClientPlugins: ClientPlugin[] = [
   { manifest: specsManifest, plugin: specs },
   // A special folder, from the shared page-folder factory.
   { manifest: notebookManifest, plugin: notebook as Plugin<Context> },
-  { manifest: issuesManifest, plugin: issues },
   { manifest: selfFixManifest, plugin: selfFix },
   // The folder's code repository, shown the way a code repository opened
   // directly is (src/frontend/files/).

@@ -171,7 +171,6 @@ test("Specs alone, and every other optional setting on except IntelliJ IDEA", as
   ).toEqual([
     ["specs", true, true],
     ["notebook", false, false],
-    ["github-issues", false, false],
     ["self-fix", false, false],
     ["project", false, false],
   ]);
@@ -324,11 +323,11 @@ test("GitHub sign-in routes refuse in demo mode", async () => {
 });
 
 // The Issues tab is the one place the demo does reach GitHub: it reads the
-// app's own public repo (src/server/demo.ts DEMO_ISSUES_REPO) so the tab has
-// real issues to show. Writes stay refused — a visitor is signed in to
-// nothing, so every one would be anonymous on someone else's repository.
-test("the demo tracks the app repo's issues and refuses every write", async () => {
-  await enable("github-issues");
+// app's own public repo (src/server/demoMode.ts DEMO_ISSUES_REPO) so the tab
+// has real issues to show. The tab, and its refusal of every write there, is
+// the github-issues plugin's.
+test("the demo tracks the app repo's issues", async () => {
+  await bootState();
   const { issuesRepo } = await (await api("/api/features")).json();
   expect(issuesRepo).toEqual({
     url: "https://github.com/SpecDriven/specdriven-app",
@@ -336,19 +335,6 @@ test("the demo tracks the app repo's issues and refuses every write", async () =
     owner: "SpecDriven",
     name: "specdriven-app",
   });
-
-  for (const [method, path] of [
-    ["POST", "/api/issues"],
-    ["PUT", "/api/issues/1"],
-    ["POST", "/api/issues/1/comments"],
-  ] as const) {
-    const res = await api(path, {
-      method,
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ title: "nope", body: "nope" }),
-    });
-    expect(`${method} ${path} → ${res.status}`).toBe(`${method} ${path} → 403`);
-  }
 });
 
 test("no native folder chooser — /api/choose-folder is 501", async () => {

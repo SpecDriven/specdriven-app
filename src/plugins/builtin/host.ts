@@ -6,8 +6,6 @@
 import type { Context, Plugin } from "../kernel";
 import type { PluginManifest } from "../manifest";
 import type { HostConfig } from "../host/loader";
-import issues from "./github-issues/host";
-import { manifest as issuesManifest } from "./github-issues/manifest";
 import notebook from "./notebook/host";
 import { manifest as notebookManifest } from "./notebook/manifest";
 import project from "./project/host";
@@ -41,7 +39,6 @@ export const builtinHostPlugins: HostPlugin[] = [
   { manifest: specsManifest, plugin: specs, hasData: hasSpecs },
   // A special folder, from the shared page-folder route groups.
   { manifest: notebookManifest, plugin: notebook, hasData: hasPages(NOTEBOOK) },
-  { manifest: issuesManifest, plugin: issues },
   { manifest: selfFixManifest, plugin: selfFix },
   // The folder's code repository: nothing of its own in the data folder.
   { manifest: projectManifest, plugin: project },

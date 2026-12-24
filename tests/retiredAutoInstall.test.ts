@@ -4,7 +4,7 @@
 // specs/jira-integration/jira-plugin.feature.md "An app that had Jira on
 // installs it from the marketplace", specs/external-links/confluence-wiki
 // .feature.md "An app that had Confluence on installs it from the
-// marketplace"): qTest, Jira, Confluence, Import specs, Tests, the Roadmap and Tasks left the app for the
+// marketplace"): qTest, Jira, Confluence, Import specs, Tests, the Roadmap, Tasks and GitHub issues left the app for the
 // marketplace, so an app that finds one on in a profile — a folder's list,
 // or `qtestLinks: true` / `jiraEnabled: true` / `confluenceEnabled: true`
 // from before plugins — and not installed installs it at start, once,
@@ -250,6 +250,22 @@ test("Tasks on from when they were built in are installed, and only there", asyn
   expect(await start({ tasks: true, plugins: { format: 2, repos: {} } })).toEqual(["tasks"]);
   expect(await start({ dataRepo: "/a", plugins: { format: 2, repos: { "/a": { enabled: ["specs"] } } } })).toEqual([]);
   expect(await start({ tasks: false })).toEqual([]);
+});
+
+test("GitHub issues on from when they were built in are installed, under the plugin's old id too, and only there", async () => {
+  const listed: MarketplacePlugin[] = [...rows, { name: "github-issues", source: "./plugins/github-issues", description: "Issues" }];
+  const start = async (state: Record<string, unknown>) => {
+    const f = fakes({ indexes: async () => [{ entry: market, plugins: listed }] });
+    return (await ensureRetiredPlugins(state, f.persist, f.deps)).installed;
+  };
+  // A folder's list from 0.1.346, one from before the plugin's id changed,
+  // and the switch from before plugins.
+  const inAnotherFolder = (id: string) => ({ dataRepo: "/a", plugins: { format: 2, repos: { "/b": { enabled: ["specs", id] } } } });
+  expect(await start(inAnotherFolder("github-issues"))).toEqual(["github-issues"]);
+  expect(await start(inAnotherFolder("issues"))).toEqual(["github-issues"]);
+  expect(await start({ issues: true, plugins: { format: 2, repos: {} } })).toEqual(["github-issues"]);
+  expect(await start(inAnotherFolder("notebook"))).toEqual([]);
+  expect(await start({ issues: false })).toEqual([]);
 });
 
 /** A built-in everyone had, gone to the marketplace. */

@@ -113,25 +113,6 @@ describe("matchApi", () => {
     expect(matchApi("GET", "/api/notebook/notebook%2Fx.md/kind")).toBeNull();
   });
 
-  // Test management (specs/app/tests.feature.md): one read of the
-  // whole module, and a write per entity.
-  // GitHub issues (specs/app/github-issues.feature.md): list and create,
-  // one issue read and edited, and its comments added to.
-  test("issue routes match by method", async () => {
-    // The module is a plugin: its routes exist while the switch mounts it.
-    await syncPlugins({ issues: false });
-    expect(matchApi("GET", "/api/issues")).toBeNull();
-    await syncPlugins({ issues: true });
-    expect(matchApi("GET", "/api/issues")).not.toBeNull();
-    expect(matchApi("POST", "/api/issues")).not.toBeNull();
-    expect(matchApi("DELETE", "/api/issues")).toBeNull();
-    expect(matchApi("GET", "/api/issues/12")!.params).toEqual({ number: "12" });
-    expect(matchApi("PUT", "/api/issues/12")!.params).toEqual({ number: "12" });
-    expect(matchApi("DELETE", "/api/issues/12")).toBeNull();
-    expect(matchApi("POST", "/api/issues/12/comments")!.params).toEqual({ number: "12" });
-    expect(matchApi("GET", "/api/issues/12/comments")).toBeNull();
-  });
-
   // Code gen session (specs/agents/claude.feature.md): the client posts the
   // session name and the selected specs.
   test("agent session route matches POST only", () => {

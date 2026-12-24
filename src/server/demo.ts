@@ -72,6 +72,8 @@ export const DEMO_MARKETPLACE_PLUGINS: readonly PreinstalledPlugin[] = [
   { marketplace: "specdriven", name: "roadmap", id: "roadmap" },
   // Tasks: the dataset has tasks for it, too.
   { marketplace: "specdriven", name: "tasks", id: "tasks" },
+  // GitHub issues: the app's own repository stands in for the dataset's.
+  { marketplace: "specdriven", name: "github-issues", id: "github-issues" },
   // Excalidraw: seen like the others, but it switches itself on in every
   // folder, so a visitor has the diagram button once it is in.
   { marketplace: "specdriven", name: "excalidraw", id: "excalidraw" },

@@ -29,17 +29,16 @@ import { pageFolderClient } from "../src/plugins/sdk/client";
 import { TASKS_TAB, withPageFolder } from "./helpers/pageFolder";
 
 afterEach(async () => {
-  await syncPlugins({ issues: false, models: false });
+  await syncPlugins({ models: false });
   await syncClientPlugins([]);
 });
 
-test("the GitHub issues switch mounts the plugin's routes and unmounts them again", async () => {
-  await syncPlugins({ issues: false });
-  expect(matchApi("GET", "/api/issues")).toBeNull();
-  expect(await handleApi(new Request("http://x/api/issues"))).toBeNull();
-  // The profile's entries first — Specs, a plugin like the others, and the
-  // notebook, on unless switched off — then the built-ins it leaves off, in
-  // load order.
+test("the notebook's switch mounts the plugin's routes and unmounts them again", async () => {
+  await syncPlugins({ notebook: false });
+  expect(matchApi("GET", "/api/notebook")).toBeNull();
+  expect(await handleApi(new Request("http://x/api/notebook"))).toBeNull();
+  // The profile's entries first — Specs, a plugin like the others — then the
+  // built-ins it leaves off, in load order.
   const row = (id: string, enabled: boolean) => {
     const m = builtinManifests.find((x) => x.id === id)!;
     return {
@@ -57,30 +56,28 @@ test("the GitHub issues switch mounts the plugin's routes and unmounts them agai
   };
   expect(pluginStates()).toEqual([
     row("specs", true),
-    row("notebook", true),
     row("self-fix", true),
-    row("github-issues", false),
+    row("notebook", false),
     row("project", false),
   ]);
   expect(pluginStates().map((p) => [p.displayName, p.description])).toEqual([
     ["Specs", "Features and their scenarios, in the folder tree"],
-    ["Engineering notebook", "A shared, dated log of observations and decisions"],
     ["Fix this app", "Describe a bug; a coding agent fixes the app's own source, and the app rebuilds and restarts into the fix"],
-    ["GitHub issues", "The code repo's GitHub issues on their own tab"],
+    ["Engineering notebook", "A shared, dated log of observations and decisions"],
     ["Project", "The code repository's files on their own tab, opened in the code editor"],
   ]);
 
-  await syncPlugins({ issues: true });
-  expect(matchApi("GET", "/api/issues")).not.toBeNull();
-  expect(pluginStates().find((p) => p.id === "github-issues")!.enabled).toBe(true);
+  await syncPlugins({ notebook: true });
+  expect(matchApi("GET", "/api/notebook")).not.toBeNull();
+  expect(pluginStates().find((p) => p.id === "notebook")!.enabled).toBe(true);
   // Core routes still come first, and are untouched by the mount.
   expect(matchApi("GET", "/api/state")).not.toBeNull();
   expect(matchApi("POST", "/api/tests/open-in-idea")).not.toBeNull();
 
-  await syncPlugins({ issues: false });
-  expect(matchApi("GET", "/api/issues")).toBeNull();
+  await syncPlugins({ notebook: false });
+  expect(matchApi("GET", "/api/notebook")).toBeNull();
   expect(matchApi("POST", "/api/tests/open-in-idea")).not.toBeNull();
-  expect(pluginStates().find((p) => p.id === "github-issues")!.enabled).toBe(false);
+  expect(pluginStates().find((p) => p.id === "notebook")!.enabled).toBe(false);
 });
 
 // The profile (specs/app/plugins.feature.md "The profile lists enabled
@@ -91,8 +88,8 @@ test("a settings file from before plugins is read as the matching profile", () =
   expect(readProfile({}, builtinManifests)).toEqual({ enabled: ["specs"], migrated: false });
   // The legacy switches, in load order whatever order the file had them in.
   expect(
-    readProfile({ issues: true, notebook: false, models: "yes" }, builtinManifests),
-  ).toEqual({ enabled: ["specs", "github-issues", "self-fix"], migrated: true });
+    readProfile({ issues: true, notebook: false, models: "yes" }, profileManifests),
+  ).toEqual({ enabled: ["specs", "self-fix", "github-issues"], migrated: true });
   // The list, once there, is the whole truth: order kept, legacy keys ignored,
   // an id nothing provides kept for Settings to report, junk dropped.
   const state: Record<string, unknown> = {
@@ -108,7 +105,6 @@ test("a settings file from before plugins is read as the matching profile", () =
   // What `GET /api/state` still reports for one release.
   expect(legacyFields(["project", "notebook"], builtinManifests)).toEqual({
     notebook: true,
-    issues: false,
   });
   // Writing the profile stores it for the open folder, drops the legacy
   // switches and keeps the section's other keys; the file then says its
@@ -119,10 +115,10 @@ test("a settings file from before plugins is read as the matching profile", () =
     notebook: false,
     plugins: { sources: [{ path: "/dev/jira" }] },
   };
-  expect(hasLegacyKeys(file, builtinManifests)).toBe(true);
+  expect(hasLegacyKeys(file, profileManifests)).toBe(true);
   // Written off, the two that switch themselves on are recorded as having
   // been on, so the next start leaves them off.
-  writeProfile(file, ["tasks", "roadmap"], builtinManifests);
+  writeProfile(file, ["tasks", "roadmap"], profileManifests);
   expect(file).toEqual({
     dataRepo: "/x",
     plugins: { sources: [{ path: "/dev/jira" }], repos: { "/x": { enabled: ["tasks", "roadmap"] } }, format: 2 },
@@ -154,7 +150,6 @@ test("the profile's order is the tab order, and an id nothing provides is report
     ["acme-jira", true, false, false],
     ["notebook", true, true, true],
     ["specs", false, false, true],
-    ["github-issues", false, false, true],
     ["project", false, false, true],
   ]);
   expect(pluginStates()[1]!.error).toMatch(/No installed plugin has this id/);
@@ -236,41 +231,6 @@ test("the browser loader registers the tab while the server says it is on", asyn
   }
 });
 
-test("the Issues tab registers only while the store knows a GitHub repo", async () => {
-  // The plugin's first list load is a fetch this test answers by hand: a
-  // data folder whose code repo is not on GitHub has no tab, and one whose
-  // code repo is gets it — with the tab following the store either way.
-  const realFetch = globalThis.fetch;
-  let answer: { status: number; body: unknown } = {
-    status: 404,
-    body: { error: "No GitHub code repo" },
-  };
-  globalThis.fetch = (async () => Response.json(answer.body, { status: answer.status })) as unknown as typeof fetch;
-  try {
-    await syncClientPlugins([{ id: "github-issues", enabled: true }]);
-    expect(tabs.list().map((t) => t.id)).toEqual([]);
-    expect(matchPluginRoute("/issues/12")).toBeNull();
-
-    // The data folder changes to one with a GitHub code repo.
-    answer = {
-      status: 200,
-      body: { repo: { owner: "acme", name: "app", url: "https://github.com/acme/app" }, state: "open", issues: [] },
-    };
-    await client.serial("data/changed");
-    expect(tabs.list().map((t) => t.id)).toEqual(["github-issues"]);
-    expect(matchPluginRoute("/issues/12")?.view).toEqual({ kind: "issue", number: 12 });
-
-    // And back to one without: the tab goes, the plugin stays mounted.
-    answer = { status: 404, body: { error: "No GitHub code repo" } };
-    await client.serial("data/changed");
-    expect(tabs.list()).toEqual([]);
-
-    await syncClientPlugins([]);
-  } finally {
-    globalThis.fetch = realFetch;
-  }
-});
-
 // Each data folder keeps its own plugins (specs/app/plugins.feature.md):
 // one folder may show Specs alone and another every plugin; a folder with
 // no list yet shows Specs alone.
@@ -324,22 +284,22 @@ test("an older device-wide list is copied to the folders the file knows", () => 
   expect(readProfile(file, builtinManifests).enabled).toEqual(["specs"]);
 
   const legacy: Record<string, unknown> = { dataRepo: "/a", recentDataRepos: ["/b"], issues: true };
-  expect(migrateProfile(legacy, builtinManifests)).toBe(true);
+  expect(migrateProfile(legacy, profileManifests)).toBe(true);
   expect(legacy).toEqual({
     dataRepo: "/a",
     recentDataRepos: ["/b"],
     plugins: {
       repos: {
-        "/a": { enabled: ["specs", "notebook", "github-issues", "self-fix"] },
-        "/b": { enabled: ["specs", "notebook", "github-issues", "self-fix"] },
+        "/a": { enabled: ["specs", "notebook", "self-fix", "github-issues"] },
+        "/b": { enabled: ["specs", "notebook", "self-fix", "github-issues"] },
       },
       format: 2,
     },
   });
   // No folder known yet: the list stays device-wide, the switches still go.
   const early: Record<string, unknown> = { issues: true };
-  expect(migrateProfile(early, builtinManifests)).toBe(true);
-  expect(early).toEqual({ plugins: { enabled: ["specs", "notebook", "github-issues", "self-fix"], format: 2 } });
+  expect(migrateProfile(early, profileManifests)).toBe(true);
+  expect(early).toEqual({ plugins: { enabled: ["specs", "notebook", "self-fix", "github-issues"], format: 2 } });
 });
 
 // An older file naming folders but holding no list and none of the switches
