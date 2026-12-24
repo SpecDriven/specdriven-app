@@ -4,6 +4,11 @@ What changed in each release of SpecDriven, newest first. `bun run bump` writes
 each version's section from the pull requests merged since the version before
 it ([docs/releasing.md](docs/releasing.md)).
 
+## v0.1.347 — 2026-12-23
+
+- GitHub issues is a marketplace plugin, and no longer part of the app ([#619](https://github.com/SpecDriven/specdriven-app/pull/619))
+- Lint the app's code with ESLint, in CI too ([#618](https://github.com/SpecDriven/specdriven-app/pull/618))
+
 ## v0.1.346 — 2026-12-23
 
 - Tasks is a marketplace plugin, and no longer part of the app ([#617](https://github.com/SpecDriven/specdriven-app/pull/617))
