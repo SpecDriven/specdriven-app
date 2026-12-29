@@ -84,6 +84,7 @@ export function useFeatureCommands(deps: FeatureCommandsDeps) {
           // document id, renaming rather than doubling — through the
           // conflict resolution.
           scenario: conflict?.scenario,
+          implemented: conflict?.as === "implemented",
         }),
       });
       const data = await res.json();

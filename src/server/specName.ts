@@ -13,7 +13,7 @@ export function cleanName(raw: string): string {
     .replace(/^#+\s*/, "")
     .replace(/^S\d+:\s*/i, "")
     .replace(/\s*@v\d+\b/gi, "")
-    .replace(/\s*\[(published|proposed|draft)\]/gi, "")
+    .replace(/\s*\[(implemented|published|proposed|draft)\]/gi, "")
     .replace(/\//g, "-")
     .trim()
     .slice(0, 200)

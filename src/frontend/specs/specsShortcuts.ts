@@ -6,7 +6,7 @@
 // did; their ids are the ones the read-only filters match on. Moved out of
 // App.tsx as they were.
 
-import { type Feature, type ScenarioTarget } from "../../server/parser";
+import { type Feature, isPublishedStatus, type ScenarioTarget } from "../../server/parser";
 import { type Shortcut } from "../shortcuts";
 import { type ScenarioStop } from "../tree";
 import { useEditorState } from "./editorState";
@@ -117,7 +117,7 @@ export function useSpecsShortcuts(deps: SpecsShortcutsDeps) {
       run: () => {
         if (publishing !== null) return false;
         if (editing) {
-          if (editing.scenario.status === "published" || !editing.scenario.name.trim())
+          if (isPublishedStatus(editing.scenario.status) || !editing.scenario.name.trim())
             return false;
           if (editing.scenario.status === "draft") void proposeScenario();
           else void publishScenario();

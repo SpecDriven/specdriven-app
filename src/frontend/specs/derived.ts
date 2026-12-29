@@ -1,6 +1,6 @@
 // What the Specs tab derives from the listing and the open feature: the
 // data repo's attribute definitions as parsed, the names and values its
-// attributes use, and how many scenarios are draft, proposed and published.
+// attributes use, and how many scenarios are in each status.
 // Moved out of App.tsx as they were, into a hook App.tsx calls.
 
 import { useMemo } from "react";
@@ -24,11 +24,11 @@ export function useSpecsDerived(deps: SpecsDerivedDeps) {
   );
   /**
    * Project-wide status rollup for the Specs section head: how many scenarios
-   * are draft / proposed / published across every feature. Always the full
+   * are draft / proposed / published / implemented across every feature. Always the full
    * totals — independent of any active filter.
    */
   const statusTotals = useMemo(() => {
-    const t = { draft: 0, proposed: 0, published: 0 };
+    const t = { draft: 0, proposed: 0, published: 0, implemented: 0 };
     for (const f of features) for (const s of f.scenarios) t[s.status]++;
     return t;
   }, [features]);

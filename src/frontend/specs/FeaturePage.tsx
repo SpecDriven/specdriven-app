@@ -29,7 +29,7 @@ import { featureActions, visibleFeatureActions } from "../../plugins/client/feat
 import { linkPrograms } from "../../plugins/client/linkPrograms";
 import { useRegistry, type TabApp } from "../../plugins/client/tabs";
 import { definitionsFor } from "../../server/customAttributes";
-import { scenarioNumbers, titleFromFileName } from "../../server/parser";
+import { isPublishedStatus, scenarioNumbers, titleFromFileName } from "../../server/parser";
 import { linkOfProgram } from "../../server/programLinks";
 import { RESOURCE_LINK_KINDS, RESOURCE_LINK_TOOLS, resourceChipLabel } from "../../server/resourceLinks";
 import { StartSessionIcon } from "../ActionIcons";
@@ -110,7 +110,7 @@ export function FeaturePage({ app, actions }: { app: TabApp; actions: SpecsActio
     descHeight,
     cardMenu,
   } = useFeaturePageState();
-  const { saving, savedAt, publishing } = useEditorState();
+  const { saving, savedAt, publishing, unpublishing } = useEditorState();
   const {
     assignments,
     projectManagement,
@@ -172,6 +172,7 @@ export function FeaturePage({ app, actions }: { app: TabApp; actions: SpecsActio
     sessionCount,
     sessionRunning,
     spaClick,
+    setImplemented,
     startSession,
     testsTable,
     toggleScenarioPolarityAt,
@@ -422,7 +423,7 @@ export function FeaturePage({ app, actions }: { app: TabApp; actions: SpecsActio
         <div className="props">
           <span className="chip static">
             <StatusIcon status="published" size={14} />
-            {feature.scenarios.filter((s) => s.status === "published").length} /{" "}
+            {feature.scenarios.filter((s) => isPublishedStatus(s.status)).length} /{" "}
             {feature.scenarios.length} published
           </span>
           {authorshipLine(feature) && (
@@ -466,11 +467,11 @@ export function FeaturePage({ app, actions }: { app: TabApp; actions: SpecsActio
             className="chip"
             aria-haspopup="menu"
             aria-expanded={publishMenuOpen}
-            aria-label={`${feature.scenarios.filter((s) => s.status === "published").length} of ${feature.scenarios.length} published${publishing === null && (dirty || hasProposed) ? ", unpublished changes" : ""}`}
+            aria-label={`${feature.scenarios.filter((s) => isPublishedStatus(s.status)).length} of ${feature.scenarios.length} published${publishing === null && (dirty || hasProposed) ? ", unpublished changes" : ""}`}
             onClick={() => setPublishMenuOpen((o) => !o)}
           >
             <StatusIcon status="published" size={14} />
-            {feature.scenarios.filter((s) => s.status === "published").length} /{" "}
+            {feature.scenarios.filter((s) => isPublishedStatus(s.status)).length} /{" "}
             {feature.scenarios.length} published
             {publishing === null && (dirty || hasProposed) && (
               <span className="dot" role="img" aria-label="unpublished changes" />
@@ -982,7 +983,8 @@ export function FeaturePage({ app, actions }: { app: TabApp; actions: SpecsActio
                 {/* The title is the scenario's permalink
                     (specs/ui/navigation.feature.md "share a link"). */}
                 {/* Status as a glyph, not a word (specs/ui/ui.feature.md
-                    "Design system"): draft, proposed or published. */}
+                    "Design system"): draft, proposed, published or
+                    implemented. */}
                 {/* Its number — its place in the file (specs/ui/
                     ui.feature.md "number scenarios"); a draft has none. */}
                 {scenarioNumbers(feature.scenarios)[i] !== null && (
@@ -1116,7 +1118,7 @@ export function FeaturePage({ app, actions }: { app: TabApp; actions: SpecsActio
                       disabled: editing !== null,
                       onSelect: () => newVersion(i),
                     },
-                    ...(s.status !== "published"
+                    ...(!isPublishedStatus(s.status)
                       ? [
                           {
                             id: "publish",
@@ -1127,6 +1129,17 @@ export function FeaturePage({ app, actions }: { app: TabApp; actions: SpecsActio
                           },
                         ]
                       : []),
+                    // A scenario someone has tested, published yet or not,
+                    // and back (specs/domain/specification-states.feature.md).
+                    {
+                      id: "implemented",
+                      label: s.status === "implemented" ? "Back to published" : "Mark as implemented",
+                      icon: (
+                        <StatusIcon status={s.status === "implemented" ? "published" : "implemented"} size={13} />
+                      ),
+                      disabled: unpublishing || publishing !== null,
+                      onSelect: () => void setImplemented(s, s.status !== "implemented"),
+                    },
                     {
                       id: "clone",
                       label: "Clone",

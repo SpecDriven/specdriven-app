@@ -12,6 +12,7 @@ import {
   featureTextError,
   formatTestRef,
   isFenceLine,
+  isPublishedStatus,
   isTestLink,
   isTestName,
   parseAttributeToken,
@@ -43,7 +44,7 @@ const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
 export function refuseStatus(status: string | undefined): void {
   if (status === undefined || status.trim().toLowerCase().replace(/^\[|\]$/g, "") === "proposed") return;
   throw new ToolError(
-    `A tool writes [proposed] scenarios only, not [${status.trim().replace(/^\[|\]$/g, "")}]: publishing is a person's act in the app.`,
+    `A tool writes [proposed] scenarios only, not [${status.trim().replace(/^\[|\]$/g, "")}]: publishing is a person's act in the app, and so is marking a scenario implemented.`,
   );
 }
 
@@ -100,7 +101,7 @@ function scenarioName(given: string): string {
   if (/^S[1-9]\d*:\s/.test(name)) {
     throw new ToolError(`Leave the number out of the name (${quote(name)}): S<n> is the scenario's position, and the file is renumbered on every write.`);
   }
-  if (/@v\d+(\s*\[\w+\])?$/.test(name) || /\[(proposed|published|draft)\]$/i.test(name)) {
+  if (/@v\d+(\s*\[\w+\])?$/.test(name) || /\[(proposed|published|implemented|draft)\]$/i.test(name)) {
     throw new ToolError(`Leave the version and the status out of the name (${quote(name)}): the tool writes them.`);
   }
   const back = scenarioHeadings(`## S1: ${name} @v1 [proposed]`);
@@ -191,7 +192,7 @@ export function proposeScenario(text: string, args: ProposeArgs): Proposed {
     return { text: written(feature), name, version: 1, outcome: "added" };
   }
   const newest = same.reduce((a, b) => (b.version > a.version ? b : a));
-  if (newest.status === "published") {
+  if (isPublishedStatus(newest.status)) {
     const version = newest.version + 1;
     list.splice(list.findLastIndex((s) => s.name === name) + 1, 0, { ...linked([]), version });
     return { text: written(feature), name, version, outcome: "versioned" };
@@ -315,7 +316,7 @@ function whyNotAHeading(line: string): string | null {
   if (!/^##\s/.test(text)) return null;
   const chip = text.match(/\[([A-Za-z]+)\]/);
   const versioned = /@v\d+/.test(text);
-  const looksLikeOne = versioned || /^##\s+S\d+:/.test(text) || (chip !== null && /^(proposed|published|draft|saved)$/i.test(chip[1]!));
+  const looksLikeOne = versioned || /^##\s+S\d+:/.test(text) || (chip !== null && /^(proposed|published|implemented|draft|saved)$/i.test(chip[1]!));
   if (!looksLikeOne) return null;
   if (indented) return "it is indented: a scenario heading starts at the first column";
   if (!versioned) return "it has no version: write @v1 before the status";
@@ -325,8 +326,8 @@ function whyNotAHeading(line: string): string | null {
   const status = tail.match(/^\[([^\]]*)\](.*)$/);
   if (!status) return `${quote(clip(tail))} stands after the version where only the status may: [proposed]`;
   if (status[2]!.trim() !== "") return `${quote(clip(status[2]!.trim()))} stands after the status: nothing may follow it`;
-  if (!/^(published|proposed|draft|saved)$/.test(status[1]!)) {
-    return /^(published|proposed|draft)$/i.test(status[1]!) ? "the status is written in lower case: [proposed]" : `[${status[1]}] is not a status: write [proposed]`;
+  if (!/^(implemented|published|proposed|draft|saved)$/.test(status[1]!)) {
+    return /^(implemented|published|proposed|draft)$/i.test(status[1]!) ? "the status is written in lower case: [proposed]" : `[${status[1]}] is not a status: write [proposed]`;
   }
   return "it does not read as ## S<n>: <name> @v<N> [proposed]";
 }
@@ -377,7 +378,17 @@ export function validateSpec(text: string, before: string | null): Validation {
           : `${title} has no status: the app reads it as a draft and leaves it out of the file. Write [proposed].`,
       });
     }
-    if (h.status === "published" && was.get(id)?.status !== "published") {
+    const old = was.get(id);
+    if (h.status === "implemented" && old?.status !== "implemented") {
+      const keep = old?.status === "published" ? "[published]" : "[proposed]";
+      problems.push({
+        line: h.line,
+        message: `${title} is [implemented], which ${earlier ? "the file did not have before" : "there is no earlier copy of the file to vouch for"}: marking a scenario implemented is a person's act in the app, after testing it. Write ${keep}.`,
+      });
+    } else if (old?.status === "implemented" && h.status === "published") {
+      problems.push({ line: h.line, message: `${title} was [implemented]: taking that back is a person's act in the app. Write [implemented].` });
+    }
+    if (h.status === "published" && !(old && isPublishedStatus(old.status))) {
       problems.push({
         line: h.line,
         message: `${title} is [published], which ${earlier ? "the file did not have before" : "there is no earlier copy of the file to vouch for"}: publishing is a person's act in the app. Write [proposed].`,
@@ -389,7 +400,7 @@ export function validateSpec(text: string, before: string | null): Validation {
   if (earlier) {
     const now = new Map(parseFeature(text).scenarios.map((s) => [`${s.name}@v${s.version}`, s]));
     for (const [id, old] of was) {
-      if (old.status !== "published") continue;
+      if (!isPublishedStatus(old.status)) continue;
       const title = quote(`${old.name} @v${old.version}`);
       const current = now.get(id);
       const line = headings.find((h) => `${h.name}@v${h.version}` === id)?.line;

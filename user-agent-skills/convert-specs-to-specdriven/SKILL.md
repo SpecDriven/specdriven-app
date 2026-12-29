@@ -8,7 +8,8 @@ description: Converts specs written in other formats — Gherkin/Cucumber .featu
 SpecDriven keeps a project's specs in a git "data repo" as plain-markdown
 `<slug>.feature.md` files. Each file is one **feature**; inside it, each
 **scenario** is an atomic, versioned unit of testable behavior with a status
-lifecycle (`draft` → `proposed` → `published`, published being immutable).
+lifecycle (`draft` → `proposed` → `published` → `implemented`, the last two
+being immutable).
 There is no frontmatter and no tag/priority/date metadata — the format is
 deliberately minimal so files render cleanly on GitHub.
 
@@ -51,7 +52,7 @@ Rating and quoting for personal auto.
 - The ticket link and `**Assigned:**` lines are optional metadata, valid only
   directly under the `#` heading (link may also appear under a `##` scenario
   heading; Assigned may not).
-- A scenario is exactly a `## <name> @vNNN [proposed|published]` heading —
+- A scenario is exactly a `## <name> @vNNN [proposed|published|implemented]` heading —
   a `##` heading without `@vNNN` is ordinary content, which is how specs get
   plain sections.
 - Converted scenarios are always `[proposed]` (see "Writing canonically").
@@ -119,9 +120,11 @@ Rating and quoting for personal auto.
   order the app writes, so any other order churns on first save.
 - Version: `@v1` for new scenarios. If the target file already exists and has
   scenarios of the same name, use max(existing version)+1 — and leave every
-  existing block byte-identical; published scenarios are immutable.
+  existing block byte-identical; published and implemented scenarios are
+  immutable.
 - Status: always `[proposed]`. Never `[published]` (publishing is the
-  human's explicit act in the app, and it freezes the body). Never chipless —
+  human's explicit act in the app, and it freezes the body) or
+  `[implemented]` (a human sets it after testing the actual behavior). Never chipless —
   a chipless heading parses as an app-internal draft and is **removed from
   the file** by the app's next sync. Never `[draft]` or `[saved]`
   (wire-format and legacy tokens).
@@ -175,7 +178,7 @@ Rating and quoting for personal auto.
 | Description field | Feature description / opening body prose; convert Jira wiki-markup or ADF to plain markdown | |
 | Acceptance-criteria field | Given/When/Then bullets; independent criteria → separate scenarios | |
 | Issue key + browse URL | `[Jira:ABC-123](https://<site>/browse/ABC-123)` as the first line under the feature or scenario heading it tracks | First-class support. Program is `Jira`, `Linear`, `GitHub`, or the tool's own name. |
-| Status (To Do / Done / …) | Always `[proposed]`; original status → report, plus a prose line when useful | Done ≠ `[published]` — publishing is a human act in the app. |
+| Status (To Do / Done / …) | Always `[proposed]`; original status → report, plus a prose line when useful | Done ≠ `[published]` or `[implemented]` — both are a human act in the app. |
 | Priority / points / sprint / fix version / due date | Report, optionally one prose line in the description | Explicitly lossy. |
 | Labels | `` Tags: `label-a` `label-b` `` line at the end of the body; may also inform folder placement | |
 | Component | Folder-placement hint | |
@@ -214,7 +217,7 @@ grep:
    the file does a paragraph *start* with a lone `[a:b](http…)` line that
    isn't meant as metadata.
 4. Every intended scenario heading matches
-   `^## .+ @v[1-9][0-9]* \[(proposed|published)\]$` (grep for it; count must
+   `^## .+ @v[1-9][0-9]* \[(proposed|published|implemented)\]$` (grep for it; count must
    equal intended scenarios). No `@v0`, no leading-zero versions, no
    capitalized or typoed chips, no missing space before the chip, no leading
    indentation — each of those silently demotes the heading to plain text.
@@ -229,7 +232,7 @@ grep:
 8. No `**Assigned:**` line under any scenario heading (it would be silent
    prose — assignment is feature-level).
 9. Statuses: every converted scenario is `[proposed]`; any pre-existing
-   `[published]` block is byte-identical to what was already there.
+   `[published]` or `[implemented]` block is byte-identical to what was already there.
 10. Blocks are separated by exactly one blank line, the file ends with one
     newline, and scenarios are sorted by name then version.
 11. Every `**Assigned:**` name appears in `project-settings.json` `members`

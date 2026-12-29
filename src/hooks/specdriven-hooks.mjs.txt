@@ -3,7 +3,7 @@
 // also updates and removes it — changes made here are lost then. Runs on Node or Bun.
 // SPECDRIVEN_HOOKS=off silences it for a session.
 // https://github.com/SpecDriven/specdriven-app/tree/main/src/hooks
-// sources 65caa6b8b23a
+// sources 9b9f84cedb95
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -818,7 +818,7 @@ function sayChanges(changes) {
 }
 var linkForm = (c) => `\`[test: <test title> : ${c.blob}<path>#L<line> ]\``;
 var howToLink = (c, check) => `The specs are in ${c.specs}. A link is a ${linkForm(c)} line at the end of the scenario the test verifies; the ` + `title is the test's own, without ":" or "]". A test that verifies no scenario needs no link: say which, and why. ` + `Check with: ${check}`;
-var howToWrite = (c, check) => `The specs are in ${c.specs}; the AGENTS.md beside that folder says how they are written: one feature per ` + "`<area>/<slug>.feature.md`, a `# <name>` heading, then scenarios `## S<n>: <name> @v1 [proposed]` numbered in file " + "order, with Given / When / Then steps. Put the behaviour in a feature that already covers the area, and start a new " + "file only for a new one. Never write `[published]` or change a published scenario: publishing is a person's to do. " + `End each scenario with a ${linkForm(c)} line for every test that automates it. Describe what a user would notice, not ` + "the code. Anything listed that a user could never notice — a refactor, an internal helper, a build detail — needs no " + `spec: say which, and why, and stop. Check with: ${check}`;
+var howToWrite = (c, check) => `The specs are in ${c.specs}; the AGENTS.md beside that folder says how they are written: one feature per ` + "`<area>/<slug>.feature.md`, a `# <name>` heading, then scenarios `## S<n>: <name> @v1 [proposed]` numbered in file " + "order, with Given / When / Then steps. Put the behaviour in a feature that already covers the area, and start a new " + "file only for a new one. Never write `[published]` or `[implemented]`, or change a scenario that is either: those are a person's to set. " + `End each scenario with a ${linkForm(c)} line for every test that automates it. Describe what a user would notice, not ` + "the code. Anything listed that a user could never notice — a refactor, an internal helper, a build detail — needs no " + `spec: say which, and why, and stop. Check with: ${check}`;
 function notAsked(session, about, items) {
   if (!session)
     return items;

@@ -20,6 +20,7 @@ import type {
   ExternalLink as TicketLink,
   Feature,
   FeatureFlag,
+  PublishedStatus,
   PullRequestLink,
   ResourceLink,
   Scenario,
@@ -75,7 +76,10 @@ export interface SpecsActions {
   newVersionAfterCurrent(): Promise<void>;
   deleteScenario(): Promise<void>;
   proposeScenario(): Promise<void>;
-  publishScenario(): Promise<void>;
+  /** Publish the open draft — or, once the person confirms they tested it,
+      take it straight to implemented. */
+  publishScenario(as?: PublishedStatus): Promise<void>;
+  setImplemented(saved: Scenario, implemented: boolean): Promise<void>;
   unpublishScenario(): Promise<void>;
   // The automated-tests field.
   addTest(): void;
@@ -125,7 +129,7 @@ export interface SpecsActions {
   reorderScenario(index: number, delta: -1 | 1): Promise<void>;
   toggleScenarioPolarityAt(index: number): Promise<void>;
   /** Publish the feature's proposed scenarios, or one of them. */
-  publish(scenario?: ScenarioTarget, over?: Feature, file?: string | null): Promise<void>;
+  publish(scenario?: ScenarioTarget, over?: Feature, file?: string | null, as?: PublishedStatus): Promise<void>;
   assignableMembers(): ProjectMember[];
   saveAssigned(name: string): Promise<void>;
   saveFeatureTickets(links: TicketLink[]): Promise<void>;

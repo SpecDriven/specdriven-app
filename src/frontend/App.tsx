@@ -6,6 +6,7 @@ import type {
   ReactNode,
 } from "react";
 import {
+  isPublishedStatus,
   scenarioNumbers,
   slugify,
 } from "../server/parser";
@@ -4021,6 +4022,7 @@ export function App() {
     toggleScenarioPolarityAt,
     treePickAnchor,
     treeRef,
+    setImplemented,
     unpublishScenario,
     uploadScenarioFiles,
   } = useSpecs({
@@ -4883,7 +4885,7 @@ export function App() {
     );
   }
 
-  const editingPublished = editing?.scenario.status === "published";
+  const editingPublished = editing !== null && isPublishedStatus(editing.scenario.status);
   // Delete applies to [proposed] scenarios and to drafts
   // (specs/ui/ui.feature.md "Scenario editor") — not to a scenario that isn't
   // part of the feature yet (index === null; a new one autosave has already
@@ -4891,7 +4893,7 @@ export function App() {
   // immutable, unless deletion is turned on in Settings
   // (specs/editor/spec-editor.feature.md "Delete Published Spec").
   const editingDeletable =
-    savedEntry !== null && (savedEntry.status !== "published" || deletePublished);
+    savedEntry !== null && (!isPublishedStatus(savedEntry.status) || deletePublished);
 
   // Settings (specs/ui/ui.feature.md "Settings", specs/user-info-settings.
   // feature.md "open Settings"): a page in the editor pane with the room a
@@ -6100,6 +6102,7 @@ export function App() {
     saveScenarioFileList,
     savedEntry,
     startTestEdit,
+    setImplemented,
     unpublishScenario,
     uploadScenarioFiles,
     // The feature page's.

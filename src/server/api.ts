@@ -145,6 +145,7 @@ import {
   deletePublishedScenario,
   deleteScenarios,
   PublishedLockedError,
+  setScenarioImplemented,
   unpublishScenario,
   moveScenario,
   cloneScenario,
@@ -251,7 +252,7 @@ import type { ProjectSettings } from "./members";
 import { CodeRepoHooksError, codeRepoHooksStatus, isCodeRepoHookId, setCodeRepoHook } from "./codeRepoHooks";
 import { createSpecsLink, removeSpecsLink, SpecsLinkError, specsLinkStatus } from "./specsLink";
 import { codeRepoCloneJob, CodeRepoCloneError, startCodeRepoClone, suggestedCloneUrl } from "./codeRepoClone";
-import { extractScenarios } from "./parser";
+import { extractScenarios, isPublishedStatus } from "./parser";
 import type { ExternalLink } from "./parser";
 import { findOpenSpecSpecs, OPENSPEC_SPECS_DIR, parseOpenSpec, planOpenSpecImport, scenarioCount } from "./openspecImport";
 import { extractRoutes } from "./intentApi";
@@ -2891,6 +2892,9 @@ const putFeature = withDataDir(async (dir, req, params) => {
     // (specs/editor/editor-autosave.feature.md "Autosave Never Adds the Same
     // Scenario Twice").
     scenario?: ScenarioBody;
+    // On a publish of one scenario: it goes out [implemented], as the person
+    // tested it already (specs/domain/specification-states.feature.md).
+    implemented?: boolean;
   };
   if (typeof body.content !== "string") return json({ error: "content is required" }, 400);
   let scenario: ScenarioTarget | undefined;
@@ -2899,13 +2903,17 @@ const putFeature = withDataDir(async (dir, req, params) => {
     if (!target) return json({ error: "scenario needs a name and a version" }, 400);
     scenario = target;
   }
+  if (body.implemented && (!scenario || body.save)) {
+    return json({ error: "implemented needs the one scenario being published" }, 400);
+  }
+  const as = body.implemented ? "implemented" : "published";
   try {
     // save: auto-save locally with [proposed] markers; the reload cron
     // commits and pushes (crud-feature.md).
     if (body.save) return json(await saveFeature(dir, params.file!, body.content, scenario));
     const result = body.resolveConflict
-      ? await resolveFeatureConflict(dir, params.file!, body.content, scenario)
-      : await publishFeature(dir, params.file!, body.content, scenario);
+      ? await resolveFeatureConflict(dir, params.file!, body.content, scenario, as)
+      : await publishFeature(dir, params.file!, body.content, scenario, as);
     return json(result, result.status === "conflict" ? 409 : 200);
   } catch (e) {
     return json({ error: (e as Error).message }, 400);
@@ -3099,6 +3107,22 @@ const postUnpublish = withDataDir(async (dir, req, params) => {
   }
 });
 
+// specs/domain/specification-states.feature.md: a person marks a published
+// scenario [implemented] once they have tested the actual behaviour, or takes
+// the mark back off. Neither touches the published text, so no Settings
+// switch guards it.
+const postImplemented = withDataDir(async (dir, req, params) => {
+  const body = (await req.json()) as { scenario?: ScenarioBody; implemented?: unknown };
+  const target = scenarioTarget(body.scenario);
+  if (!target) return json({ error: "scenario needs a name and a version" }, 400);
+  if (typeof body.implemented !== "boolean") return json({ error: "implemented must be a boolean" }, 400);
+  try {
+    return json(await setScenarioImplemented(dir, params.file!, target, body.implemented));
+  } catch (e) {
+    return json({ error: (e as Error).message }, 400);
+  }
+});
+
 // specs/ui/navigation.feature.md "move a scenario to another feature": the
 // scenario menu's Move to…, and a drag onto another feature ("drag a scenario
 // to another feature") — offered on the same terms as its Delete, so a
@@ -3122,7 +3146,8 @@ const postMoveScenario = withDataDir(async (dir, req, params) => {
       (s) => s.name === target.name && s.version === target.version,
     );
     if (
-      moving?.status === "published" &&
+      moving !== undefined &&
+      isPublishedStatus(moving.status) &&
       !normalizeDeletePublished((await readState(getAppRoot())).deletePublished)
     ) {
       return json({ error: "Moving published scenarios is switched off in Settings" }, 403);
@@ -4770,6 +4795,7 @@ const coreRoutes: [method: string, pattern: string, handler: Handler][] = [
   ["POST", "/api/features/:file/delete-published", postDeletePublished],
   ["POST", "/api/features/:file/delete-scenarios", postDeleteScenarios],
   ["POST", "/api/features/:file/unpublish", postUnpublish],
+  ["POST", "/api/features/:file/implemented", postImplemented],
   ["POST", "/api/features/:file/move-scenario", postMoveScenario],
   ["POST", "/api/features/:file/clone-scenario", postCloneScenario],
   ["POST", "/api/agent/session", unlessHosted(postAgentSession)],

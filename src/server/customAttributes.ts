@@ -91,6 +91,7 @@ export const RESERVED_ATTRIBUTE_KEYS = [
   "draft",
   "proposed",
   "published",
+  "implemented",
   "saved",
 ] as const;
 

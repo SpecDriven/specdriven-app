@@ -3,7 +3,7 @@
 // built from the flat /api/features listing.
 
 import type { FeatureListing } from "../server/features";
-import { attributesKey, type Scenario, type ScenarioStatus, type SpecAttribute } from "../server/parser";
+import { attributesKey, isPublishedStatus, type Scenario, type ScenarioStatus, type SpecAttribute } from "../server/parser";
 import { SPECS_FOLDER } from "./route";
 
 export interface FolderNode {
@@ -468,7 +468,7 @@ export function scenarioMovesInto(
   target: string,
   deletePublished: boolean,
 ): boolean {
-  return target !== dragged.file && (dragged.status !== "published" || deletePublished);
+  return target !== dragged.file && (!isPublishedStatus(dragged.status) || deletePublished);
 }
 
 /**

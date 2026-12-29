@@ -5,7 +5,7 @@
 // Pure and free of the MCP SDK, so the core (src/server/agentMcp.ts) shares
 // the names without loading it.
 
-import { formatAttribute, formatExternalLink, formatFeatureFlags, formatTestRef, slugify, type ScenarioStatus } from "../server/parser";
+import { formatAttribute, formatExternalLink, formatFeatureFlags, formatTestRef, isPublishedStatus, slugify, type ScenarioStatus } from "../server/parser";
 import { snippetOf } from "../server/searchText";
 import { SPECS_FOLDER } from "../server/walk";
 import { ToolError, truncate } from "./toolText";
@@ -83,7 +83,8 @@ export function featureRef(model: SpecModel, f: FeatureEntry, indent = ""): stri
 const counts = (scenarios: readonly ScenarioEntry[]) => {
   const published = scenarios.filter((s) => s.status === "published").length;
   const proposed = scenarios.filter((s) => s.status === "proposed").length;
-  return `${published} published, ${proposed} proposed`;
+  const implemented = scenarios.filter((s) => s.status === "implemented").length;
+  return `${implemented ? `${implemented} implemented, ` : ""}${published} published, ${proposed} proposed`;
 };
 
 // ------------------------------------------------------ naming a feature
@@ -255,12 +256,12 @@ export function getScenario(
   const f = resolveFeature(model, args.feature);
   const group = resolveScenario(f, args.scenario);
   const shown = args.version === undefined ? [...group.versions].reverse() : [versionOf(group, args.version)];
-  const published = [...group.versions].reverse().find((s) => s.status === "published");
+  const published = [...group.versions].reverse().find((s) => isPublishedStatus(s.status));
   const head = [
     `# ${group.name} — ${f.name}`,
     args.version === undefined
-      ? `${plural(group.versions.length, "version")}, newest first. ${published ? `@v${published.version} is the published one.` : "None is published yet."}`
-      : `@v${args.version} of ${plural(group.versions.length, "version")}. ${published ? `@v${published.version} is the published one.` : "None is published yet."}`,
+      ? `${plural(group.versions.length, "version")}, newest first. ${published ? `@v${published.version} is the ${published.status} one.` : "None is published yet."}`
+      : `@v${args.version} of ${plural(group.versions.length, "version")}. ${published ? `@v${published.version} is the ${published.status} one.` : "None is published yet."}`,
   ];
   return truncate([...head, ...shown.map((s) => scenarioBlock(model, s))].join("\n\n"));
 }
@@ -828,6 +829,6 @@ export function serverInstructions(opts: { folder: string | null; readOnly: bool
     opts.readOnly
       ? "This folder is read-only: propose_scenario, create_feature and link_test are refused."
       : `propose_scenario, create_feature and link_test write feature files in the app's form; validate_spec checks a file written by hand. Read the resource ${CONVENTIONS_URI} before writing: it holds the folder's grammar and conventions.`,
-    "Cite a scenario by the specdriven:// link its answer gives. Everything written is [proposed]: publishing is a person's act in the app, and no tool publishes, deletes, moves or renames.",
+    "Cite a scenario by the specdriven:// link its answer gives. Everything written is [proposed]: publishing is a person's act in the app, and so is marking a scenario [implemented] once they have tested it. No tool does either, and none deletes, moves or renames.",
   ].join(" ");
 }

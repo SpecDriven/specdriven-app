@@ -7,7 +7,14 @@
 // the same render's values it saw there.
 
 import { type RefObject, useEffect } from "react";
-import { type Feature, type Scenario, serializeFeature } from "../../server/parser";
+import {
+  type Feature,
+  isPublishedStatus,
+  type PublishedStatus,
+  type Scenario,
+  type ScenarioTarget,
+  serializeFeature,
+} from "../../server/parser";
 import { cleanLine } from "../../server/text";
 import { type ConfirmOptions, type PromptOptions } from "../ModalPrompts";
 import { type PromiseQueue } from "../promiseQueue";
@@ -17,7 +24,14 @@ import { type ScenarioRow, withOpenScenarios } from "../tree";
 import { setUnpublishing, useEditorState } from "./editorState";
 import { setCardMenu, setDescEdit } from "./featurePageState";
 import { setFeatures } from "./listing";
-import { setDirty, setEditing, setFeature, setSelectedScenario, useOpenFeature } from "./openFeature";
+import {
+  openFeatureState,
+  setDirty,
+  setEditing,
+  setFeature,
+  setSelectedScenario,
+  useOpenFeature,
+} from "./openFeature";
 import {
   type Placement,
   cardOfScenario,
@@ -27,6 +41,8 @@ import {
   newScenarioDraft,
   newVersionDraft,
   scenarioSignature,
+  scenarioTarget,
+  testedQuestion,
   withScenario,
   withScenarioMoved,
   withScenarioPolarity,
@@ -46,6 +62,7 @@ export interface ScenarioOpsDeps {
   featureEditorsSealed: RefObject<boolean>;
   markSaved: () => void;
   prompt: (opts: PromptOptions) => Promise<string | null>;
+  publish: (scenario?: ScenarioTarget, over?: Feature, file?: string | null, as?: PublishedStatus) => Promise<void>;
   saveOnOpen: RefObject<boolean>;
   saveScenario: (tests: string[], close: boolean, status?: Scenario["status"]) => Promise<{ ok: boolean; placed: Placement; }> | null;
   scenarioSaveQueue: RefObject<PromiseQueue>;
@@ -69,6 +86,7 @@ export function useScenarioOps(deps: ScenarioOpsDeps) {
     featureEditorsSealed,
     markSaved,
     prompt,
+    publish,
     saveOnOpen,
     saveScenario,
     scenarioSaveQueue,
@@ -82,7 +100,7 @@ export function useScenarioOps(deps: ScenarioOpsDeps) {
    */
   const confirmScenarioDelete = ({ name, version, status }: ScenarioRow) =>
     confirm(
-      status === "published"
+      isPublishedStatus(status)
         ? {
             title: "Danger Zone!",
             body: `Confirm that you want to delete a Published spec — "${name}" v${version}.`,
@@ -138,7 +156,7 @@ export function useScenarioOps(deps: ScenarioOpsDeps) {
   const unpublishScenario = async () => {
     if (!editing || editing.index === null || !feature || !selected) return;
     const saved = feature.scenarios[editing.index];
-    if (!saved || saved.status !== "published") return;
+    if (!saved || !isPublishedStatus(saved.status)) return;
     const { name, version } = saved;
     const file = selected;
     const session = editorSession.current;
@@ -180,6 +198,71 @@ export function useScenarioOps(deps: ScenarioOpsDeps) {
   };
 
   /**
+   * Mark a scenario of the open feature implemented, or take the mark back
+   * off (specs/domain/specification-states.feature.md) — from a published
+   * scenario's status chip or any card's menu. Marking asks first: it is a
+   * person's word that they tested what the software actually does. A
+   * scenario not published yet goes out through the publish, straight to
+   * implemented; for one that is, the route commits and pushes the change,
+   * and a pane open on the scenario stays on it.
+   */
+  const setImplemented = async (scenario: Scenario, implemented: boolean) => {
+    const { name, version } = scenario;
+    if (!feature || !selected) return;
+    const file = selected;
+    const session = editorSession.current;
+    if (implemented && !(await confirm(testedQuestion(scenario)))) return;
+    if (!isPublishedStatus(scenario.status)) {
+      await scenarioSaveQueue.current.idle();
+      // Read after the question: a pull or a save may have landed meanwhile.
+      const open = openFeatureState();
+      if (open.selected !== file || !open.feature) return;
+      await publish(scenarioTarget(scenario), open.feature, file, "implemented");
+      return;
+    }
+    const failed = implemented ? "Marking as implemented failed" : "Moving back to published failed";
+    setUnpublishing(true);
+    try {
+      // A test link or ticket typed a moment ago is saved first: the answer
+      // below replaces the open feature.
+      await scenarioSaveQueue.current.idle();
+      const res = await fetch(`/api/features/${encodeURIComponent(file)}/implemented`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ scenario: { name, version }, implemented }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast.error(data.error ?? failed);
+        return;
+      }
+      const next = featureFromResponse(data, file);
+      if (selectedRef.current === file) {
+        setFeature(next);
+        setDirty(false);
+      } else {
+        setFeatures((prev) => withOpenScenarios(prev, file, next));
+      }
+      if (session === editorSession.current) {
+        const status = implemented ? "implemented" : "published";
+        setEditing((e) =>
+          e && e.scenario.name === name && e.scenario.version === version
+            ? { ...e, scenario: { ...e.scenario, status } }
+            : e,
+        );
+      }
+      toast.success(
+        implemented ? `Marked "${name}" v${version} as implemented.` : `Moved "${name}" v${version} back to published.`,
+      );
+      markSaved();
+    } catch {
+      toast.error(failed);
+    } finally {
+      setUnpublishing(false);
+    }
+  };
+
+  /**
    * Take a scenario back out of the open feature, by what it is: a [proposed]
    * one is saved out of the feature like any other edit; a draft — which the
    * `.feature.md` never held — is deleted from the Automerge document through
@@ -207,7 +290,7 @@ export function useScenarioOps(deps: ScenarioOpsDeps) {
     // immutability gates refuse a save without it
     // (specs/editor/spec-editor.feature.md "Delete Published Spec").
     const res =
-      saved.status === "draft" || saved.status === "published"
+      saved.status === "draft" || isPublishedStatus(saved.status)
         ? await fetch(`${url}/${saved.status === "draft" ? "delete-draft" : "delete-published"}`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -515,6 +598,7 @@ export function useScenarioOps(deps: ScenarioOpsDeps) {
     newVersionAfterCurrent,
     reorderScenario,
     toggleScenarioPolarityAt,
+    setImplemented,
     unpublishScenario,
     unsealFeatureEditors,
   };

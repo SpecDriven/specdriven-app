@@ -27,6 +27,13 @@ describe("StatusCounts", () => {
     expect(html(<StatusCounts draft={0} proposed={0} published={0} />)).toBe("");
   });
 
+  test("an implemented count joins once there is one", () => {
+    const markup = html(<StatusCounts draft={0} proposed={2} published={3} implemented={1} />);
+    expect(markup).toContain('aria-label="0 draft, 2 proposed, 3 published, 1 implemented"');
+    expect(markup).toContain('class="status-icon implemented"');
+    expect(html(<StatusCounts draft={0} proposed={0} published={0} implemented={1} />)).not.toBe("");
+  });
+
   test("counts zero in a status without hiding the others", () => {
     const markup = html(<StatusCounts draft={0} proposed={2} published={0} />);
     expect(markup).toContain('aria-label="0 draft, 2 proposed, 0 published"');

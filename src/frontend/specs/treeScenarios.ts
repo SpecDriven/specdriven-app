@@ -6,7 +6,7 @@
 // there.
 
 import { type RefObject, useRef } from "react";
-import { type Feature, type Scenario, serializeFeature, slugify, titleFromFileName } from "../../server/parser";
+import { type Feature, isPublishedStatus, type Scenario, serializeFeature, slugify, titleFromFileName } from "../../server/parser";
 import { type ConfirmOptions, type PickOptions } from "../ModalPrompts";
 import { type PromiseQueue } from "../promiseQueue";
 import { toast } from "../Toasts";
@@ -117,7 +117,7 @@ export function useTreeScenarios(deps: TreeScenariosDeps) {
     }
     const url = `/api/features/${encodeURIComponent(file)}`;
     let res: Response;
-    if (s.status === "draft" || s.status === "published") {
+    if (s.status === "draft" || isPublishedStatus(s.status)) {
       res = await fetch(`${url}/${s.status === "draft" ? "delete-draft" : "delete-published"}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -234,13 +234,13 @@ export function useTreeScenarios(deps: TreeScenariosDeps) {
       await deleteTreeScenario(picked[0]!.file, picked[0]!.row);
       return;
     }
-    const going = picked.filter((p) => p.row.status !== "published" || deletePublished);
+    const going = picked.filter((p) => !isPublishedStatus(p.row.status) || deletePublished);
     const kept = picked.length - going.length;
     if (going.length === 0) {
       toast.error("Published scenarios can't be deleted — deleting them is switched off in Settings.");
       return;
     }
-    const published = going.filter((p) => p.row.status === "published").length;
+    const published = going.filter((p) => isPublishedStatus(p.row.status)).length;
     const files = new Map<string, ScenarioRow[]>();
     for (const p of going) files.set(p.file, [...(files.get(p.file) ?? []), p.row]);
     const n = going.length;
@@ -321,7 +321,7 @@ export function useTreeScenarios(deps: TreeScenariosDeps) {
     const to = await pick({
       title: `Move “${s.name}” v${s.version}`,
       hint:
-        s.status === "published"
+        isPublishedStatus(s.status)
           ? "To another feature — published, so the move is committed and pushed right away."
           : "To another feature.",
       placeholder: "Find a feature…",

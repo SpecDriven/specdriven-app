@@ -38,10 +38,11 @@
 
   /* Scenario status (specs/crud-feature.spec.md "Scenario status"): shown
      as glyphs, never as text badges — draft grey, proposed amber, published
-     green. */
+     green, implemented indigo. */
   --status-draft: light-dark(#8a8f98, #7c8088);
   --status-proposed: light-dark(#e0a03c, #f2b64a);
   --status-published: light-dark(#3fa56b, #4cc283);
+  --status-implemented: light-dark(#5b6ad0, #8b97f0);
 
   /* The session popover's context meter (specs/agents/agent-pane.feature.md
      S10): a fixed categorical order — blue, orange, aqua, yellow, magenta,
@@ -1653,7 +1654,8 @@ button {
 }
 
 /* Status (specs/ui.spec.md): a status-coloured left edge beside the glyph
-   in the title — draft grey, proposed amber, published green. */
+   in the title — draft grey, proposed amber, published green, implemented
+   indigo. */
 .scenario-card {
   border-left: 3px solid var(--status-draft);
 }
@@ -1664,6 +1666,10 @@ button {
 
 .scenario-card.published {
   border-left-color: var(--status-published);
+}
+
+.scenario-card.implemented {
+  border-left-color: var(--status-implemented);
 }
 
 /* A card dragged to another place or feature (specs/ui/navigation.feature.md
@@ -5312,6 +5318,10 @@ button.table-add:hover {
   color: var(--status-published);
 }
 
+.status-icon.implemented {
+  color: var(--status-implemented);
+}
+
 .scenario-title .status-icon {
   margin-right: 0.45rem;
 }
@@ -6324,9 +6334,13 @@ aside header .collapse-btn {
   color: var(--text-1);
 }
 
+/* In a sidebar too narrow for the label, the status counts, the filter
+   and the actions on one line, the last two go to a second one rather than
+   past the edge. */
 .section-head {
   position: relative;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.35rem;
   min-height: 1.6rem;
@@ -6338,10 +6352,16 @@ aside header .collapse-btn {
   color: var(--text-3);
 }
 
+.section-head .head-end {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
 /* The Filter menu hangs from the head's right edge, not the chip's: the
    head's action icons sit to the chip's right. */
 .section-head .filter-anchor {
-  margin-left: auto;
   display: inline-flex;
   align-items: center;
   gap: 0.25rem;

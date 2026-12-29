@@ -9,7 +9,7 @@
 // runs git and the summary is tested on text alone.
 
 import { STATE_DIR } from "../state";
-import { parseFeature, parsePage, titleFromFileName } from "../parser";
+import { isPublishedStatus, parseFeature, parsePage, titleFromFileName } from "../parser";
 import type { Feature, Scenario } from "../parser";
 import { PAGE_FOLDERS, isPageFile } from "../pageFolders";
 import { isFeatureFile, isFeatureOrderFile, isFolderDisplayNameFile, isFolderOrderFile } from "../walk";
@@ -46,7 +46,7 @@ export const DOCUMENTS_TITLE = "Update app documents";
 
 type Verb = "Add" | "Edit" | "Delete" | "Move" | "Rename" | "Describe" | "Reorder" | "Save" | "Convert";
 
-type ScenarioChange = "add" | "edit" | "remove" | "publish";
+type ScenarioChange = "add" | "edit" | "remove" | "publish" | "implement";
 
 interface Entry {
   verb: Verb;
@@ -160,7 +160,8 @@ function featureEntry(path: string, verb: Verb, before: string | null, after: st
     seen.add(s.name);
     const old = was.get(s.name);
     if (!old) entry.scenarios.push({ name: s.name, change: "add" });
-    else if (old.status !== "published" && s.status === "published") entry.scenarios.push({ name: s.name, change: "publish" });
+    else if (old.status !== "implemented" && s.status === "implemented") entry.scenarios.push({ name: s.name, change: "implement" });
+    else if (!isPublishedStatus(old.status) && s.status === "published") entry.scenarios.push({ name: s.name, change: "publish" });
     else if (!sameScenario(old, s)) entry.scenarios.push({ name: s.name, change: "edit" });
   }
   for (const s of a.scenarios) if (!seen.has(s.name)) entry.scenarios.push({ name: s.name, change: "remove" });
@@ -231,6 +232,8 @@ function featureTitle(e: Entry): string {
         ? `Remove ${plural} from ${e.name}`
         : only === "publish"
           ? `Publish ${plural} in ${e.name}`
+          : only === "implement"
+            ? `Mark ${plural} implemented in ${e.name}`
           : `Edit ${e.name}`;
   return `${head}: ${listNames(names, head.length + 2)}`;
 }

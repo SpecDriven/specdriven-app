@@ -22,7 +22,7 @@ import { type CSSProperties } from "react";
 import { linkPrograms } from "../../plugins/client/linkPrograms";
 import { useRegistry, type TabApp } from "../../plugins/client/tabs";
 import { definitionsFor } from "../../server/customAttributes";
-import { scenarioNumbers, titleFromFileName } from "../../server/parser";
+import { isPublishedStatus, scenarioNumbers, titleFromFileName } from "../../server/parser";
 import { linkOfProgram, sameLinkProgram, withLinkOfProgram } from "../../server/programLinks";
 import { RESOURCE_LINK_KINDS, RESOURCE_LINK_TOOLS } from "../../server/resourceLinks";
 import { AttributesField } from "../AttributesField";
@@ -127,6 +127,7 @@ export function ScenarioEditor({ app, actions }: { app: TabApp; actions: SpecsAc
     scenarioNav,
     startTestEdit,
     stepScenario,
+    setImplemented,
     unpublishScenario,
     uploadScenarioFiles,
   } = actions;
@@ -368,25 +369,27 @@ export function ScenarioEditor({ app, actions }: { app: TabApp; actions: SpecsAc
             forward — Propose moves it into the .feature.md as
             [proposed]; Publish takes it straight to [published],
             committed and pushed — a proposed scenario's only Publish,
-            and a published one is a plain badge, unless Settings allows
-            deleting published specs: then its menu offers Back to
-            proposed ("Unpublish a Spec"). Closing without either keeps
+            and a published one's menu marks it implemented once someone
+            has tested it, or takes that back (specs/domain/
+            specification-states.feature.md) — and offers Back to
+            proposed ("Unpublish a Spec") while Settings allows deleting
+            published specs. Closing without either keeps
             the autosaved draft. mod+enter picks the first. */}
         <div className="version-field">
           Version <span className="version">v{draftVersion}</span>
-          {editingPublished && deletePublished && savedEntry?.status === "published" ? (
+          {editingPublished && savedEntry && isPublishedStatus(savedEntry.status) ? (
             <span className="chip-anchor status-anchor">
               <button
                 type="button"
                 className="chip status-chip"
                 aria-haspopup="menu"
                 aria-expanded={statusMenuOpen}
-                aria-label="Status: published"
+                aria-label={`Status: ${savedEntry.status}`}
                 disabled={unpublishing}
                 onClick={() => setStatusMenuOpen((o) => !o)}
               >
-                <StatusIcon status="published" size={14} />
-                published
+                <StatusIcon status={savedEntry.status} size={14} />
+                {savedEntry.status}
                 <ChevronDown size={12} aria-hidden="true" />
               </button>
               <Menu
@@ -396,20 +399,39 @@ export function ScenarioEditor({ app, actions }: { app: TabApp; actions: SpecsAc
                 className="chip-menu"
                 containerSelector=".status-anchor"
                 items={[
-                  {
-                    id: "unpublish",
-                    label: unpublishing ? "Moving back…" : "Back to proposed",
-                    icon: <StatusIcon status="proposed" size={13} />,
-                    disabled: unpublishing,
-                    onSelect: () => void unpublishScenario(),
-                  },
+                  savedEntry.status === "implemented"
+                    ? {
+                        id: "back-to-published",
+                        label: "Back to published",
+                        icon: <StatusIcon status="published" size={13} />,
+                        disabled: unpublishing,
+                        onSelect: () => void setImplemented(savedEntry, false),
+                      }
+                    : {
+                        id: "implemented",
+                        label: "Mark as implemented",
+                        icon: <StatusIcon status="implemented" size={13} />,
+                        disabled: unpublishing,
+                        onSelect: () => void setImplemented(savedEntry, true),
+                      },
+                  ...(deletePublished
+                    ? [
+                        {
+                          id: "unpublish",
+                          label: unpublishing ? "Moving back…" : "Back to proposed",
+                          icon: <StatusIcon status="proposed" size={13} />,
+                          disabled: unpublishing,
+                          onSelect: () => void unpublishScenario(),
+                        },
+                      ]
+                    : []),
                 ]}
               />
             </span>
           ) : editingPublished ? (
             <span className="chip static status-chip">
-              <StatusIcon status="published" size={14} />
-              published
+              <StatusIcon status={editing.scenario.status} size={14} />
+              {editing.scenario.status}
             </span>
           ) : (
             <span className="chip-anchor status-anchor">
@@ -452,6 +474,15 @@ export function ScenarioEditor({ app, actions }: { app: TabApp; actions: SpecsAc
                     ...(editing.scenario.status === "proposed" ? { keys: "mod+enter" } : {}),
                     disabled: !editing.scenario.name.trim() || publishing !== null,
                     onSelect: () => void publishScenario(),
+                  },
+                  // Straight there, for one already tested
+                  // (specs/domain/specification-states.feature.md).
+                  {
+                    id: "implemented",
+                    label: "Mark as implemented",
+                    icon: <StatusIcon status="implemented" size={13} />,
+                    disabled: !editing.scenario.name.trim() || publishing !== null,
+                    onSelect: () => void publishScenario("implemented"),
                   },
                 ]}
               />
