@@ -223,6 +223,7 @@ export function useSpecs(deps: SpecsShell) {
     autosaveInFlight,
     autosaveSeconds,
     autosaved,
+    confirm,
     deletingScenario,
     editingOpen,
     editorSession,
@@ -292,6 +293,7 @@ export function useSpecs(deps: SpecsShell) {
     newVersionAfterCurrent,
     reorderScenario,
     toggleScenarioPolarityAt,
+    setImplemented,
     unpublishScenario,
     unsealFeatureEditors,
   } = useScenarioOps({
@@ -308,6 +310,7 @@ export function useSpecs(deps: SpecsShell) {
     featureEditorsSealed,
     markSaved,
     prompt,
+    publish,
     saveOnOpen,
     saveScenario,
     scenarioSaveQueue,
@@ -558,6 +561,7 @@ export function useSpecs(deps: SpecsShell) {
     toggleScenarioPolarityAt,
     treePickAnchor,
     treeRef,
+    setImplemented,
     unpublishScenario,
     uploadScenarioFiles,
   };

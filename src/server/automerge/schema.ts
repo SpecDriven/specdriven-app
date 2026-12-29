@@ -20,6 +20,7 @@ import type {
   ScenarioFile,
   ScenarioStatus,
 } from "../parser";
+import { isPublishedStatus } from "../parser";
 import { plainLink, settledLinks, type LinkHolderKind } from "./links";
 
 // v2: `status` replaced the `published`/`proposed` booleans of v1 and added
@@ -29,8 +30,11 @@ import { plainLink, settledLinks, type LinkHolderKind } from "./links";
 // v4: every link to another tool stands in one `externalLinks` list, on a
 // feature and on a scenario, and what a plugin keeps on a feature under
 // `pluginRecords`; until then a ticket and a qTest test case each had keys of
-// their own. loadFeatureDoc converts older docs on load (storeLayout.ts).
-export const SCHEMA_VERSION = 4;
+// their own.
+// v5: a scenario may be `implemented`, which an app from before it reads as
+// neither published nor a status it can parse back from the file.
+// loadFeatureDoc converts older docs on load (storeLayout.ts).
+export const SCHEMA_VERSION = 5;
 
 /** What kind of spec an entry is. Entries migrated from v1/v2 are Scenarios. */
 export type SpecType = "Scenario" | "Rule";
@@ -45,8 +49,8 @@ export type SpecEntry = {
   name: string;
   version: number;
   /**
-   * draft | proposed | published. Only proposed and published specs are
-   * projected into the `.feature.md`; a draft lives in the document alone.
+   * draft | proposed | published | implemented. Only a draft is not
+   * projected into the `.feature.md`: it lives in the document alone.
    */
   status: ScenarioStatus;
   /** Spec markdown (tests section excluded) — collaborative text. */
@@ -163,7 +167,7 @@ export function effectiveBody(e: {
   body: string;
   publishedBody?: ImmutableString | string;
 }): string {
-  if (e.status !== "published") return e.body;
+  if (!isPublishedStatus(e.status)) return e.body;
   const snap = snapshotOf(e);
   return snap === undefined ? e.body : snap;
 }

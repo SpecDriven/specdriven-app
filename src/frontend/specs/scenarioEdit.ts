@@ -4,9 +4,10 @@
 // plugin's own (specs/app/plugins.feature.md "Specs is a built-in plugin").
 // No React and no fetch: each function takes the feature and answers.
 
-import { parseFeature, titleFromFileName } from "../../server/parser";
+import { isPublishedStatus, parseFeature, titleFromFileName } from "../../server/parser";
 import type { Feature, Scenario, ScenarioTarget } from "../../server/parser";
 import { cleanLine } from "../../server/text";
+import type { ConfirmOptions } from "../ModalPrompts";
 
 /**
  * index === null means a new scenario being added; every save — autosave
@@ -65,6 +66,20 @@ export function scenarioTarget(s: Scenario): ScenarioTarget {
 }
 
 /**
+ * What marking a scenario implemented asks first, wherever it is picked
+ * (specs/domain/specification-states.feature.md): the mark is a person's word
+ * that they tested what the software actually does.
+ */
+export function testedQuestion({ name, version }: Pick<Scenario, "name" | "version">): ConfirmOptions {
+  return {
+    title: "Mark as implemented",
+    body: `Have you tested the actual behavior of "${name}" v${version}, and does it do what the scenario says?`,
+    confirmLabel: "Mark as implemented",
+    danger: false,
+  };
+}
+
+/**
  * What autosave (specs/editor/editor-autosave.feature.md) compares to decide
  * whether the editor is holding anything new: everything a save would write,
  * under the version the dialog will save it as rather than the one on the
@@ -93,7 +108,7 @@ export function scenarioSignature(s: Scenario, version: number): string {
  * would read as a rename the document must refuse).
  */
 export function savedScenarioName(s: Pick<Scenario, "name" | "status">): string {
-  return s.status === "published" ? s.name.trim() : cleanLine(s.name);
+  return isPublishedStatus(s.status) ? s.name.trim() : cleanLine(s.name);
 }
 
 /**

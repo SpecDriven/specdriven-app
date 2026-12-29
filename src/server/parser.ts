@@ -9,6 +9,8 @@
 //   ## S2: <name of scenario> @vNNN [draft]      (draft the user chose to keep)
 //   ## S3: <name of scenario> @vNNN [proposed]   (saved, not yet published)
 //   ## S4: <name of scenario> @vNNN [published]  (published, immutable)
+//   ## S5: <name of scenario> @vNNN [implemented]  (published, and a person
+//                                                 tested that it works; immutable)
 //
 // `S<n>:` numbers the scenario by its position in the file, 1..N, and is
 // regenerated on every write (specs/ui/ui.feature.md "number scenarios"): the
@@ -17,8 +19,8 @@
 // (no heading carries one) is read in the old canonical order — by name,
 // then version — and gains numbers the next time it is written.
 //
-// Only [published] and [proposed] scenarios belong in a `.feature.md` on
-// disk: draft is an internal status that lives in the Automerge document
+// Only [implemented], [published] and [proposed] scenarios belong in a
+// `.feature.md` on disk: draft is an internal status that lives in the Automerge document
 // alone (specs/datastore/automerge-store.feature.md). The [draft] chip is a
 // wire format between the editor and the server — the projection drops draft
 // scenarios, so the chip never lands in a file. Chipless headings still parse
@@ -87,11 +89,34 @@ import { isTestName } from "./testDeclarations";
 export { isTestName };
 
 /**
- * Scenario lifecycle: draft → proposed → published, advancing one way.
- * draft never appears in feature files — it is stored only in the Automerge
- * document; the other two are written as `[...]` chips on the heading.
+ * Scenario lifecycle (specs/domain/specification-states.feature.md):
+ * draft → proposed → published → implemented, advancing one way. draft never
+ * appears in feature files — it is stored only in the Automerge document;
+ * the others are written as `[...]` chips on the heading. An agent only
+ * proposes: publishing is a person's act, and so is marking a scenario
+ * implemented, once they have tested what the software actually does.
  */
-export type ScenarioStatus = "published" | "proposed" | "draft";
+export type ScenarioStatus = "implemented" | "published" | "proposed" | "draft";
+
+/** The statuses of published content (isPublishedStatus). */
+export type PublishedStatus = "published" | "implemented";
+
+/**
+ * Whether a scenario of this status is published content — [published], or
+ * [implemented], which is a published scenario someone has tested. This, not
+ * `=== "published"`, is the question every immutability rule asks.
+ */
+export function isPublishedStatus(status: string): boolean {
+  return status === "published" || status === "implemented";
+}
+
+/**
+ * Whether a write leaves a published scenario's status standing: it may go
+ * on from published to implemented, and never back.
+ */
+export function keepsPublishedStatus(was: ScenarioStatus, now: ScenarioStatus): boolean {
+  return now === was || (was === "published" && now === "implemented");
+}
 
 /**
  * A link to the ticket that tracks a feature or a scenario in a project
@@ -1217,7 +1242,7 @@ const FEATURE_RE = /^#\s+(.+?)\s*$/;
 // Every heading form takes the optional `S<n>:` position prefix first, so
 // the capture groups line up: 1 number, 2 name, 3 version, 4 status.
 const SCENARIO_RE =
-  /^##\s+(?:S([1-9]\d*):\s+)?(.+?)\s+@v([1-9]\d*)(?:\s+\[(published|proposed|saved|draft)\])?\s*$/;
+  /^##\s+(?:S([1-9]\d*):\s+)?(.+?)\s+@v([1-9]\d*)(?:\s+\[(implemented|published|proposed|saved|draft)\])?\s*$/;
 /** Feature files written before the `@` version prefix: ``## <name> v1 [published]``. */
 const LEGACY_PLAIN_SCENARIO_RE =
   /^##\s+(?:S([1-9]\d*):\s+)?(.+?)\s+v([1-9]\d*)(?:\s+\[(published|proposed|saved)\])?\s*$/;
@@ -1258,8 +1283,8 @@ function matchScenario(line: string): HeadingMatch | null {
     name: m[2]!,
     version: Number(m[3]),
     status:
-      m[4] === "published"
-        ? "published"
+      m[4] === "published" || m[4] === "implemented"
+        ? m[4]
         : m[4] === "proposed" || m[4] === "saved"
           ? "proposed"
           : "draft",
@@ -1655,30 +1680,39 @@ function rewriteHeaders(text: string, next: (m: HeadingMatch) => ScenarioStatus)
 
 /**
  * Mark every scenario heading as published: a [proposed] chip is upgraded and
- * already-[published] headings stay as they are. An explicit [draft] chip is
+ * [published] and [implemented] headings stay as they are. An explicit [draft] chip is
  * the user's choice to keep the scenario out of the feature file, so a
  * whole-feature publish leaves it alone — a draft publishes only through
  * markScenarioPublished, an explicit action on that one scenario.
  */
 export function markPublished(text: string): string {
-  return rewriteHeaders(text, (m) => (m.status === "draft" && m.explicit ? "draft" : "published"));
+  return rewriteHeaders(text, (m) =>
+    (m.status === "draft" && m.explicit) || m.status === "implemented" ? m.status : "published",
+  );
 }
 
 /**
  * Mark one scenario (by name and version) as published, leaving every other
  * heading untouched (crud-feature.md "publish each scenario
- * individually").
+ * individually") — or as implemented, when the person publishing it has
+ * tested it already (specs/domain/specification-states.feature.md). One
+ * already [implemented] is past publishing and stays so.
  */
-export function markScenarioPublished(text: string, name: string, version: number): string {
+export function markScenarioPublished(
+  text: string,
+  name: string,
+  version: number,
+  as: PublishedStatus = "published",
+): string {
   return rewriteHeaders(text, (m) =>
-    m.name === name && m.version === version ? "published" : m.status,
+    m.name === name && m.version === version && m.status !== "implemented" ? as : m.status,
   );
 }
 
 /**
  * Mark every unmarked scenario heading with a [proposed] chip
  * (crud-feature.md, "Scenario is automatically saved locally and
- * pushed to GitHub"). [published] and [proposed] headings are untouched, and
+ * pushed to GitHub"). Headings with a later status are untouched, and
  * so is an explicit [draft] chip — that is the editor asking for the scenario
  * to stay a draft, stored in the document and kept out of the file.
  */

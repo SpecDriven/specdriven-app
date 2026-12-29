@@ -28,8 +28,10 @@ export function SidebarSection({
     <div className="section">
       <div className="section-head">
         {label}
-        <span className="filter-anchor">{filter}</span>
-        {actions && <span className="head-actions">{actions}</span>}
+        <span className="head-end">
+          <span className="filter-anchor">{filter}</span>
+          {actions && <span className="head-actions">{actions}</span>}
+        </span>
       </div>
       {children}
     </div>

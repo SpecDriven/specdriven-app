@@ -5,7 +5,7 @@
 // (specs/app/plugins.feature.md "Specs is a built-in plugin"). App.tsx still
 // sets all of it, under the names its own state had.
 
-import type { ScenarioTarget } from "../../server/parser";
+import type { PublishedStatus, ScenarioTarget } from "../../server/parser";
 import type { LinkDraft } from "../externallinks";
 import { EMPTY_LINK_DRAFT } from "../externallinks";
 import type { TestDraft } from "../testlinks";
@@ -20,6 +20,8 @@ export interface Conflict {
   /** Set when the conflicted publish targeted a single scenario — with its
       document id, so the resolution still renames rather than doubles it. */
   scenario?: ScenarioTarget;
+  /** What the scenario was going out as, which its resolution keeps. */
+  as?: PublishedStatus;
 }
 
 export interface EditorState {

@@ -2,7 +2,7 @@
 
 How to write, organise and publish specifications in the SpecDriven app. This
 guide covers the **Specs** tab: folders, features, scenarios, the draft →
-proposed → published lifecycle, saving and syncing, links to tests and
+proposed → published → implemented lifecycle, saving and syncing, links to tests and
 tickets, and sharing. The companion guide, [AI sessions](ai-sessions.md),
 covers handing specs to a coding agent.
 
@@ -18,7 +18,7 @@ grammar wins.
 3. [A feature page](#3-a-feature-page)
 4. [Scenario cards](#4-scenario-cards)
 5. [The scenario editor](#5-the-scenario-editor)
-6. [Lifecycle: draft, proposed, published](#6-lifecycle-draft-proposed-published)
+6. [Lifecycle: draft, proposed, published, implemented](#6-lifecycle-draft-proposed-published-implemented)
 7. [Saving and syncing](#7-saving-and-syncing)
 8. [Links and sharing](#8-links-and-sharing)
 9. [Settings that affect the Specs tab](#9-settings-that-affect-the-specs-tab)
@@ -114,14 +114,15 @@ The tree:
   `Esc` deselects. A folder's ✕ deletes it, and only an empty folder can be
   deleted.
 - **Features** show a publish ring: a filled arc for the share of scenarios
-  that are published, with `<n> of <m> published` as its tooltip. Drag a
+  that are published, the implemented ones among them, with
+  `<n> of <m> published` as its tooltip. Drag a
   feature onto a folder to move it; the file is moved with `git mv` and
   committed.
 - A feature's **⋯ menu** offers **File › Rename** (the file name, not the
   heading) and **Delete**. Both ask for confirmation; a delete is committed
   and pushed.
 - The **Filter** chip narrows the tree by **Status** (Any status, Draft,
-  Proposed, Published) and, when assignments are on, by **Assignee**. Active
+  Proposed, Published, Implemented) and, when assignments are on, by **Assignee**. Active
   filters show as chips on a row under the heading, and you can clear them one
   by one. On a feature page the same filter hides scenario cards that do not
   match, and the page says so.
@@ -149,7 +150,7 @@ Click a feature in the tree to open it. Across the top:
 
 Under the header, chips summarise the feature:
 
-- `<n> / <m> published`.
+- `<n> / <m> published`. An implemented scenario counts as published.
 - The **authorship** chip — `Created by ada · updated by grace` — names who
   created the feature and who last changed it or any of its scenarios. The
   name is the GitHub account the app is signed in as (an agent working with
@@ -201,7 +202,8 @@ Scenarios are listed below the description, ordered by name and then version.
 Each card shows:
 
 - A **status glyph**: a dashed circle for a draft, a half-filled circle for a
-  proposed scenario, a filled circle with a check for a published one.
+  proposed scenario, a filled circle with a check for a published one, a
+  filled shield with a check for an implemented one.
   Published cards are also shaded differently.
 - The **title**, which is a real link to the scenario's versioned permalink,
   followed by `v<N>` and, when linked, the ticket.
@@ -222,7 +224,8 @@ Each card shows:
   whoever proposed it.
 - **Edit** (`e`) and **More actions** (⋯). The menu offers **Edit**, then
   **Publish** for an unpublished scenario or **New version** for a published
-  one, then **Copy link**. Right-clicking a card opens the same menu.
+  one, **Mark as implemented** (**Back to published** for an implemented
+  one), then **Copy link**. Right-clicking a card opens the same menu.
 
 A single click highlights a card; a double click, `Enter`, `e` or `o` opens
 it in the editor; `j`/`↓` and `k`/`↑` move the highlight. **+ Add Scenario**
@@ -244,7 +247,8 @@ At the top:
 - The **title**, editable unless the scenario is published.
 - **Version v<N>**, assigned by the app and never editable. A new scenario
   takes one past the highest version of the same name.
-- A **status badge**: `draft`, `proposed` or `published`.
+- A **status badge**: `draft`, `proposed`, `published` or `implemented`. It is
+  a menu of what the status can change to.
 - On the right, the **‹** and **›** buttons, then the save indicator and the
   actions: **Delete**, set apart from **Propose** (drafts only) and
   **Publish**. **‹** and **›** open the previous and next scenario, through
@@ -327,30 +331,42 @@ Below, in one scrolling column:
   scenario when it moves to another feature. A new version starts without
   files.
 
-A **published** scenario opens read-only: the title is fixed, the body is
+A **published** or **implemented** scenario opens read-only: the title is fixed, the body is
 shown as source, the scenario table is hidden, and there is no save button,
 because nothing about a published scenario can change. Its ticket link, qTest test case,
 feature flags, custom attributes, automated tests, pull requests, Aha! and Figma links and files remain editable and are saved automatically, so developers
 can attach tests to a scenario long after it was published.
 
 **Delete** asks for confirmation. Deleting a draft or a proposed scenario
-removes it and commits. Deleting a published scenario is only offered when
+removes it and commits. Deleting a published or implemented scenario is only offered when
 **Allow deleting published specs** is on in Settings, and warns with
 `Danger Zone!` before it goes ahead.
 
-## 6. Lifecycle: draft, proposed, published
+## 6. Lifecycle: draft, proposed, published, implemented
 
-A scenario's status only ever moves forward.
+A scenario's status moves forward. Moving it back is a deliberate act of its
+own, described below. An AI agent can only propose: publishing a scenario and
+marking it implemented are for a person to do.
 
 | Status | In the file | Meaning |
 | --- | --- | --- |
 | **draft** | not written | Work in progress. Drafts live only in the app's own store; the `.feature.md` file does not carry them, so a draft is invisible to anyone reading the folder on GitHub. |
 | **proposed** | `[proposed]` | Saved into the file and open for review. Still editable, including its title and body. |
 | **published** | `[published]` | Final. The title and body can never change. To change behaviour, create a new version of the same name. |
+| **implemented** | `[implemented]` | Published, and a person has tested that the software does what the scenario says. As final as a published scenario. |
 
 - **Propose** moves a draft into the file as `[proposed]`.
 - **Publish** marks a scenario `[published]`, commits and pushes. `⌘Enter`
   publishes from the editor, or runs **Publish all** on a feature page.
+- **Mark as implemented**, in a scenario's status menu and in its card's
+  menu, marks it `[implemented]`, commits and pushes. Do it after testing the
+  actual behaviour; the app asks you to confirm that you have. A draft or a
+  proposed scenario can go straight there without being published first, and
+  its title and body become final as they would on a publish.
+  **Back to published** takes the mark off again.
+- **Back to proposed**, in the same status menu, makes a published or
+  implemented scenario editable again. It is there while **Allow deleting
+  published specs** is on in Settings.
 - **New version** on a published card creates `<same name> @v<N+1>` as a
   fresh draft, prefilled with the published body. Both versions stay in the
   file; a link without a version number opens the highest one.
@@ -386,7 +402,7 @@ files by hand:
 
 - Give every scenario an explicit `[proposed]` chip. A heading with no chip
   is read as a draft, and drafts are not kept in the file.
-- Never edit the body of a `[published]` scenario. If a published body is
+- Never edit the body of a `[published]` or `[implemented]` scenario. If a published body is
   changed on disk, the app repairs it from its own record on the next sync.
   Add `## <same name> @v<N+1> [proposed]` instead.
 
@@ -540,7 +556,7 @@ The properties are `label` (what chips and menus call it; the key by
 default), `scope` (`feature`, `scenario`, or both, the default) and
 `description` (help text in the chip's tooltip). Lines starting with `#`
 are comments. The keys `ff`, `test`, `http`, `https`, `draft`,
-`proposed`, `published` and `saved` are reserved.
+`proposed`, `published`, `implemented` and `saved` are reserved.
 
 Under the editor the app counts the problems and lists each one by line, and
 sums up what the file defines. A definition with a problem is left out and a
@@ -587,13 +603,15 @@ On Windows and Linux `⌘` is `Ctrl`.
   versioned, immutable once published.
 - **Version**: the `@v<N>` on a scenario. Assigned by the app; a new scenario
   with an existing name takes the next number.
-- **Chip**: the `[proposed]` or `[published]` marker on a heading. Also the
+- **Chip**: the `[proposed]`, `[published]` or `[implemented]` marker on a heading. Also the
   small pills in the UI (assignee, ticket, filter).
-- **Draft / proposed / published**: the three statuses. See
-  [section 6](#6-lifecycle-draft-proposed-published).
+- **Draft / proposed / published / implemented**: the four statuses. See
+  [section 6](#6-lifecycle-draft-proposed-published-implemented).
 - **Propose**: move a draft into the file as `[proposed]`.
 - **Publish**: mark a scenario `[published]`, commit and push. **Publish all**
   does it for a whole feature.
+- **Mark as implemented**: say that you tested a published scenario and the
+  software does what it says.
 - **New version**: a fresh draft of a published scenario, under the same
   name and the next version number.
 - **Autosave**: the periodic local write of whatever is open. Always on.

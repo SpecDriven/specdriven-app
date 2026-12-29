@@ -10,6 +10,7 @@
 import { type RefObject, useEffect, useRef } from "react";
 import {
   type Feature,
+  type PublishedStatus,
   type Scenario,
   type ScenarioTarget,
   serializeFeature,
@@ -17,6 +18,7 @@ import {
 } from "../../server/parser";
 import { linkPrograms } from "../../plugins/client/linkPrograms";
 import { resolveLinkDraft } from "../externallinks";
+import { type ConfirmOptions } from "../ModalPrompts";
 import { type PromiseQueue } from "../promiseQueue";
 import { resolvePendingTests } from "../testlinks";
 import { toast } from "../Toasts";
@@ -31,7 +33,14 @@ import {
   useEditorState,
 } from "./editorState";
 import { setFeatures } from "./listing";
-import { setDirty, setEditing, setFeature, setSelectedScenario, useOpenFeature } from "./openFeature";
+import {
+  openFeatureState,
+  setDirty,
+  setEditing,
+  setFeature,
+  setSelectedScenario,
+  useOpenFeature,
+} from "./openFeature";
 import {
   type Placement,
   cardOfScenario,
@@ -43,6 +52,7 @@ import {
   savedScenarioName,
   scenarioSignature,
   scenarioTarget,
+  testedQuestion,
 } from "./scenarioEdit";
 import { scenarioKey } from "./selection";
 
@@ -50,13 +60,14 @@ export interface ScenarioSaveDeps {
   autosaveInFlight: RefObject<Promise<Placement> | null>;
   autosaveSeconds: number;
   autosaved: RefObject<string | null>;
+  confirm: (opts: ConfirmOptions) => Promise<boolean>;
   deletingScenario: RefObject<boolean>;
   editingOpen: boolean;
   editorSession: RefObject<number>;
   featureEditorsRetiring: RefObject<boolean>;
   featureEditorsSealed: RefObject<boolean>;
   nameFieldRef: RefObject<HTMLInputElement | null>;
-  publish: (scenario?: ScenarioTarget, over?: Feature, file?: string | null) => Promise<void>;
+  publish: (scenario?: ScenarioTarget, over?: Feature, file?: string | null, as?: PublishedStatus) => Promise<void>;
   saveOnOpen: RefObject<boolean>;
   scenarioSaveQueue: RefObject<PromiseQueue>;
   selectedRef: RefObject<string | null>;
@@ -69,6 +80,7 @@ export function useScenarioSave(deps: ScenarioSaveDeps) {
     autosaveInFlight,
     autosaveSeconds,
     autosaved,
+    confirm,
     deletingScenario,
     editingOpen,
     editorSession,
@@ -279,14 +291,31 @@ export function useScenarioSave(deps: ScenarioSaveDeps) {
    * neighbour a rename re-sorted into the old slot — and then publish that.
    * Through the queue so the publish PUT goes out after the tick, from where
    * it landed, and so a folder switch can wait for it.
+   *
+   * `as` "implemented" takes the draft straight there
+   * (specs/domain/specification-states.feature.md), once the person confirms
+   * they tested it.
    */
-  const publishScenario = async () => {
+  const publishScenario = async (as: PublishedStatus = "published") => {
     // A move, rename-file or delete has sealed this feature's path: a PUT
     // would mint the retired file again (tests/featurePathRetire.test.tsx).
     if (featureEditorsSealed.current) return;
-    if (!editing || !feature || !selected) return;
+    if (!editing) return;
     const tests = pendingTests();
     if (tests === null) return;
+    if (as === "implemented") {
+      const session = editorSession.current;
+      if (!(await confirm(testedQuestion(editing.scenario)))) return;
+      if (session !== editorSession.current || featureEditorsSealed.current) return;
+    }
+    await publishDraft(tests, as);
+  };
+
+  /** The publish itself, of what the pane holds now: a tick may have saved
+      the draft while publishScenario's question was up. */
+  const publishDraft = async (tests: string[], as: PublishedStatus) => {
+    const { editing, feature, selected } = openFeatureState();
+    if (!editing || !feature || !selected) return;
     const draft = { ...editing.scenario, tests };
     const derived = editing.isNew === true;
     const ahead = autosaveInFlight.current;
@@ -314,7 +343,7 @@ export function useScenarioSave(deps: ScenarioSaveDeps) {
         setFeature(next);
         setSelectedScenario(cardOfScenario(next.scenarios, s));
       }
-      await publish(scenarioTarget(s), next, file);
+      await publish(scenarioTarget(s), next, file, as);
     });
   };
 

@@ -49,6 +49,8 @@ import {
   featureTextError,
   isConfluenceLink,
   isExternalLink,
+  isPublishedStatus,
+  keepsPublishedStatus,
   markPublished,
   markProposed,
   markScenarioPublished,
@@ -63,6 +65,7 @@ import type {
   ConfluencePage,
   ExternalLink,
   Feature,
+  PublishedStatus,
   PullRequestLink,
   ResourceLink,
   Scenario,
@@ -1417,7 +1420,7 @@ export async function deleteScenarios(
       throw new Error(`Scenario "${t.name}" @v${t.version} not found`);
     }
   }
-  const published = found.filter((s) => s.status === "published");
+  const published = found.filter((s) => isPublishedStatus(s.status));
   if (published.length > 0 && !allowPublished) {
     throw new PublishedLockedError("Deleting published scenarios is switched off in Settings");
   }
@@ -1516,6 +1519,44 @@ export async function unpublishScenario(
 }
 
 /**
+ * Mark a published scenario [implemented], or take that mark back off it
+ * (specs/domain/specification-states.feature.md). A person does this, after
+ * testing what the software actually does: the app's own controls are the
+ * only callers, and no agent tool offers it. One not published yet is marked
+ * by publishing it (publishFeature's `as`), which saves and locks its text;
+ * here the text, tests and links stay as published, and so does its
+ * immutability. Taking the mark off is no change to published content, so it
+ * needs no Settings switch. Committed and pushed right away, like a publish.
+ */
+export async function setScenarioImplemented(
+  dataDir: string,
+  fileName: string,
+  target: ScenarioTarget,
+  implemented: boolean,
+): Promise<SaveResult> {
+  const name = safe(fileName);
+  const status = implemented ? "implemented" : "published";
+  const projection = await rewritePublished(dataDir, name, target, (scenarios, at) => {
+    if (scenarios[at]!.status === status) {
+      throw new Error(`Scenario "${target.name}" @v${target.version} is already ${status}`);
+    }
+    return scenarios.map((s, i) => (i === at ? { ...s, status } : s));
+  });
+  const sync = await commitAndPush(
+    dataDir,
+    await featurePaths(dataDir, name),
+    implemented
+      ? `Mark scenario implemented: ${target.name} v${target.version} (${name})`
+      : `Move scenario back to published: ${target.name} v${target.version} (${name})`,
+  );
+  return {
+    status: "saved",
+    ...(await featureView(dataDir, name, projection)),
+    message: sync.message,
+  };
+}
+
+/**
  * Change a published scenario the immutability gates would refuse, locally —
  * `edit` gets the feature's scenarios and the target's index — with the doc
  * absorbing the result with `force`. Returns the projection now on disk; the
@@ -1531,7 +1572,7 @@ async function rewritePublished(
   if (current === null) throw new Error(`Feature file not found: ${name}`);
   const feature = parseFeature(current);
   const at = feature.scenarios.findIndex(
-    (s) => s.status === "published" && s.name === target.name && s.version === target.version,
+    (s) => isPublishedStatus(s.status) && s.name === target.name && s.version === target.version,
   );
   if (at === -1) {
     throw new Error(`Published scenario "${target.name}" @v${target.version} not found`);
@@ -1708,9 +1749,10 @@ export async function cloneScenario(
 /**
  * Mark scenarios published: every scenario for a whole-feature publish, or
  * just the targeted one (crud-feature.md "publish each scenario
- * individually"). A target that isn't in the content is an error, not a no-op.
+ * individually"), `as` implemented when it was tested already. A target that
+ * isn't in the content is an error, not a no-op.
  */
-function markForPublish(content: string, scenario?: ScenarioTarget): string {
+function markForPublish(content: string, scenario?: ScenarioTarget, as?: PublishedStatus): string {
   if (!scenario) return markPublished(content);
   const exists = parseFeature(content).scenarios.some(
     (s) => s.name === scenario.name && s.version === scenario.version,
@@ -1718,7 +1760,7 @@ function markForPublish(content: string, scenario?: ScenarioTarget): string {
   if (!exists) {
     throw new Error(`Scenario "${scenario.name}" v${scenario.version} not found`);
   }
-  return markScenarioPublished(content, scenario.name, scenario.version);
+  return markScenarioPublished(content, scenario.name, scenario.version, as);
 }
 
 /**
@@ -1731,18 +1773,22 @@ function markForPublish(content: string, scenario?: ScenarioTarget): string {
  * The target's document id, when the editor sends one, is how the dialog's
  * Publish of a retyped title publishes the draft it came from rather than a
  * second scenario beside it (saveFeature).
+ * `as` "implemented" publishes the target straight as [implemented]
+ * (specs/domain/specification-states.feature.md); it needs a target, as
+ * nobody tests a whole feature's scenarios in one act.
  */
 export async function publishFeature(
   dataDir: string,
   fileName: string,
   content: string,
   scenario?: ScenarioTarget,
+  as: PublishedStatus = "published",
 ): Promise<PublishResult> {
   const name = safe(fileName);
   if (!(await fileExists(`${dataDir}/${name}`))) {
     throw new Error(`Feature file not found: ${name}`);
   }
-  let published = markForPublish(content, scenario);
+  let published = markForPublish(content, scenario, as);
   // Checked before the pull: content we would refuse to write must not leave
   // a merge behind for the user to resolve.
   assertFeatureText(name, published);
@@ -1789,7 +1835,7 @@ export async function publishFeature(
     dataDir,
     await featurePaths(dataDir, name),
     scenario
-      ? `Publish scenario: ${scenario.name} v${scenario.version} (${name})`
+      ? `${as === "implemented" ? "Mark scenario implemented" : "Publish scenario"}: ${scenario.name} v${scenario.version} (${name})`
       : `Publish feature: ${name}`,
   );
   return { status: "published", message: sync.message };
@@ -1807,10 +1853,11 @@ export async function resolveFeatureConflict(
   fileName: string,
   content: string,
   scenario?: ScenarioTarget,
+  as: PublishedStatus = "published",
 ): Promise<PublishResult> {
   const name = safe(fileName);
   const resolved = scenario
-    ? markScenarioPublished(content, scenario.name, scenario.version)
+    ? markScenarioPublished(content, scenario.name, scenario.version, as)
     : markPublished(content);
   // A hand-edited resolution is user-typed text like any other: it goes
   // through the same check before it reaches the repo.
@@ -1834,7 +1881,8 @@ export async function resolveFeatureConflict(
 /**
  * specs/ui/ui.feature.md: "If a scenario is already published, then it is
  * immutable." A published scenario (same name and version) must survive a
- * publish still published and with its body intact; adding a new version
+ * publish still published — or implemented, which it only moves on to — and
+ * with its body intact; adding a new version
  * alongside it is fine.
  */
 async function assertPublishedUnchanged(dataDir: string, fileName: string, next: string) {
@@ -1843,9 +1891,9 @@ async function assertPublishedUnchanged(dataDir: string, fileName: string, next:
   const before = parseFeature(existingText);
   const after = parseFeature(next);
   for (const old of before.scenarios) {
-    if (old.status !== "published") continue;
+    if (!isPublishedStatus(old.status)) continue;
     const match = after.scenarios.find((s) => s.name === old.name && s.version === old.version);
-    if (!match || match.status !== "published" || match.body !== old.body) {
+    if (!match || !keepsPublishedStatus(old.status, match.status) || match.body !== old.body) {
       throw new Error(`Scenario "${old.name}" @v${old.version} is published and immutable`);
     }
   }

@@ -583,7 +583,7 @@ const howToWrite = (c: Checkout, check: string) =>
   `The specs are in ${c.specs}; the AGENTS.md beside that folder says how they are written: one feature per ` +
   "`<area>/<slug>.feature.md`, a `# <name>` heading, then scenarios `## S<n>: <name> @v1 [proposed]` numbered in file " +
   "order, with Given / When / Then steps. Put the behaviour in a feature that already covers the area, and start a new " +
-  "file only for a new one. Never write `[published]` or change a published scenario: publishing is a person's to do. " +
+  "file only for a new one. Never write `[published]` or `[implemented]`, or change a scenario that is either: those are a person's to set. " +
   `End each scenario with a ${linkForm(c)} line for every test that automates it. Describe what a user would notice, not ` +
   "the code. Anything listed that a user could never notice — a refactor, an internal helper, a build detail — needs no " +
   `spec: say which, and why, and stop. Check with: ${check}`;

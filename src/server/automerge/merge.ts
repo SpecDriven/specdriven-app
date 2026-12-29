@@ -113,8 +113,8 @@ export function threeWayPageStrict(
   return { ok: true, page: threeWayPage(base, ours, theirs) };
 }
 
-/** draft → proposed → published: the lifecycle only moves forward. */
-const STATUS_RANK = { draft: 0, proposed: 1, published: 2 } as const;
+/** draft → proposed → published → implemented: the lifecycle only moves forward. */
+const STATUS_RANK = { draft: 0, proposed: 1, published: 2, implemented: 3 } as const;
 
 /**
  * `forced`: ours is a write a person chose to make against published content

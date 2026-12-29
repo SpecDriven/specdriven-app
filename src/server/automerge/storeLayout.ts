@@ -242,7 +242,8 @@ function conversionActor(doc: A.Doc<unknown>): string {
  * `published`/`proposed` booleans into `status` (v2), move the `scenarios`
  * list to `specs` and stamp each entry `type: "Scenario"` (v3), and put every
  * link into the one `externalLinks` list and qTest's record under
- * `pluginRecords` (v4) — the one place that still reads the qTest keys.
+ * `pluginRecords` (v4) — the one place that still reads the qTest keys. v5
+ * changes no key: it only says the document may hold `implemented` specs.
  * Applied on load; the heads returned by loadFeatureDoc are the pre-migration
  * heads, so the migration ops ride whatever delta the caller saves next — a
  * load that never saves just migrates again next time.

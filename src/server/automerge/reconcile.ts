@@ -9,6 +9,8 @@ import { randomUUID } from "node:crypto";
 import {
   attributesKey,
   featureFlagsKey,
+  isPublishedStatus,
+  keepsPublishedStatus,
   linkKey,
   linksKey,
   plainAttributes,
@@ -72,7 +74,7 @@ function newEntry(s: Scenario, author: string | undefined, rank: number): SpecEn
     rank,
     // A scenario imported already published records its body (schema.ts
     // `publishedBody`), the same as one published through reconcile.
-    ...(s.status === "published" ? { publishedBody: new A.ImmutableString(s.body) } : {}),
+    ...(isPublishedStatus(s.status) ? { publishedBody: new A.ImmutableString(s.body) } : {}),
     tests: [...s.tests],
     ...(s.negative ? { negative: true as const } : {}),
     ...(s.flags?.length ? { flags: plainFeatureFlags(s.flags)! } : {}),
@@ -168,7 +170,8 @@ const sameScenario = (a: ScenarioPick, b: ScenarioPick) =>
 /**
  * The published-immutability invariant (specs/ui/ui.feature.md), stated on the
  * doc: every published scenario must survive reconciliation under its (name,
- * version) identity, still published, with its body intact — the body as it was
+ * version) identity, still published (or gone on to implemented, and then still
+ * that), with its body intact — the body as it was
  * published (`effectiveBody`), not the live collaborative text, which a CRDT
  * merge of two peers' identical absorbs can leave doubled; that artifact is
  * the doc's to heal (`healPublished`), never the file's fault. A status marker
@@ -191,9 +194,9 @@ function keptBody(body: string, recorded: string): boolean {
 
 export function assertPublishedKept(doc: A.Doc<FeatureDoc>, target: Feature): void {
   for (const entry of doc.specs) {
-    if (entry.status !== "published") continue;
+    if (!isPublishedStatus(entry.status)) continue;
     const match = target.scenarios.find((s) => sameScenario(entry, s));
-    if (!match || match.status !== "published" || !keptBody(match.body, effectiveBody(entry))) {
+    if (!match || !keepsPublishedStatus(entry.status, match.status) || !keptBody(match.body, effectiveBody(entry))) {
       throw new Error(`Scenario "${entry.name}" @v${entry.version} is published and immutable`);
     }
   }
@@ -290,7 +293,7 @@ export function reconcile(
     const claimed = target.scenarios.find((s) => sameScenario(s, { name, version }));
     const blocked =
       entries.some((e, i) => i !== at && sameScenario(e, { name, version })) ||
-      (entry?.status === "published" && !sameScenario(entry, { name, version }));
+      (entry && isPublishedStatus(entry.status) && !sameScenario(entry, { name, version }));
     if (entry && claimed && !blocked) {
       matchAt.set(at, claimed);
       matched.add(claimed);
@@ -382,7 +385,7 @@ export function reconcile(
       // freezes the target's body (the gate made it the entry's effective
       // body unless `force`), any other status clears it. Set whole, so
       // concurrent publishes resolve to one body and nothing splices it.
-      const snapshot = match.status === "published" ? match.body : undefined;
+      const snapshot = isPublishedStatus(match.status) ? match.body : undefined;
       if (entry.publishedBody !== snapshot) {
         if (snapshot === undefined) delete live.publishedBody;
         else live.publishedBody = new A.ImmutableString(snapshot);
@@ -432,7 +435,7 @@ export function reconcile(
 export function healPublished(doc: A.Doc<FeatureDoc>): A.Doc<FeatureDoc> {
   const stale: [number, string][] = [];
   doc.specs.forEach((e, i) => {
-    if (e.status !== "published") return;
+    if (!isPublishedStatus(e.status)) return;
     const snapshot = snapshotOf(e);
     if (snapshot !== undefined && e.body !== snapshot) stale.push([i, snapshot]);
   });

@@ -9,7 +9,7 @@ import { type FolderActionContext, folderActions, visibleFolderActions } from ".
 import { type Confirm, type Prompt, type TabPlugin, useRegistry } from "../../plugins/client/tabs";
 import { type FeatureListing } from "../../server/features";
 import { type ProjectMember } from "../../server/members";
-import { type Feature, type Scenario, scenarioNumbers } from "../../server/parser";
+import { type Feature, isPublishedStatus, type Scenario, scenarioNumbers } from "../../server/parser";
 import { NewFeatureIcon, NewFolderIcon, StartSessionIcon } from "../ActionIcons";
 import { Menu } from "../Menu";
 import { SidebarSection } from "../SidebarSection";
@@ -378,7 +378,7 @@ export function SpecsSidebar(props: SpecsSidebarProps) {
       {/* The feature's rollup (specs/ui/ui.feature.md "Design system"): how
           many of its scenarios are published, as a small ring. */}
       <PublishRing
-        published={f.scenarios.filter((s) => s.status === "published").length}
+        published={f.scenarios.filter((s) => isPublishedStatus(s.status)).length}
         total={f.scenarios.length}
       />
       {/* Drop down menu (specs/ui/ui.feature.md "Feature entry menu"): File →
@@ -479,7 +479,7 @@ export function SpecsSidebar(props: SpecsSidebarProps) {
               // same terms as the editor pane's Delete — a published scenario
               // only while Settings allows it.
               const menuKey = treeScenarioKey(f.fileName, s);
-              const deletable = s.status !== "published" || deletePublished;
+              const deletable = !isPublishedStatus(s.status) || deletePublished;
               // Picked for a bulk action ("delete several scenarios at
               // once"); with more than this one picked, its Delete deletes
               // them all.
@@ -959,7 +959,7 @@ export function SpecsSidebar(props: SpecsSidebarProps) {
               (r) => r.name === name && String(r.version) === version,
             )
           : undefined;
-        if (!row || (row.status === "published" && !deletePublished)) return;
+        if (!row || (isPublishedStatus(row.status) && !deletePublished)) return;
         void deleteTreeScenario(file!, row);
         return;
       }
@@ -1075,7 +1075,7 @@ export function SpecsSidebar(props: SpecsSidebarProps) {
                   checked: filter.status === null,
                   onSelect: () => setFilter((f) => ({ ...f, status: null })),
                 },
-                ...(["draft", "proposed", "published"] as const).map((st) => ({
+                ...(["draft", "proposed", "published", "implemented"] as const).map((st) => ({
                   id: `status-${st}`,
                   label: st[0]!.toUpperCase() + st.slice(1),
                   icon: <StatusIcon status={st} size={13} />,

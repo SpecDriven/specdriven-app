@@ -81,13 +81,16 @@ A scenario starts at, and only at, a `##` heading of this exact shape:
   `@v0` and `@v01` do not parse. A name may contain `@v` itself; the last
   one, at the end of the line, is the version.
 - The status chip is lower case, in square brackets, with a space before it:
-  `[proposed]` or `[published]`. Always write `[proposed]` for new content:
+  `[proposed]`, `[published]` or `[implemented]`. Always write `[proposed]` for new content:
   a heading with no chip is a draft, and the app drops drafts from the file.
-  Publishing is a human act in the app, so never write `[published]`.
+  Publishing is a human act in the app, and so is marking a scenario
+  implemented, which a person does after testing the actual behavior: never
+  write `[published]` or `[implemented]`, even when you wrote the code.
 - The heading starts at column 0. An indented `##`, a `##` heading without
   `@v<version>`, or a heading inside a fenced code block is ordinary text, so
   use plain `##` and `###` headings freely for sections of a description.
-- Never change the body of a `[published]` scenario. Add
+- Never change the body or the status of a `[published]` or `[implemented]`
+  scenario. Add
   `## S<n>: <same name> @v<max+1> [proposed]` after it instead.
 - Anything after the chip (`[proposed] (skipped)`) makes the whole line
   ordinary text and the scenario silently disappears from the app.
@@ -145,7 +148,7 @@ means the app's first save of your file is a zero diff:
 - No two headings share a name and version.
 - Every ``` or ~~~ fence is closed. An unclosed fence swallows every heading
   after it.
-- No `[published]` body was changed.
+- No `[published]` or `[implemented]` scenario was changed.
 - No file was added under `.specdriven/` or `.images/`.
 - Keep this file where it is. The app installs it only into a folder that
   has none, so edits you make here stay.

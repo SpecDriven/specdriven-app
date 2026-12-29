@@ -7,7 +7,7 @@
 
 import { type RefObject } from "react";
 import { type FeatureListing } from "../../server/features";
-import { type Feature, type ScenarioTarget, serializeFeature } from "../../server/parser";
+import { type Feature, type PublishedStatus, type ScenarioTarget, serializeFeature } from "../../server/parser";
 import { type ConfluencePublishResult } from "../confluencePublish";
 import { type ConfirmOptions } from "../ModalPrompts";
 import { type PromiseQueue } from "../promiseQueue";
@@ -119,15 +119,24 @@ export function usePublish(deps: PublishDeps) {
   // Publish saves its scenario into the feature and publishes in one motion.
   // The target carries the scenario's document id, so one going out under a
   // new name or version is published as itself, not as a second scenario.
-  const publish = async (scenario?: ScenarioTarget, over?: Feature, file = selected) => {
+  // `as` "implemented" takes the one scenario straight to [implemented]
+  // (specs/domain/specification-states.feature.md); who calls it has asked
+  // whether it was tested.
+  const publish = async (
+    scenario?: ScenarioTarget,
+    over?: Feature,
+    file = selected,
+    as: PublishedStatus = "published",
+  ) => {
     const content = over ?? feature;
     if (!file || !content) return;
+    const failed = as === "implemented" ? "Marking as implemented failed" : "Publish failed";
     setPublishing(scenario ? scenarioKey(scenario) : "all");
     try {
       const res = await fetch(`/api/features/${encodeURIComponent(file)}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ content: serializeFeature(content), scenario }),
+        body: JSON.stringify({ content: serializeFeature(content), scenario, implemented: as === "implemented" }),
       });
       const data = await res.json();
       // The dialog's Publish can wait behind an autosave tick, long enough
@@ -137,7 +146,7 @@ export function usePublish(deps: PublishDeps) {
       const stillHere = selectedRef.current === file;
       if (res.status === 409 && data.status === "conflict") {
         if (stillHere) {
-          setConflict({ ours: data.ours, theirs: data.theirs, message: data.message, scenario });
+          setConflict({ ours: data.ours, theirs: data.theirs, message: data.message, scenario, as });
           setConflictDraft(data.ours);
           toast.info("Merge conflict — choose a resolution below.");
         } else {
@@ -146,11 +155,14 @@ export function usePublish(deps: PublishDeps) {
       } else if (res.ok) {
         if (stillHere) await openFeature(file);
         else await loadFeatures();
+        if (scenario && as === "implemented") {
+          toast.success(`Marked "${scenario.name}" v${scenario.version} as implemented.`);
+        }
       } else {
-        toast.error(data.error ?? "Publish failed");
+        toast.error(data.error ?? failed);
       }
     } catch {
-      toast.error("Publish failed — is the server running?");
+      toast.error(`${failed} — is the server running?`);
     } finally {
       setPublishing(null);
     }

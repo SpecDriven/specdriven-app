@@ -73,7 +73,7 @@ async function answer(fn: () => Promise<string>): Promise<ToolResult> {
 const reads = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
 const writes = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false };
 
-const status = z.enum(["proposed", "published"]);
+const status = z.enum(["proposed", "published", "implemented"]);
 const feature = z.string().describe("The feature: its path (billing/collect-premium), its specdriven:// link, or its url in the app");
 const scenario = z.string().describe("The scenario: its number in the feature (S3) or its name");
 const folder = z.string().optional().describe("A folder of the spec tree, e.g. billing");
@@ -148,7 +148,7 @@ export function createSpecsMcpServer(opts: SpecsMcpOptions = {}): McpServer {
     {
       title: "List the features",
       description:
-        "The folder tree of the specifications in the app's own order: each folder with its display name, each feature with its name, its link and how many of its scenarios are published and proposed. Pass folder for one part of the tree.",
+        "The folder tree of the specifications in the app's own order: each folder with its display name, each feature with its name, its link and how many of its scenarios are implemented, published and proposed. Pass folder for one part of the tree.",
       inputSchema: { folder },
       annotations: reads,
     },

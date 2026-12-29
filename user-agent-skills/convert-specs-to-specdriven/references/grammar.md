@@ -190,12 +190,13 @@ A scenario starts at — and only at — a `##` heading that ends with a version
 ## <name> @v<version>            → a draft (see section 7 before writing this)
 ## <name> @v<version> [proposed]
 ## <name> @v<version> [published]
+## <name> @v<version> [implemented]
 ```
 
 The heading pattern, exactly (this is the parser's regex):
 
 ```text
-^##\s+(.+?)\s+@v([1-9]\d*)(?:\s+\[(published|proposed|saved|draft)\])?\s*$
+^##\s+(.+?)\s+@v([1-9]\d*)(?:\s+\[(implemented|published|proposed|saved|draft)\])?\s*$
 ```
 
 Consequences worth internalizing:
@@ -229,13 +230,15 @@ spelling of `[proposed]`.
 
 ## 7. Statuses and lifecycle
 
-A scenario's status advances one way: `draft` → `proposed` → `published`.
+A scenario's status advances one way: `draft` → `proposed` →
+`published` → `implemented`.
 
 | Status | On-disk chip | Meaning |
 | --- | --- | --- |
 | draft | none — a chipless heading parses as a draft | Work in progress. Lives in the app's internal document only; the app's projection **removes chipless scenarios from the file** on its next sync. `[draft]` written explicitly is an editor↔server wire format that also never belongs in a file. |
 | proposed | `[proposed]` | Saved and reviewable, not yet published. The status hand-written files should use. |
 | published | `[published]` | Published and immutable: the body must stay byte-identical forever. Changes ship as a new version of the same name. Publishing is an explicit human act in the app. |
+| implemented | `[implemented]` | Published, and a person has tested that the software does what the scenario says. As immutable as `[published]`. Marking it is an explicit human act in the app. |
 
 The two rules that matter most when generating files:
 
@@ -243,8 +246,8 @@ The two rules that matter most when generating files:
    persist. A chipless heading is absorbed as an app-internal draft and
    silently leaves the file — hand-written scenarios without chips are lost
    from the markdown.
-2. **Never write `[published]` for new or converted content**, and never edit
-   the body of an existing `[published]` scenario. To change published
+2. **Never write `[published]` or `[implemented]` for new or converted
+   content**, and never edit an existing scenario that is either. To change published
    behavior, add `## <same name> @v<max+1> [proposed]` alongside it.
 
 ## 8. Scenario metadata and body
