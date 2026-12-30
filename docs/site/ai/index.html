@@ -1,0 +1,367 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Set up AI — SpecDriven Docs</title>
+<meta name="description" content="Choose which AI model answers when SpecDriven or one of its plugins asks one: an installed coding agent, a model on your own computer (LM Studio, Ollama), or Anthropic's API with a key.">
+<link rel="canonical" href="https://docs.specdriven.app/ai/">
+<link rel="icon" href="../assets/logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../assets/docs.css">
+</head>
+<body>
+
+<header class="top">
+  <a class="brand" href="../index.html"><img src="../assets/logo.svg" alt="">SpecDriven <span>Docs</span></a>
+  <nav aria-label="Site">
+    <a class="wide" href="https://specdriven.app">specdriven.app</a>
+    <a href="https://github.com/SpecDriven/specdriven-app">GitHub</a>
+  </nav>
+</header>
+
+<div class="layout">
+
+<nav class="side" aria-label="Guides">
+  <h2>Docs</h2>
+  <ul>
+    <li><a href="../index.html">Home</a></li>
+  </ul>
+  <h2>AI</h2>
+  <ul>
+    <li><a href="index.html" aria-current="page">Set up AI</a></li>
+    <li><a href="claude.html">Use Claude with your AI setup</a></li>
+  </ul>
+  <h2>More</h2>
+  <ul>
+    <li><a href="https://github.com/SpecDriven/specdriven-app/blob/main/docs/index.md">All guides on GitHub</a></li>
+  </ul>
+</nav>
+
+<main>
+<article>
+
+<p class="crumbs"><a href="../index.html">Docs</a> / AI</p>
+<h1>Set up AI</h1>
+<p class="lede">SpecDriven asks an AI model in several places: to estimate a task, to turn a Jira issue or a wiki page into specs, to draft specs from existing code. <strong>Settings → AI</strong> is the one place where you choose which model answers.</p>
+
+<ul class="applies">
+  <li>SpecDriven 0.1.332 and later</li>
+  <li>Desktop app and local server</li>
+  <li>Not in the demo or the hosted app</li>
+</ul>
+
+<h2 id="how-it-works">How it works</h2>
+
+<p>Three words cover everything on the page.</p>
+
+<div class="table">
+<table>
+  <thead><tr><th>Word</th><th>What it means</th></tr></thead>
+  <tbody>
+    <tr>
+      <td><strong>Connection</strong></td>
+      <td>Something that can answer. There are two kinds: a <strong>coding agent</strong> you have installed (Claude, Codex), and a <strong>model server</strong> you add yourself (LM Studio or Ollama on your computer, or Anthropic's API with a key).</td>
+    </tr>
+    <tr>
+      <td><strong>Use</strong></td>
+      <td>One thing the app or a plugin asks a model for, such as <span class="ui">Estimate a task</span>. Each use has a row in Settings → AI.</td>
+    </tr>
+    <tr>
+      <td><strong>Default</strong></td>
+      <td>The connection every use is answered by, unless you give that use a connection of its own.</td>
+    </tr>
+  </tbody>
+</table>
+</div>
+
+<figure>
+  <picture>
+    <source srcset="../assets/img/ai-default-and-uses-dark.webp" media="(prefers-color-scheme: dark)">
+    <img src="../assets/img/ai-default-and-uses.webp" width="632" height="500" alt="Settings → AI: a Default row, then a row for each use — Claude Code, Estimate a task, three Extract specs rows and Import from Jira/Wiki — each with a menu and a line saying what answers it.">
+  </picture>
+  <figcaption>The default and the uses. Here everything follows the default, except <span class="ui">Estimate a task</span>, which was given a model on this computer.</figcaption>
+</figure>
+
+<p>Your choices are saved as you make them and apply from the very next question. Nothing needs a restart.</p>
+
+<h3 id="uses">The uses you will see</h3>
+
+<p>The rows depend on which plugins are on. These are the common ones.</p>
+
+<div class="table">
+<table>
+  <thead><tr><th>Row</th><th>Comes from</th><th>What the model is asked</th></tr></thead>
+  <tbody>
+    <tr><td><span class="ui">Estimate a task</span></td><td>Tasks plugin</td><td>A size estimate for a task.</td></tr>
+    <tr><td><span class="ui">Import from Jira/Wiki</span></td><td>Import specs plugin</td><td>Features and scenarios proposed from an issue or a page.</td></tr>
+    <tr><td><span class="ui">Extract specs — draft the features</span></td><td>The app</td><td>First specs for a project that has code and no specs.</td></tr>
+    <tr><td><span class="ui">Extract specs — regroup the folders</span></td><td>The app</td><td>A better folder layout for the drafted specs.</td></tr>
+    <tr><td><span class="ui">Extract specs — link the tests</span></td><td>The app</td><td>Which existing tests cover which scenario.</td></tr>
+    <tr><td><span class="ui">Jira chat</span></td><td>Jira plugin</td><td>A chat that looks things up in Jira. It needs a model that can call tools, so it needs a model server.</td></tr>
+    <tr><td><span class="ui">Claude Code</span></td><td>Claude agent plugin</td><td>Not a question. This row sets where Claude Code sends its own API calls. See <a href="claude.html">Use Claude with your AI setup</a>.</td></tr>
+  </tbody>
+</table>
+</div>
+
+<h2 id="open">Open Settings → AI</h2>
+
+<ol>
+  <li>Press <kbd>⌘</kbd> <kbd>,</kbd> on macOS or <kbd>Ctrl</kbd> <kbd>,</kbd> on Windows and Linux. You can also open the command palette with <kbd>⌘</kbd> <kbd>K</kbd> (<kbd>Ctrl</kbd> <kbd>K</kbd>) and run <span class="ui">Settings</span>.</li>
+  <li>Choose <span class="ui">AI</span> in the list on the left.</li>
+</ol>
+
+<div class="note">
+  <p><strong>If you already use a coding agent, you may be done.</strong> With the Claude or Codex agent plugin installed and signed in, the default reads <span class="ui">First that answers (Claude)</span> and every use already works. Read on to add a model of your own, or to change which model answers what.</p>
+</div>
+
+<p>If the page says <span class="msg">Nothing here answers a question yet</span>, no agent is installed. Install one in <span class="ui">Settings → Plugins</span>, or add a model server below.</p>
+
+<h2 id="add-a-server">Add a model server</h2>
+
+<p>A model server is a model you reach directly, without a coding agent in between. Add one when you want answers from a model on your own computer, when you have an Anthropic API key, or when a use needs tools.</p>
+
+<p>The form is under <span class="ui">Models' own servers</span>, below the rows.</p>
+
+<h3 id="local-model">A model on your computer: LM Studio or Ollama</h3>
+
+<ol class="steps">
+  <li>
+    <p><strong>Start the server and load a model.</strong> In LM Studio, start the local server from the Developer tab. Ollama serves as soon as it runs.</p>
+  </li>
+  <li>
+    <p><strong>Kind.</strong> Leave it on <span class="ui">OpenAI-compatible (LM Studio, Ollama)</span>.</p>
+  </li>
+  <li>
+    <p><strong>Address.</strong> Leave it empty for LM Studio: the form uses <code>http://localhost:1234/v1</code>. For Ollama type <code>http://localhost:11434/v1</code>.</p>
+    <p>The line under the field tells you where your questions will go. For a local server it reads <span class="msg">This server is on this device: nothing a use asks leaves it.</span></p>
+  </li>
+  <li>
+    <p><strong>Key.</strong> Leave it empty. A local server wants none.</p>
+  </li>
+  <li>
+    <p><strong>Model.</strong> Press <span class="ui">List models</span>. The app asks the server which models it has, fills in the first one and offers the others as you type. You can also type a name yourself, exactly as the server names it.</p>
+  </li>
+  <li>
+    <p><strong>Name</strong> (optional). What the server is called in the menus, for example <code>LM Studio</code>. Left empty, it is named after the model and the host.</p>
+  </li>
+  <li>
+    <p>Press <span class="ui">Add</span>.</p>
+  </li>
+</ol>
+
+<figure>
+  <picture>
+    <source srcset="../assets/img/ai-add-lm-studio-dark.webp" media="(prefers-color-scheme: dark)">
+    <img src="../assets/img/ai-add-lm-studio.webp" width="632" height="439" loading="lazy" alt="The form filled in for LM Studio: kind OpenAI-compatible, the address left empty, no key, the model qwen/qwen3-coder-30b and the name LM Studio. Under the form: The server lists 2 models.">
+  </picture>
+  <figcaption>LM Studio at its usual address, after <span class="ui">List models</span>.</figcaption>
+</figure>
+
+<h3 id="anthropic-api">Anthropic's API, with a key</h3>
+
+<ol class="steps">
+  <li>
+    <p><strong>Get an API key</strong> from the <a href="https://console.anthropic.com/">Claude Console</a>. If your company runs a gateway that speaks Anthropic's API, get its address and your token instead.</p>
+  </li>
+  <li>
+    <p><strong>Kind.</strong> Choose <span class="ui">Anthropic API</span>.</p>
+  </li>
+  <li>
+    <p><strong>Address.</strong> Leave it empty for Anthropic itself: the form uses <code>https://api.anthropic.com</code>. For a gateway, type its address.</p>
+    <p>The line under the field now reads <span class="msg">This server is outside this device: what a use asks is sent to it.</span></p>
+  </li>
+  <li>
+    <p><strong>Key.</strong> Paste the key. It is stored on this device only. See <a href="#keys">Where your key is kept</a>.</p>
+  </li>
+  <li>
+    <p><strong>Model.</strong> Press <span class="ui">List models</span> and choose one, for example <code>claude-sonnet-4-5</code>.</p>
+  </li>
+  <li>
+    <p><strong>Name</strong> (optional), for example <code>Anthropic API</code>. Then press <span class="ui">Add</span>.</p>
+  </li>
+</ol>
+
+<figure>
+  <picture>
+    <source srcset="../assets/img/ai-add-anthropic-dark.webp" media="(prefers-color-scheme: dark)">
+    <img src="../assets/img/ai-add-anthropic.webp" width="632" height="439" loading="lazy" alt="The form filled in for Anthropic's API: kind Anthropic API, the address left empty, a key shown as dots, the model claude-sonnet-4-5 and the name Anthropic API. Under the form: The server lists 3 models.">
+  </picture>
+  <figcaption>Anthropic's API. The key shows as dots and is never shown again.</figcaption>
+</figure>
+
+<h3 id="kept-servers">What you have after adding</h3>
+
+<p>Each server you added is listed above the form with what it speaks, its address, its model, whether a key is kept, and whether it is on this device or outside it. It also appears in every menu on the page.</p>
+
+<figure>
+  <picture>
+    <source srcset="../assets/img/ai-kept-servers-dark.webp" media="(prefers-color-scheme: dark)">
+    <img src="../assets/img/ai-kept-servers.webp" width="632" height="164" loading="lazy" alt="Two kept servers. LM Studio: OpenAI-compatible, http://localhost:1234/v1, qwen/qwen3-coder-30b, no key, on this device. Anthropic API: https://api.anthropic.com, claude-sonnet-4-5, key kept on this device, outside this device. Each has a Check and a Remove button.">
+  </picture>
+</figure>
+
+<p>Things to know:</p>
+<ul>
+  <li><strong>One server with one model is one connection.</strong> To use two models from the same server, add the server twice, once for each model.</li>
+  <li><strong>Adding the same server and model again changes the one you have.</strong> Leave the key empty to keep the stored key, or type a new key to replace it.</li>
+  <li>You can keep up to 20 servers.</li>
+  <li><span class="ui">Remove</span> deletes the server and its key. Any row that had picked it goes back to what would answer otherwise.</li>
+</ul>
+
+<h3 id="check">Check that a model can call tools</h3>
+
+<p>Some uses, such as <span class="ui">Jira chat</span>, need a model that calls tools. Press <span class="ui">Check</span> on a server to find out. The app asks the model to call one tool and tells you what happened:</p>
+<ul>
+  <li><span class="msg">…answered and called the tool: it can be given the uses that need tools.</span></li>
+  <li><span class="msg">…answered in words where it was to call a tool</span> means this model does not support tool calling. Pick another model for the uses that need tools.</li>
+  <li>If the server fails, the row shows what the server answered.</li>
+</ul>
+
+<h2 id="default">Choose the default</h2>
+
+<p>The <span class="ui">Default</span> row is at the top. Open its menu and choose a connection.</p>
+
+<ul>
+  <li><span class="ui">First that answers (…)</span> is the starting value. It means: use the first installed agent that is available. The name in brackets is the one that answers right now.</li>
+  <li>When you choose an <strong>agent</strong>, a second menu appears beside the first with that agent's models. Leave it alone to use the agent's own default model.</li>
+  <li>When you choose a <strong>model server</strong>, it answers with the model you added it with.</li>
+</ul>
+
+<p>Under each use, a grey line says what answers it now, for example <span class="msg">Answered by Anthropic API</span>.</p>
+
+<h2 id="per-use">Give one use its own model</h2>
+
+<p>Each use starts on <span class="ui">Default (…)</span>. To have one use answered by something else, choose a connection in that row's menu. The other rows stay on the default. To undo it, choose <span class="ui">Default (…)</span> again.</p>
+
+<p>Typical reasons to do this:</p>
+<ul>
+  <li>Keep a use on a model on your computer, so that what it asks never leaves the device.</li>
+  <li>Give <span class="ui">Jira chat</span> a model server, because it needs tools and a coding agent's single answer takes none.</li>
+  <li>Use a cheaper or faster model for small questions such as estimates.</li>
+</ul>
+
+<p>Dialogs that ask a model (<span class="ui">Import from Jira/Wiki</span>, <span class="ui">Extract specs</span>) open on what Settings → AI says for their use. If you choose another agent or model in the dialog, the app saves that choice for that use, so the dialog opens on it next time.</p>
+
+<h2 id="keys">Where your key is kept</h2>
+
+<ul>
+  <li>A key is stored <strong>on this device only</strong>, in the app's secret store. The desktop app keeps it encrypted by the operating system. A server you run yourself keeps it in a file only your user can read, <code>~/.specdriven/secrets/ai.keys.json</code>.</li>
+  <li>It is <strong>never written to the settings file</strong> and never to your specs folder, so it cannot end up in git.</li>
+  <li>It is <strong>never sent back to the page</strong>. A kept server only says whether a key is held.</li>
+  <li>It is <strong>sent only to the address you typed it with</strong>. If a server's address is changed by editing the settings file, the app asks that server without the key until you type the key again in the form.</li>
+  <li>Plugins do not receive your key. The one exception is the Claude agent, and only when you pick an Anthropic API server for its <span class="ui">Claude Code</span> row by name. See <a href="claude.html">Use Claude with your AI setup</a>.</li>
+</ul>
+
+<h3 id="settings-file">What is in the settings file</h3>
+
+<p>The servers and your choices are saved in the app's settings file, <code>.specdriven/settings.yaml</code>. For the installed app that file is in your home folder. It belongs to this device and is not shared with your team.</p>
+
+<pre><code>pluginSettings:
+  ai:
+    endpoints:
+      - id: 2ce5879c
+        kind: openai
+        baseUrl: http://localhost:1234/v1
+        model: qwen/qwen3-coder-30b
+        name: LM Studio
+    default:
+      connection: endpoint:2ce5879c
+    uses:
+      tasks.estimate:
+        connection: agent:claude
+        model: sonnet</code></pre>
+
+<p>You do not need to edit this file. The page writes it for you.</p>
+
+<h2 id="unavailable">When a connection is not available</h2>
+
+<ul>
+  <li>A connection that cannot answer right now is marked <span class="ui">— not available</span> in the menus. This happens when an agent's command is no longer installed.</li>
+  <li>A choice whose connection is gone altogether stays in the menu, marked <span class="ui">— not installed</span>, until you change it.</li>
+  <li>A choice that names a missing <strong>agent</strong> is skipped: the default answers instead, then the first connection that can. Your choice is kept, so the agent answers again once it is back.</li>
+  <li>A <strong>model server</strong> that fails is never replaced silently. The use reports the server's error, so you always know which model answered.</li>
+</ul>
+
+<h2 id="troubleshooting">Troubleshooting</h2>
+
+<div class="table symptoms">
+<table>
+  <thead><tr><th>What you see</th><th>What to do</th></tr></thead>
+  <tbody>
+    <tr>
+      <td>Settings has no <span class="ui">AI</span> section</td>
+      <td>You are in the demo, the hosted app or a read-only site. None of them asks a model. Use the desktop app or run the app locally.</td>
+    </tr>
+    <tr>
+      <td><span class="msg">Nothing here answers a question yet…</span><br><span class="msg">No model answers here…</span></td>
+      <td>Install an agent plugin such as Claude or Codex in Settings → Plugins, or add a model server.</td>
+    </tr>
+    <tr>
+      <td><span class="msg">No model set up here takes tools — … needs one that does</span></td>
+      <td>That use needs tool calling, and only agents are set up. Add a model server and <a href="#check">check</a> that its model calls tools.</td>
+    </tr>
+    <tr>
+      <td><span class="msg">… takes no tools — pick another model for … in Settings → AI</span><br><span class="msg">… takes no conversation — pick another model for …</span></td>
+      <td>You picked a coding agent for a use that needs tools or a chat. Pick a model server for that row.</td>
+    </tr>
+    <tr>
+      <td><span class="msg">Could not reach the model's server at … — is it running?</span></td>
+      <td>Start LM Studio's server or Ollama, and check the address and port.</td>
+    </tr>
+    <tr>
+      <td><span class="msg">The model's server at … refused the key</span><br><span class="msg">Anthropic's API at … refused the key</span></td>
+      <td>The key is wrong, expired or missing. Add the same server and model again with the right key: it replaces the stored one.</td>
+    </tr>
+    <tr>
+      <td><span class="msg">… does not know the model …</span></td>
+      <td>The model name does not match what the server calls it. Press <span class="ui">List models</span>, choose a listed name and add the server again. With LM Studio, also check that the model is loaded.</td>
+    </tr>
+    <tr>
+      <td><span class="msg">An http or https address is needed.</span></td>
+      <td>Type the full address, starting with <code>http://</code> or <code>https://</code>.</td>
+    </tr>
+    <tr>
+      <td><span class="ui">List models</span> says <span class="msg">The server lists no model.</span></td>
+      <td>Load a model in LM Studio, or pull one in Ollama. You can still type a model name by hand.</td>
+    </tr>
+    <tr>
+      <td>A kept server says <span class="ui">no key</span> although you typed one</td>
+      <td>Its address was changed outside the form. Add the server again with the key.</td>
+    </tr>
+  </tbody>
+</table>
+</div>
+
+<div class="next">
+  <a href="../index.html">← Docs home</a>
+  <a href="claude.html">Use Claude with your AI setup →</a>
+</div>
+
+<footer>SpecDriven documentation · <a href="https://github.com/SpecDriven/specdriven-app/tree/main/docs/site">Edit on GitHub</a></footer>
+
+</article>
+</main>
+
+<aside class="toc" aria-label="On this page">
+  <h2>On this page</h2>
+  <ul>
+    <li><a href="#how-it-works">How it works</a></li>
+    <li><a href="#open">Open Settings → AI</a></li>
+    <li><a href="#add-a-server">Add a model server</a>
+      <ul>
+        <li><a href="#local-model">LM Studio or Ollama</a></li>
+        <li><a href="#anthropic-api">Anthropic's API</a></li>
+        <li><a href="#check">Check tool calling</a></li>
+      </ul>
+    </li>
+    <li><a href="#default">Choose the default</a></li>
+    <li><a href="#per-use">Give one use its own model</a></li>
+    <li><a href="#keys">Where your key is kept</a></li>
+    <li><a href="#unavailable">When a connection is not available</a></li>
+    <li><a href="#troubleshooting">Troubleshooting</a></li>
+  </ul>
+</aside>
+
+</div>
+</body>
+</html>
