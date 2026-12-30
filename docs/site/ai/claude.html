@@ -1,0 +1,322 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Use Claude with your AI setup — SpecDriven Docs</title>
+<meta name="description" content="Configure the Claude agent in SpecDriven: let Claude Code sign in on its own, or send its API calls to the Anthropic API server you set up in Settings → AI, and choose the model and effort it starts on.">
+<link rel="canonical" href="https://docs.specdriven.app/ai/claude.html">
+<link rel="icon" href="../assets/logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../assets/docs.css">
+</head>
+<body>
+
+<header class="top">
+  <a class="brand" href="../index.html"><img src="../assets/logo.svg" alt="">SpecDriven <span>Docs</span></a>
+  <nav aria-label="Site">
+    <a class="wide" href="https://specdriven.app">specdriven.app</a>
+    <a href="https://github.com/SpecDriven/specdriven-app">GitHub</a>
+  </nav>
+</header>
+
+<div class="layout">
+
+<nav class="side" aria-label="Guides">
+  <h2>Docs</h2>
+  <ul>
+    <li><a href="../index.html">Home</a></li>
+  </ul>
+  <h2>AI</h2>
+  <ul>
+    <li><a href="index.html">Set up AI</a></li>
+    <li><a href="claude.html" aria-current="page">Use Claude with your AI setup</a></li>
+  </ul>
+  <h2>More</h2>
+  <ul>
+    <li><a href="https://github.com/SpecDriven/specdriven-app/blob/main/docs/index.md">All guides on GitHub</a></li>
+  </ul>
+</nav>
+
+<main>
+<article>
+
+<p class="crumbs"><a href="../index.html">Docs</a> / <a href="index.html">AI</a></p>
+<h1>Use Claude with your AI setup</h1>
+<p class="lede">The Claude agent runs Claude Code inside SpecDriven. This page shows how to point it at the Anthropic API server you set up in <strong>Settings → AI</strong>, and how to choose the model it starts on.</p>
+
+<ul class="applies">
+  <li>SpecDriven 0.1.333 and later</li>
+  <li>Claude agent plugin 2.0 and later</li>
+  <li>Desktop app and local server</li>
+</ul>
+
+<h2 id="two-settings">Two settings, two directions</h2>
+
+<p>Claude meets Settings → AI in two places. They are independent, and it helps to keep them apart.</p>
+
+<div class="table">
+<table>
+  <thead><tr><th>Setting</th><th>What it decides</th><th>Where</th></tr></thead>
+  <tbody>
+    <tr>
+      <td><strong>Where Claude Code sends its API calls</strong></td>
+      <td>How the Claude agent itself reaches a model: with Claude Code's own sign-in, or through an Anthropic API server with your key.</td>
+      <td>The <span class="ui">Claude Code</span> row in Settings → AI. The same setting is shown as <span class="ui">API</span> in Settings → Claude.</td>
+    </tr>
+    <tr>
+      <td><strong>Whether Claude answers the app's questions</strong></td>
+      <td>Whether estimates, imports and spec extraction are answered by the Claude agent or by something else.</td>
+      <td>The <span class="ui">Default</span> row and the other rows in Settings → AI. See <a href="#claude-answers">Let Claude answer the app's questions</a>.</td>
+    </tr>
+  </tbody>
+</table>
+</div>
+
+<h2 id="before-you-start">Before you start</h2>
+
+<ul>
+  <li><strong>The Claude agent plugin.</strong> The app installs it by itself on first start when it finds the <code>claude</code> command on your computer. Otherwise install <span class="ui">Claude agent</span> from <span class="ui">Settings → Plugins → Browse</span>.</li>
+  <li><strong>Claude Code.</strong> You do not have to install it. If there is no <code>claude</code> command, the app downloads Claude Code the first time a Claude session starts. A <code>claude</code> you installed yourself is used first.</li>
+  <li><strong>A way to pay for the model.</strong> Either a Claude account that Claude Code is signed in to, or an Anthropic API key (or your company's gateway address and token).</li>
+</ul>
+
+<h2 id="choose">Choose how Claude Code signs in</h2>
+
+<div class="table">
+<table>
+  <thead><tr><th></th><th>Claude Code's own sign-in</th><th>An Anthropic API server</th></tr></thead>
+  <tbody>
+    <tr>
+      <td><strong>Use it when</strong></td>
+      <td>You have a Claude subscription, or Claude Code already works in your terminal.</td>
+      <td>You have an API key, or your company routes Claude through a gateway.</td>
+    </tr>
+    <tr>
+      <td><strong>Set up in</strong></td>
+      <td>A terminal, once. Nothing to set in the app.</td>
+      <td>Settings → AI, then Settings → Claude.</td>
+    </tr>
+    <tr>
+      <td><strong>Billing</strong></td>
+      <td>Your Claude plan, or whatever Claude Code is set up with.</td>
+      <td>Per token, on the key you entered.</td>
+    </tr>
+    <tr>
+      <td><strong>This is the default</strong></td>
+      <td>Yes</td>
+      <td>No, you pick it</td>
+    </tr>
+  </tbody>
+</table>
+</div>
+
+<h2 id="own-sign-in">Option 1: Claude Code's own sign-in</h2>
+
+<p>This is what you get when nothing is picked. In Settings → AI the <span class="ui">Claude Code</span> row reads <span class="msg">Not set — Claude Code's own sign-in</span>.</p>
+
+<ol class="steps">
+  <li>
+    <p>Open a terminal and sign in to Claude Code:</p>
+    <pre><code>claude auth login</code></pre>
+    <p>Running <code>claude</code> and following its prompts does the same.</p>
+  </li>
+  <li>
+    <p>Open the coding agent pane in SpecDriven (press <kbd>]</kbd>) and start a session. It runs as the account you signed in with.</p>
+  </li>
+</ol>
+
+<p>In this mode the app leaves Claude Code alone. Whatever Claude Code's own settings files say still applies, including an API address set in <code>~/.claude/settings.json</code>.</p>
+
+<h2 id="api-server">Option 2: An Anthropic API server from Settings → AI</h2>
+
+<ol class="steps">
+  <li>
+    <p><strong>Add the server in Settings → AI.</strong> Follow <a href="index.html#anthropic-api">Anthropic's API, with a key</a>. Two things matter here:</p>
+    <ul>
+      <li>The kind must be <span class="ui">Anthropic API</span>. Claude Code speaks only Anthropic's API, so OpenAI-compatible servers such as LM Studio are not offered to it.</li>
+      <li>The address is <code>https://api.anthropic.com</code> (leave the field empty), or the address of a gateway that speaks Anthropic's API.</li>
+    </ul>
+  </li>
+  <li>
+    <p><strong>Pick the server for Claude Code.</strong> Go to <span class="ui">Settings → Claude</span> and choose the server in the <span class="ui">API</span> menu.</p>
+    <p>The line under <span class="ui">API</span> confirms it: <span class="msg">Claude Code sends its API calls to Anthropic API (https://api.anthropic.com), with the key kept in Settings → AI.</span></p>
+  </li>
+  <li>
+    <p><strong>Choose the model.</strong> <span class="ui">Default model</span> now lists the models your server offers. Choose the one new sessions should start on.</p>
+  </li>
+  <li>
+    <p><strong>Start a session.</strong> Open the coding agent pane (<kbd>]</kbd>) and start a new session. The icon at the right of the pane's header is a plug while calls go through an API, and a person while they are billed to a Claude account. Hover over it to see the address.</p>
+  </li>
+</ol>
+
+<figure>
+  <picture>
+    <source srcset="../assets/img/claude-settings-dark.webp" media="(prefers-color-scheme: dark)">
+    <img src="../assets/img/claude-settings.webp" width="689" height="544" alt="Settings → Claude. API is set to Anthropic API, with the line: Claude Code sends its API calls to Anthropic API (https://api.anthropic.com), with the key kept in Settings → AI. Below it: Default model, Default effort and the Claude models list.">
+  </picture>
+  <figcaption>Settings → Claude with an Anthropic API server picked.</figcaption>
+</figure>
+
+<p>The <span class="ui">Claude Code</span> row in Settings → AI is the same setting, shown in a second place. You can pick the server there instead.</p>
+
+<figure>
+  <picture>
+    <source srcset="../assets/img/ai-claude-code-row-dark.webp" media="(prefers-color-scheme: dark)">
+    <img src="../assets/img/ai-claude-code-row.webp" width="619" height="86" loading="lazy" alt="The Claude Code row in Settings → AI, reading Answered by Anthropic API, with Anthropic API chosen in its menu.">
+  </picture>
+  <figcaption>The same choice, as Settings → AI shows it.</figcaption>
+</figure>
+
+<h3 id="what-changes">What this changes, and what it does not</h3>
+
+<ul>
+  <li>It applies to <strong>every Claude the app starts</strong>: sessions in the coding agent pane, and the single questions Claude answers for the app.</li>
+  <li><strong>Open sessions follow.</strong> A Claude session that is already open restarts Claude Code on the new server and carries its conversation on. A turn that is under way finishes first.</li>
+  <li>It <strong>wins over Claude Code's own settings files</strong> for those sessions. The app does not write into Claude Code's files, and <code>claude</code> in your terminal keeps working as before.</li>
+  <li>The key is sent as an API key to <code>api.anthropic.com</code>, and as a bearer token to any other address, which is what gateways expect.</li>
+  <li>Claude Code is <strong>never</strong> given the default's server. It only gets a server you picked for it by name.</li>
+</ul>
+
+<div class="note">
+  <p><strong>The model typed with the server is not Claude Code's model.</strong> In Settings → AI every server is added with one model, and that model answers the app's questions when a row picks the server. Claude Code chooses among all the models the server offers, starting on <span class="ui">Default model</span> in Settings → Claude.</p>
+</div>
+
+<h3 id="back">Go back to Claude Code's own sign-in</h3>
+
+<p>Open <span class="ui">Settings → AI</span> and choose <span class="ui">Claude Code's own sign-in</span> in the <span class="ui">Claude Code</span> row. The menu in Settings → Claude lists servers only, so the way back is in Settings → AI.</p>
+
+<h2 id="model-effort">Choose the model and effort</h2>
+
+<p>These three fields are in <span class="ui">Settings → Claude</span>. They work the same with either sign-in.</p>
+
+<div class="table">
+<table>
+  <thead><tr><th>Field</th><th>What it does</th></tr></thead>
+  <tbody>
+    <tr>
+      <td><span class="ui">Default model</span></td>
+      <td>The model a new Claude session starts on. The menu lists what your sign-in offers: the server's models, or your Claude account's. If the sign-in offers no list, the menu offers the names under <span class="ui">Claude models</span>. With nothing to offer, Claude Code uses its own default.</td>
+    </tr>
+    <tr>
+      <td><span class="ui">Default effort</span></td>
+      <td>How hard Claude thinks: <span class="ui">Low</span>, <span class="ui">Medium</span>, <span class="ui">High</span>, <span class="ui">Extra high</span> or <span class="ui">Max</span>. A level the model does not support is lowered to one it does.</td>
+    </tr>
+    <tr>
+      <td><span class="ui">Claude models</span></td>
+      <td>An optional short list, one model per line, for example <code>opus</code>, <code>sonnet</code> or <code>claude-sonnet-4-5[1m]</code>. When it has entries, every Claude model menu in the app offers only these, in this order. It is saved in your specs folder as <code>.specdriven/claude-models.json</code>, so your team shares it.</td>
+    </tr>
+  </tbody>
+</table>
+</div>
+
+<p>Changes to the model and effort apply to sessions started afterwards. You can also change both for one session with the chips under the message box in the coding agent pane.</p>
+
+<h2 id="claude-answers">Let Claude answer the app's questions</h2>
+
+<p>The Claude agent is also a <strong>connection</strong> in Settings → AI, named <span class="ui">Claude</span>. With no default chosen it is usually the one that answers, shown as <span class="ui">First that answers (Claude)</span>.</p>
+
+<p>To choose it on purpose, open the <span class="ui">Default</span> menu, or the menu of a single row, and choose <span class="ui">Claude</span>. A second menu appears with Claude's models. Leave it alone to use the default model from Settings → Claude.</p>
+
+<p>When you have an Anthropic API server, there are two ways for a row to reach Claude models:</p>
+
+<div class="table">
+<table>
+  <thead><tr><th>Pick in the row</th><th>What happens</th><th>Good for</th></tr></thead>
+  <tbody>
+    <tr>
+      <td><span class="ui">Claude</span> (the agent)</td>
+      <td>The app starts Claude Code for one answer. Claude Code signs in as set in the <span class="ui">Claude Code</span> row.</td>
+      <td>Questions about a code folder, such as Extract specs.</td>
+    </tr>
+    <tr>
+      <td>Your Anthropic API server</td>
+      <td>The app calls the API itself, with the model the server was added with.</td>
+      <td>Uses that need tools, such as Jira chat, and quick questions.</td>
+    </tr>
+  </tbody>
+</table>
+</div>
+
+<h2 id="upgrading">Upgrading from an earlier Claude agent</h2>
+
+<p>Before version 2.0 the Claude agent kept an API proxy address and token of its own in Settings → Claude. On its first start, version 2.0 moves them for you: the proxy becomes a server in Settings → AI with the token as its key, and it is picked for <span class="ui">Claude Code</span>. You do not need to enter anything again.</p>
+
+<h2 id="troubleshooting">Troubleshooting</h2>
+
+<div class="table symptoms">
+<table>
+  <thead><tr><th>What you see</th><th>What to do</th></tr></thead>
+  <tbody>
+    <tr>
+      <td><span class="msg">Claude Code is not signed in: run claude in a terminal to sign in, or pick an Anthropic API server for Claude Code in Settings → AI.</span></td>
+      <td>Nothing is picked and Claude Code has no sign-in of its own. Do one of the two: <a href="#own-sign-in">Option 1</a> or <a href="#api-server">Option 2</a>.</td>
+    </tr>
+    <tr>
+      <td>The <span class="ui">API</span> menu reads <span class="ui">Not set</span> and offers nothing</td>
+      <td>No Anthropic API server has been added yet. <a href="index.html#anthropic-api">Add one in Settings → AI</a>. OpenAI-compatible servers are not listed here.</td>
+    </tr>
+    <tr>
+      <td><span class="msg">… is no Anthropic API server — pick another model for Claude Code in Settings → AI</span></td>
+      <td>The <span class="ui">Claude Code</span> row names something that does not speak Anthropic's API. Choose an Anthropic API server, or <span class="ui">Claude Code's own sign-in</span>.</td>
+    </tr>
+    <tr>
+      <td>The menu shows a server marked <span class="ui">— not installed</span></td>
+      <td>The picked server was removed from Settings → AI. Choose another, or go back to <span class="ui">Claude Code's own sign-in</span>.</td>
+    </tr>
+    <tr>
+      <td>A session fails with an authentication error</td>
+      <td>The server refused the key. In Settings → AI, add the same server and model again with the right key: it replaces the stored one.</td>
+    </tr>
+    <tr>
+      <td><span class="ui">Default model</span> says <span class="ui">No models listed</span></td>
+      <td>The server did not list its models. Add the model names you use under <span class="ui">Claude models</span>, one per line. The menu then offers them.</td>
+    </tr>
+    <tr>
+      <td>The line under <span class="ui">API</span> still shows the old text after you changed the <span class="ui">Claude Code</span> row in Settings → AI</td>
+      <td>Close Settings and open it again. The menu beside it already shows the new choice, and new sessions use it.</td>
+    </tr>
+    <tr>
+      <td><span class="msg">Claude Code … is older than …, the release this plugin is built for</span></td>
+      <td>Run <code>claude update</code> in a terminal, then reopen Settings.</td>
+    </tr>
+    <tr>
+      <td>Settings has no <span class="ui">Claude</span> section</td>
+      <td>The Claude agent plugin is not installed or is switched off for this folder. Check <span class="ui">Settings → Plugins</span>. The demo and the hosted app have no local Claude.</td>
+    </tr>
+  </tbody>
+</table>
+</div>
+
+<div class="next">
+  <a href="index.html">← Set up AI</a>
+  <a href="https://github.com/SpecDriven/specdriven-app/blob/main/docs/user-guide/ai-sessions.md">AI sessions guide on GitHub →</a>
+</div>
+
+<footer>SpecDriven documentation · <a href="https://github.com/SpecDriven/specdriven-app/tree/main/docs/site">Edit on GitHub</a></footer>
+
+</article>
+</main>
+
+<aside class="toc" aria-label="On this page">
+  <h2>On this page</h2>
+  <ul>
+    <li><a href="#two-settings">Two settings, two directions</a></li>
+    <li><a href="#before-you-start">Before you start</a></li>
+    <li><a href="#choose">Choose how Claude Code signs in</a></li>
+    <li><a href="#own-sign-in">Option 1: its own sign-in</a></li>
+    <li><a href="#api-server">Option 2: an API server</a>
+      <ul>
+        <li><a href="#what-changes">What this changes</a></li>
+        <li><a href="#back">Go back</a></li>
+      </ul>
+    </li>
+    <li><a href="#model-effort">Model and effort</a></li>
+    <li><a href="#claude-answers">Let Claude answer the app's questions</a></li>
+    <li><a href="#upgrading">Upgrading</a></li>
+    <li><a href="#troubleshooting">Troubleshooting</a></li>
+  </ul>
+</aside>
+
+</div>
+</body>
+</html>
