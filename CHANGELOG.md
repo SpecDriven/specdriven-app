@@ -4,6 +4,11 @@ What changed in each release of SpecDriven, newest first. `bun run bump` writes
 each version's section from the pull requests merged since the version before
 it ([docs/releasing.md](docs/releasing.md)).
 
+## v0.1.350 — 2026-12-30
+
+- Docs site: how to set up AI and use Claude with it ([#625](https://github.com/SpecDriven/specdriven-app/pull/625))
+- Clear bun audit: minimatch 11.0.28, tar 8.2.2 ([#626](https://github.com/SpecDriven/specdriven-app/pull/626))
+
 ## v0.1.349 — 2026-12-30
 
 - A scenario can be marked implemented ([#623](https://github.com/SpecDriven/specdriven-app/pull/623))
