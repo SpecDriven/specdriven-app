@@ -4,6 +4,10 @@ What changed in each release of SpecDriven, newest first. `bun run bump` writes
 each version's section from the pull requests merged since the version before
 it ([docs/releasing.md](docs/releasing.md)).
 
+## v0.1.349 — 2026-12-30
+
+- A scenario can be marked implemented ([#623](https://github.com/SpecDriven/specdriven-app/pull/623))
+
 ## v0.1.348 — 2026-12-24
 
 - The hosted app carries github-issues 1.0.1 ([#620](https://github.com/SpecDriven/specdriven-app/pull/620))
