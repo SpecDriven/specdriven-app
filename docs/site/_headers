@@ -1,0 +1,6 @@
+# Response headers on docs.specdriven.app, read by Cloudflare (never served).
+# The pages have no script and load nothing from another host.
+/*
+  Content-Security-Policy: default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin

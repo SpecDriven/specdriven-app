@@ -17,6 +17,7 @@
 | [Building](docs/building.md) | Standalone binaries and the Electron desktop app |
 | [Installation](docs/installation.md) | What `install.sh` and `install.ps1` do |
 | [Releasing](docs/releasing.md) | Versioning, tagging and the release workflow |
+| [Publishing the docs site](cloudflare/docs-site/README.md) | How `docs/site/` gets to docs.specdriven.app, on Cloudflare |
 | [Deployment modes](docs/deployment-modes.md) | Demo mode, hosted multi-user |
 | [Hosted on Railway](docs/deployment-railway.md) | The multi-user gateway deployment |
 | [Hosted tenant isolation](docs/hosted-tenant-isolation.md) | Firmer walls between people in the hosted app: the three steps built, and what each closes |

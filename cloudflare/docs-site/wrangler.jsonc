@@ -1,0 +1,18 @@
+{
+  // https://docs.specdriven.app: docs/site/ as it is, with no Worker script
+  // and no build. README.md here says how to publish it.
+  "name": "specdriven-docs",
+  "compatibility_date": "2026-10-01",
+  "assets": {
+    "directory": "../../docs/site",
+    // /ai/index.html answers at /ai/ and /ai/claude.html at /ai/claude; the
+    // .html addresses the pages link to redirect there.
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "404-page"
+  },
+  // A custom domain makes its own DNS record and certificate on deploy.
+  "routes": [{ "pattern": "docs.specdriven.app", "custom_domain": true }],
+  // The custom domain is the only address.
+  "workers_dev": false,
+  "preview_urls": false
+}
